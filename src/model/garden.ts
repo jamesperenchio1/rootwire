@@ -15,7 +15,7 @@ export const GardenKind = z.enum(['balcony', 'backyard', 'indoor', 'greenhouse',
 /** Anything placed in the garden. Plants sit inside a bed/pot via `parent`. */
 export const Item = z.object({
   id: z.string(),
-  /** id in the things catalog, or 'plant' */
+  /** id in the things catalog, 'plant', or a smart part/board id from the electronics catalog */
   thing: z.string(),
   /** metres on the ground plane; for children, relative to the parent's centre */
   x: z.number(),
@@ -33,6 +33,49 @@ export const Item = z.object({
   plantedAt: z.string().optional(),
 })
 
+/** One end of a pipe: a port on an item (pump outlet, tank outlet, tap, emitter...) or a bare point */
+export const PipeEnd = z.object({
+  item: z.string().optional(),
+  /** port name on that item, e.g. 'out', 'in', 'outlet' */
+  port: z.string().optional(),
+  x: z.number(),
+  z: z.number(),
+  y: z.number().default(0),
+})
+
+/** A run of pipe or hose. Water flows from `from` to `to` (flip swaps them). */
+export const Pipe = z.object({
+  id: z.string(),
+  /** id in the pipe-type catalog: 'pvc-16', 'drip-16', 'soaker', 'hose-13', ... */
+  kind: z.string(),
+  from: PipeEnd,
+  to: PipeEnd,
+  /** bend points between the ends (world metres, on the ground unless y given) */
+  bends: z.array(z.object({ x: z.number(), z: z.number(), y: z.number().default(0) })).default([]),
+  /** inline fittings along the run */
+  fittings: z.array(z.object({ id: z.string(), kind: z.enum(['tee', 'valve', 'dripper', 'elbow', 'end-cap']), t: z.number().min(0).max(1) })).default([]),
+})
+
+/** An electrical connection between two pins (board ↔ part) */
+export const Wire = z.object({
+  id: z.string(),
+  from: z.object({ item: z.string(), pin: z.string() }),
+  to: z.object({ item: z.string(), pin: z.string() }),
+  color: z.string().default('#E53935'),
+  /** added by auto-wire rather than by hand */
+  auto: z.boolean().default(false),
+})
+
+/** The garden's brain: block programs per board, and the rules they compile to */
+export const Program = z.object({
+  /** board item id → Blockly workspace JSON */
+  blocks: z.record(z.string(), z.unknown()).default({}),
+  /** 'simple' rules engine or 'code' (real firmware in an emulator) */
+  mode: z.enum(['simple', 'code']).default('simple'),
+  /** board item id → hand-edited source, when the user edits generated code */
+  source: z.record(z.string(), z.string()).default({}),
+})
+
 export const Garden = z.object({
   v: z.literal(1),
   id: z.string(),
@@ -46,6 +89,9 @@ export const Garden = z.object({
   /** "I water by hand" until smart parts are added */
   watering: z.enum(['hand', 'hose', 'auto']).default('hand'),
   items: z.array(Item).default([]),
+  pipes: z.array(Pipe).default([]),
+  wires: z.array(Wire).default([]),
+  program: Program.default({ blocks: {}, mode: 'simple', source: {} }),
   /** tasks ticked off, by task key */
   done: z.record(z.string(), z.string()).default({}),
   createdAt: z.string(),
@@ -56,6 +102,10 @@ export type Place = z.infer<typeof Place>
 export type GardenKind = z.infer<typeof GardenKind>
 export type Item = z.infer<typeof Item>
 export type Garden = z.infer<typeof Garden>
+export type Pipe = z.infer<typeof Pipe>
+export type PipeEnd = z.infer<typeof PipeEnd>
+export type Wire = z.infer<typeof Wire>
+export type Program = z.infer<typeof Program>
 
 let n = 0
 export const uid = (p = 'i') => `${p}${Date.now().toString(36)}${(n++).toString(36)}${Math.random().toString(36).slice(2, 5)}`
@@ -72,6 +122,9 @@ export function newGarden(kind: GardenKind, size: { w: number; d: number }, plac
     soil: kind === 'balcony' || kind === 'indoor' ? 'potting-mix' : 'loam',
     watering: 'hand',
     items: [],
+    pipes: [],
+    wires: [],
+    program: { blocks: {}, mode: 'simple', source: {} },
     done: {},
     createdAt: now,
     updatedAt: now,
