@@ -9,5 +9,6 @@
     "bark": "https://ambientcg.com/a/Bark012 (CC0)",
     "plastic": "https://ambientcg.com/a/Plastic010 (CC0)"
   },
-  "sky": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky (CC0)"
+  "sky": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky (CC0)",
+  "electronics-art": "@wokwi/elements (MIT): Arduino Uno, ESP32 DevKit and DHT22 top-side artwork, rendered onto the 3D boards"
 }

@@ -1,15 +1,18 @@
 'use client'
-import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, InfoIcon, SparkleIcon, TrashIcon, XIcon } from '@phosphor-icons/react'
+import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, InfoIcon, LightningIcon, SparkleIcon, TrashIcon, XIcon } from '@phosphor-icons/react'
 import { useMemo } from 'react'
 import { getPlant, plants } from '@/catalog'
+import { getSmart } from '@/catalog/smart'
 import { getThing } from '@/catalog/things'
 import { stageNow } from '@/lib/grow'
+import { type KitId, kitsFor, applyKit } from '@/lib/kits'
 import { fillContainer, removeItem, sizeOf, snap } from '@/lib/layout'
 import { overlapping } from '@/lib/placement'
 import { waterPlan } from '@/lib/schedule'
 import { useGarden } from '@/lib/store'
 import { useClimate } from '@/lib/useClimate'
-import { PlantPhoto, ThingPic } from './Sidebar'
+import { ConnectWaterButton } from './PipeInspector'
+import { PlantPhoto, SmartPic, ThingPic } from './Sidebar'
 
 const STAGE: Record<string, string> = {
   germination: 'Sprouting',
@@ -21,6 +24,27 @@ const STAGE: Record<string, string> = {
   dormant: 'Resting',
 }
 
+/** the board a smart part is wired to (directly, or through a relay/driver), if any */
+function boardOf(g: { items: { id: string; thing: string; label?: string }[]; wires: { from: { item: string }; to: { item: string } }[] }, id: string): string | undefined {
+  const seen = new Set([id])
+  let frontier = [id]
+  while (frontier.length) {
+    const next: string[] = []
+    for (const cur of frontier)
+      for (const w of g.wires) {
+        const other = w.from.item === cur ? w.to.item : w.to.item === cur ? w.from.item : undefined
+        if (!other || seen.has(other)) continue
+        seen.add(other)
+        const o = g.items.find((i) => i.id === other)
+        const sp = o ? getSmart(o.thing) : undefined
+        if (sp?.isBoard) return o?.label ?? sp.name
+        next.push(other)
+      }
+    frontier = next
+  }
+  return undefined
+}
+
 export function Inspector({ onInfo }: { onInfo: (id: string) => void }) {
   const g = useGarden((s) => s.garden)
   const id = useGarden((s) => s.selected)
@@ -29,7 +53,8 @@ export function Inspector({ onInfo }: { onInfo: (id: string) => void }) {
   const say = useGarden((s) => s.say)
   const wx = useClimate((s) => s.wx)
   const it = g?.items.find((i) => i.id === id)
-  const kids = useMemo(() => (g && it ? g.items.filter((i) => i.parent === it.id) : []), [g, it])
+  const kids = useMemo(() => (g && it ? g.items.filter((i) => i.parent === it.id && i.thing === 'plant') : []), [g, it])
+  const smartKids = useMemo(() => (g && it ? g.items.filter((i) => i.parent === it.id && getSmart(i.thing)) : []), [g, it])
   const plan = useMemo(() => (g && it && wx ? waterPlan(g, wx.days).find((p) => p.itemId === it.id) : undefined), [g, it, wx])
   if (!g || !it) return null
   const upd = (fn: (x: NonNullable<typeof it>) => void) =>
@@ -89,6 +114,58 @@ export function Inspector({ onInfo }: { onInfo: (id: string) => void }) {
           </button>
         </div>
         <p className="text-[11px] opacity-60">Drag it to move it. Drop it in another bed or pot to move it there.</p>
+      </>,
+    )
+  }
+
+  const sm = getSmart(it.thing)
+  if (sm) {
+    const parent = it.parent ? g.items.find((i) => i.id === it.parent) : undefined
+    const where = parent ? `Inside ${parent.label ?? getThing(parent.thing)?.name ?? getSmart(parent.thing)?.name ?? 'something'}` : 'On the ground'
+    const board = boardOf(g, it.id)
+    const free = !parent || parent.thing === 'enclosure' || !!getSmart(it.thing)?.isBoard
+    return shell(
+      <>
+        <SmartPic id={sm.id} className="-mx-3 -mt-3 h-36 rounded-t-2xl" />
+        <div>
+          <h3 className="font-display text-2xl leading-tight font-extrabold">{sm.name}</h3>
+          <div className="font-mono text-xs opacity-60">{where}</div>
+        </div>
+        <p className="text-sm">{sm.does}</p>
+        <div className="rounded-xl border-2 border-ink bg-white p-2 text-sm">
+          <div>
+            <b>{sm.role === 'controller' ? 'Does' : sm.role === 'actuator' || sm.role === 'driver' ? 'Does' : 'Measures'}:</b> {sm.measures}
+          </div>
+          {!sm.isBoard && sm.role !== 'box' && (
+            <div className="mt-1 flex items-center gap-1.5">
+              <LightningIcon size={16} weight={board ? 'fill' : 'regular'} />
+              {board ? (
+                <span>
+                  Connected to <b>{board}</b>
+                </span>
+              ) : (
+                <span className="opacity-70">Not connected to a board yet</span>
+              )}
+            </div>
+          )}
+        </div>
+        {sm.role === 'box' && (
+          <div className="text-sm opacity-80">
+            Holds: {g.items.filter((i) => i.parent === it.id).map((i) => getSmart(i.thing)?.name).join(', ') || 'nothing yet'}
+          </div>
+        )}
+        <ConnectWaterButton itemId={it.id} />
+        {!parent && (
+          <div className="flex gap-2">
+            <button type="button" onClick={() => rotate(-Math.PI / 2)} className="flex flex-1 items-center justify-center gap-1 rounded-full border-2 border-ink bg-white px-2 py-1.5 text-sm font-semibold">
+              <ArrowCounterClockwiseIcon size={16} /> Turn
+            </button>
+          </div>
+        )}
+        <button type="button" onClick={del} className="flex items-center justify-center gap-1 rounded-full border-2 border-ink bg-bloom/20 px-3 py-1.5 text-sm font-semibold">
+          <TrashIcon size={16} /> Delete{sm.role === 'box' ? ' (and what is inside)' : ''}
+        </button>
+        <p className="text-[11px] opacity-60">{free ? 'Drag it to move it. It snaps to the spots where it fits.' : 'Drag it to move it. It snaps to where it belongs.'}</p>
       </>,
     )
   }
@@ -206,7 +283,7 @@ export function Inspector({ onInfo }: { onInfo: (id: string) => void }) {
               </select>
             )}
             {kids.length > 0 && (
-              <button type="button" onClick={() => edit((d) => void (d.items = d.items.filter((i) => i.parent !== it.id)))} className="rounded-full border-2 border-ink px-2.5 py-1 text-xs font-semibold">
+              <button type="button" onClick={() => edit((d) => void (d.items = d.items.filter((i) => i.parent !== it.id || i.thing !== 'plant')))} className="rounded-full border-2 border-ink px-2.5 py-1 text-xs font-semibold">
                 Clear plants
               </button>
             )}
@@ -219,8 +296,38 @@ export function Inspector({ onInfo }: { onInfo: (id: string) => void }) {
           )}
         </div>
       )}
+      {smartKids.length > 0 && (
+        <div className="flex flex-col gap-1.5 rounded-xl border-2 border-ink bg-white p-2">
+          <span className="text-sm font-semibold">Smart parts inside</span>
+          <div className="flex flex-wrap gap-1.5">
+            {smartKids.map((c) => (
+              <button key={c.id} type="button" onClick={() => select(c.id)} className="flex items-center gap-1 rounded-full border-2 border-ink bg-sprout/40 px-2 py-0.5 text-xs font-semibold">
+                {getSmart(c.thing)?.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {kitsFor(it.thing).map((k) => (
+        <button
+          key={k.id}
+          type="button"
+          title={k.hint}
+          onClick={() => {
+            let r: ReturnType<typeof applyKit> | undefined
+            edit((d) => {
+              r = applyKit(d, k.id as KitId, it.id)
+            })
+            if (r) say(r.say, !r.ok)
+          }}
+          className="flex items-center justify-center gap-1 rounded-full border-2 border-ink bg-sprout/50 px-3 py-1.5 text-sm font-semibold"
+        >
+          <SparkleIcon size={16} /> {k.id === 'light' && it.thing !== 'tent' ? 'Light this bed' : k.id === 'light' ? 'Light this tent' : k.label.replace('this bed', it.thing.startsWith('pot') || it.thing === 'grow-bag' ? 'this pot' : 'this bed')}
+        </button>
+      ))}
+      <ConnectWaterButton itemId={it.id} />
       <button type="button" onClick={del} className="flex items-center justify-center gap-1 rounded-full border-2 border-ink bg-bloom/20 px-3 py-1.5 text-sm font-semibold">
-        <TrashIcon size={16} /> Delete{kids.length ? ' (and its plants)' : ''}
+        <TrashIcon size={16} /> Delete{kids.length ? ' (and its plants)' : smartKids.length ? ' (and what is inside)' : ''}
       </button>
       <p className="text-[11px] opacity-60">Drag to move · R to turn · Delete to remove</p>
     </>,

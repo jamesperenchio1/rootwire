@@ -20,6 +20,7 @@
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "@react-three/postprocessing": "^3.2.2",
+    "@wokwi/elements": "^1.9.2",
     "fflate": "^0.8.4",
     "idb-keyval": "^6.3.0",
     "immer": "^11.2.14",

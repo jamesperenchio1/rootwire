@@ -7,7 +7,7 @@ import { getThing } from '@/catalog/things'
 import { type Garden, type Item, uid } from '@/model/garden'
 import { clampToPlot, containerAt, plantSpot, sizeOf, snap, toLocal, worldPos } from './layout'
 
-export type Placing = { kind: 'thing'; id: string } | { kind: 'plant'; id: string }
+export type Placing = { kind: 'thing'; id: string } | { kind: 'plant'; id: string } | { kind: 'smart'; id: string }
 
 export interface Preview {
   ok: boolean
@@ -66,6 +66,9 @@ const nameOf = (it: Item) => (it.thing === 'plant' ? getPlant(it.plantId ?? '')?
 export function preview(g: Garden, placing: Placing, x: number, z: number, now = new Date().toISOString()): Preview {
   const base = { x, z, y: 0 }
   if (!inPlot(g, x, z)) return { ...base, ok: false, say: 'That’s outside your garden.', adds: [] }
+
+  // smart parts are placed by src/lib/smartPlacement.ts
+  if (placing.kind === 'smart') return { ...base, ok: false, adds: [] }
 
   if (placing.kind === 'thing') {
     const t = getThing(placing.id)

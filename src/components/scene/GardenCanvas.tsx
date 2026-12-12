@@ -1,18 +1,23 @@
 'use client'
-import { Environment, OrbitControls, OrthographicCamera, PerspectiveCamera } from '@react-three/drei'
-import { Canvas, type ThreeEvent, useThree } from '@react-three/fiber'
+import { Environment, Html, OrbitControls, OrthographicCamera, PerspectiveCamera } from '@react-three/drei'
+import { Canvas, type ThreeEvent, useFrame, useThree } from '@react-three/fiber'
 import { memo, Suspense, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { getPlant } from '@/catalog'
+import { getSmart } from '@/catalog/smart'
 import { getThing } from '@/catalog/things'
 import { growthOf, growthScale } from '@/lib/grow'
 import { plantSurface, sizeOf, worldPos } from '@/lib/layout'
+import { itemsFor, moveSmart, snapToSpot, spotWorld, validSpots } from '@/lib/mount'
 import { moveTo, preview } from '@/lib/placement'
 import { useGarden, usePointer } from '@/lib/store'
 import { dayOfYear, sunPosition } from '@/lib/sun'
 import type { Garden, Item } from '@/model/garden'
+import { pickItem } from '@/lib/connect'
 import { Ground } from './Ground'
 import { preloadTextures } from './materials'
+import { Pipes } from './Pipes'
+import { SmartModel } from './PartModel'
 import { plantGeometry, plantMaterial } from './plantGeo'
 import { ThingModel } from './ThingModel'
 import { TreeModel } from './TreeModel'
@@ -36,21 +41,46 @@ function plantScale(it: Item, mode: 'now' | 'grown') {
 
 /* ------------------------------------------------------------------ items */
 
+/** a smart part (and any smart parts inside it) at its place relative to its parent */
+function SmartNode({ it, g, hidden }: { it: Item; g: Garden; hidden?: string }) {
+  const kids = g.items.filter((c) => c.parent === it.id && getSmart(c.thing))
+  if (it.id === hidden) return null
+  return (
+    <group position={[it.x, it.y ?? 0, it.z]} rotation-y={it.rot} userData={{ itemId: it.id }}>
+      <SmartModel smartId={it.thing} h={it.h} />
+      {kids.map((c) => (
+        <SmartNode key={c.id} it={c} g={g} hidden={hidden} />
+      ))}
+    </group>
+  )
+}
+
 function ItemNode({ it, g, hidden }: { it: Item; g: Garden; hidden?: string }) {
   const growth = useGarden((s) => s.growth)
+  const selected = useGarden((s) => s.selected)
   const children = useMemo(() => g.items.filter((c) => c.parent === it.id), [g.items, it.id])
   const sz = sizeOf(it)
   if (it.id === hidden) return null
+  const smart = !!getSmart(it.thing)
+  const smartKids = children.filter((c) => getSmart(c.thing))
+  const plantKids = children.filter((c) => !getSmart(c.thing))
+  // a tank that holds parts turns see-through while it (or something in it) is selected
+  const see = smartKids.length > 0 && (selected === it.id || smartKids.some((c) => c.id === selected))
   return (
-    <group position={[it.x, 0, it.z]} rotation-y={it.rot} userData={{ itemId: it.id }}>
+    <group position={[it.x, it.y ?? 0, it.z]} rotation-y={it.rot} userData={{ itemId: it.id }}>
       {it.thing === 'plant' ? (
         <PlantMesh plantId={it.plantId ?? ''} scale={plantScale(it, growth)} />
+      ) : smart ? (
+        <SmartModel smartId={it.thing} h={it.h} />
       ) : (
-        <ThingModel thing={it.thing} w={sz.w} d={sz.d} h={sz.h} look={it.look} />
+        <ThingModel thing={it.thing} w={sz.w} d={sz.d} h={sz.h} look={it.look} see={see} />
       )}
-      {children.length > 0 && (
+      {smartKids.map((c) => (
+        <SmartNode key={c.id} it={c} g={g} hidden={hidden} />
+      ))}
+      {plantKids.length > 0 && (
         <group position-y={plantSurface(it)}>
-          {children.map((c) =>
+          {plantKids.map((c) =>
             c.id === hidden ? null : (
               <group key={c.id} position={[c.x, 0, c.z]} rotation-y={c.rot} userData={{ itemId: c.id }}>
                 <PlantMesh plantId={c.plantId ?? ''} scale={plantScale(c, growth)} />
@@ -103,7 +133,7 @@ function Selection({ g }: { g: Garden }) {
   const w = worldPos(g, it)
   const sz = sizeOf(it)
   const parent = it.parent ? g.items.find((p) => p.id === it.parent) : undefined
-  const y = parent ? plantSurface(parent) + 0.01 : 0.02
+  const y = parent ? (getSmart(it.thing) ? (it.y ?? 0) : plantSurface(parent)) + 0.01 : (it.y ?? 0) + 0.02
   const s = it.thing === 'plant' ? Math.max(0.15, sz.w * 0.8) : 0
   return (
     <group position={[w.x, 0, w.z]} rotation-y={w.rot}>
@@ -112,12 +142,114 @@ function Selection({ g }: { g: Garden }) {
   )
 }
 
+/* ------------------------------------------------------------------ smart parts */
+
+/** pulsing green discs where the part being placed or dragged can go */
+function SpotMarkers({ g, smartId, ignore, near }: { g: Garden; smartId: string; ignore?: string; near?: { x: number; z: number } }) {
+  const spots = useMemo(() => validSpots(g, smartId, ignore), [g, smartId, ignore])
+  const part = getSmart(smartId)
+  const group = useRef<THREE.Group>(null)
+  useFrame(({ clock }) => {
+    const k = 1 + Math.sin(clock.elapsedTime * 4) * 0.12
+    group.current?.children.forEach((c) => c.scale.setScalar(k))
+  })
+  if (!part) return null
+  const worlds = spots.map((s) => ({ s, w: spotWorld(g, s) }))
+  let best = -1
+  if (near) {
+    let bd = Number.POSITIVE_INFINITY
+    worlds.forEach(({ w }, i) => {
+      const d = Math.hypot(w.x - near.x, w.z - near.z)
+      if (d < bd) {
+        bd = d
+        best = i
+      }
+    })
+  }
+  const r = Math.max(0.1, Math.min(0.25, Math.max(part.size.w, part.size.d) * 0.55 + 0.02))
+  return (
+    <>
+      <group ref={group}>
+        {worlds.map(({ s, w }, i) => (
+          <group key={`${s.parent ?? 'g'}:${s.x}:${s.z}:${s.y}`} position={[w.x, w.y + 0.012, w.z]}>
+            <mesh rotation-x={-Math.PI / 2} raycast={noRay} renderOrder={20}>
+              <ringGeometry args={[r * 0.8, r, 40]} />
+              <meshBasicMaterial color={i === best ? '#C8FF8A' : '#4FE07A'} transparent opacity={i === best ? 1 : 0.85} depthTest={false} side={THREE.DoubleSide} />
+            </mesh>
+            <mesh rotation-x={-Math.PI / 2} raycast={noRay} renderOrder={19}>
+              <circleGeometry args={[r * 0.8, 40]} />
+              <meshBasicMaterial color="#4FE07A" transparent opacity={i === best ? 0.5 : 0.28} depthTest={false} side={THREE.DoubleSide} />
+            </mesh>
+          </group>
+        ))}
+      </group>
+      {worlds.map(({ s, w }, i) =>
+        i === best || (best < 0 && i === 0) ? (
+          <Html key={`l${s.parent ?? 'g'}:${s.x}:${s.z}:${s.y}`} position={[w.x, w.y + 0.012 + r + 0.05, w.z]} center zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}>
+            <div className={`whitespace-nowrap rounded-full border-2 border-ink px-2 py-0.5 text-[10px] font-bold ${i === best ? 'bg-leaf text-ink' : 'bg-paper text-ink'}`}>{s.label}</div>
+          </Html>
+        ) : null,
+      )}
+    </>
+  )
+}
+
+function SmartGhost({ g, smartId, x, z, ignore }: { g: Garden; smartId: string; x: number; z: number; ignore?: string }) {
+  const snapped = snapToSpot(g, smartId, x, z, ignore ? { ignore, maxDist: 1.6, strict: true } : {})
+  const part = getSmart(smartId)
+  if (!part) return null
+  if (!snapped.ok) {
+    return (
+      <group position={[x, 0, z]}>
+        <Outline w={Math.max(0.15, part.size.w)} d={Math.max(0.15, part.size.d)} color="#FF6B5B" />
+        <Html center position={[0, 0.2, 0]} zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}>
+          <div className="max-w-56 rounded-xl border-2 border-ink bg-[#FFE1DC] px-2 py-1 text-center text-[11px] font-bold text-ink">{snapped.reason}</div>
+        </Html>
+      </group>
+    )
+  }
+  const sp = snapped.spot
+  const w = spotWorld(g, sp)
+  return (
+    <group position={[w.x, w.y, w.z]} rotation-y={w.rot}>
+      <SmartModel smartId={smartId} h={sp.h} />
+      {sp.box && <SmartModel smartId="enclosure" />}
+      <Outline w={part.size.w} d={part.size.d} color="#7BD88F" y={0.015} />
+    </group>
+  )
+}
+
+function PlaceSmart({ g }: { g: Garden }) {
+  const placing = useGarden((s) => s.placing)
+  const { x, z, on } = usePointer()
+  if (placing?.kind !== 'smart') return null
+  return (
+    <>
+      <SpotMarkers g={g} smartId={placing.id} near={on ? { x, z } : undefined} />
+      {on && <SmartGhost g={g} smartId={placing.id} x={x} z={z} />}
+    </>
+  )
+}
+
+function DragSmart({ g }: { g: Garden }) {
+  const id = useGarden((s) => s.dragging)
+  const { x, z, on } = usePointer()
+  const it = g.items.find((i) => i.id === id)
+  if (!it || !getSmart(it.thing)) return null
+  return (
+    <>
+      <SpotMarkers g={g} smartId={it.thing} ignore={it.id} near={on ? { x, z } : undefined} />
+      {on && <SmartGhost g={g} smartId={it.thing} x={x} z={z} ignore={it.id} />}
+    </>
+  )
+}
+
 /* ------------------------------------------------------------------ ghost */
 
 function Ghost({ g }: { g: Garden }) {
   const placing = useGarden((s) => s.placing)
   const { x, z, on } = usePointer()
-  if (!placing || !on) return null
+  if (!placing || placing.kind === 'smart' || !on) return null
   const pv = preview(g, placing, x, z)
   const color = pv.ok ? '#7BD88F' : '#FF6B5B'
   const top = pv.adds.find((a) => !a.parent) ?? pv.adds[0]
@@ -157,7 +289,7 @@ function DragGhost({ g }: { g: Garden }) {
   const id = useGarden((s) => s.dragging)
   const { x, z, on } = usePointer()
   const it = g.items.find((i) => i.id === id)
-  if (!it || !on) return null
+  if (!it || !on || getSmart(it.thing)) return null
   const sz = sizeOf(it)
   const parent = it.parent ? g.items.find((p) => p.id === it.parent) : undefined
   return (
@@ -279,7 +411,7 @@ function Scene() {
     e.stopPropagation()
     const s = useGarden.getState()
     // when placing a plant, aim at the surface under the pointer (bed tops), else the ground
-    const pt = s.placing?.kind === 'plant' && !s.dragging ? { x: e.point.x, z: e.point.z } : groundPoint(e)
+    const pt = (s.placing?.kind === 'plant' || s.placing?.kind === 'smart') && !s.dragging ? { x: e.point.x, z: e.point.z } : groundPoint(e)
     usePointer.getState().set(pt.x, pt.z, true)
     const p = press.current
     if (p && !p.moved && Math.hypot(pt.x - p.x, pt.z - p.z) > 0.08) {
@@ -291,7 +423,7 @@ function Scene() {
   const onDown = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation()
     const s = useGarden.getState()
-    if (s.placing || e.button !== 0) return
+    if (s.placing || s.connecting || e.button !== 0) return
     const id = itemIdOf(e.object)
     if (!id) return
     const pt = groundPoint(e)
@@ -311,7 +443,8 @@ function Scene() {
     const pt = usePointer.getState()
     let err: string | undefined
     s.edit((d) => {
-      err = moveTo(d, p.id, pt.x, pt.z)
+      const moved = d.items.find((i) => i.id === p.id)
+      err = moved && getSmart(moved.thing) ? moveSmart(d, p.id, pt.x, pt.z) : moveTo(d, p.id, pt.x, pt.z)
     })
     s.setDragging(undefined)
     if (err) s.say(err, true)
@@ -321,6 +454,26 @@ function Scene() {
     e.stopPropagation()
     const s = useGarden.getState()
     if (e.delta > 6) return // was an orbit drag
+    if (s.connecting) {
+      const cid = itemIdOf(e.object)
+      if (cid) pickItem(cid)
+      return
+    }
+    if (s.placing?.kind === 'smart') {
+      const part = getSmart(s.placing.id)
+      const snapped = snapToSpot(s.garden as Garden, s.placing.id, e.point.x, e.point.z)
+      if (!snapped.ok) {
+        s.say(snapped.reason, true)
+        return
+      }
+      const adds = itemsFor(s.placing.id, snapped.spot)
+      s.edit((d) => {
+        d.items.push(...adds)
+      })
+      useGarden.setState({ placing: undefined, selected: adds[adds.length - 1]?.id })
+      s.say(`${part?.name}: ${snapped.spot.label.toLowerCase()}`)
+      return
+    }
     if (s.placing) {
       const pt = usePointer.getState()
       const pv = preview(s.garden as Garden, s.placing, pt.x, pt.z)
@@ -361,7 +514,10 @@ function Scene() {
       </group>
       {g.kind === 'greenhouse' && <ThingModel thing="greenhouse" w={g.size.w + 0.2} d={g.size.d + 0.2} h={2.5} look="alu" />}
       <Selection g={g} />
+      <Pipes g={g} />
       <group>{placing ? <Ghost g={g} /> : <DragGhost g={g} />}</group>
+      <PlaceSmart g={g} />
+      <DragSmart g={g} />
     </>
   )
 }
@@ -378,12 +534,13 @@ function CameraHold() {
 export default function GardenCanvas() {
   const kind = useGarden((s) => s.garden?.kind)
   const placing = useGarden((s) => s.placing)
+  const connecting = useGarden((s) => !!s.connecting)
   return (
     <Canvas
       shadows="soft"
       dpr={[1, 2]}
       gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.0 }}
-      style={{ cursor: placing ? 'copy' : 'default', touchAction: 'none' }}
+      style={{ cursor: placing ? 'copy' : connecting ? 'crosshair' : 'default', touchAction: 'none' }}
     >
       <Suspense fallback={null}>
         <Environment files="/hdri/sky.hdr" background={kind !== 'indoor'} environmentIntensity={0.7} />

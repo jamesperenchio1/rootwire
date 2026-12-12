@@ -1,4 +1,5 @@
 import { getPlant } from '@/catalog'
+import { getSmart } from '@/catalog/smart'
 import { getThing } from '@/catalog/things'
 import { type Garden, type Item, uid } from '@/model/garden'
 
@@ -11,6 +12,8 @@ export function sizeOf(it: Item): { w: number; d: number; h: number } {
     const s = (p?.spacingCm ?? 30) / 100
     return { w: s, d: s, h: (p?.heightCm ?? 40) / 100 }
   }
+  const sm = getSmart(it.thing)
+  if (sm) return { w: it.w ?? sm.size.w, d: it.d ?? sm.size.d, h: it.h ?? sm.size.h }
   const t = getThing(it.thing)
   return { w: it.w ?? t?.size.w ?? 0.5, d: it.d ?? t?.size.d ?? 0.5, h: it.h ?? t?.size.h ?? 0.3 }
 }

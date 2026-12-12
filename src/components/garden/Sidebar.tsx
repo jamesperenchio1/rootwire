@@ -1,6 +1,7 @@
 'use client'
 import {
   CalendarCheckIcon,
+  CircuitryIcon,
   CubeIcon,
   DropIcon,
   FlowerTulipIcon,
@@ -12,6 +13,7 @@ import {
 } from '@phosphor-icons/react'
 import { useEffect, useMemo, useState } from 'react'
 import { type Plant, plants } from '@/catalog'
+import { getSmart, SMART_GROUPS, type SmartGroup, smartParts } from '@/catalog/smart'
 import { getThing, type ThingGroup, things } from '@/catalog/things'
 import { daysToHarvest } from '@/lib/grow'
 import { useWiki } from '@/lib/photos'
@@ -25,6 +27,7 @@ const TABS: { id: Tab; label: string; Icon: typeof PlantIcon }[] = [
   { id: 'hydro', label: 'Hydro', Icon: CubeIcon },
   { id: 'water', label: 'Water', Icon: DropIcon },
   { id: 'structures', label: 'Build', Icon: HouseLineIcon },
+  { id: 'smart', label: 'Smart parts', Icon: CircuitryIcon },
   { id: 'today', label: 'Today', Icon: CalendarCheckIcon },
 ]
 
@@ -123,8 +126,23 @@ export function ThingPic({ id, className = '' }: { id: string; className?: strin
 function ThingsPanel({ group }: { group: ThingGroup }) {
   const placing = useGarden((s) => s.placing)
   const place = useGarden((s) => s.place)
+  const connecting = useGarden((s) => !!s.connecting)
+  const connect = useGarden((s) => s.connect)
   return (
     <div className="grid auto-rows-max grid-cols-2 gap-2 overflow-y-auto pb-4">
+      {group === 'water' && (
+        <button
+          type="button"
+          onClick={() => connect(connecting ? undefined : {})}
+          className={`col-span-2 flex items-center justify-center gap-2 rounded-xl border-2 border-ink px-3 py-2.5 text-left font-semibold shadow-[var(--shadow-tile)] ${connecting ? 'bg-ink text-paper' : 'bg-sky-200'}`}
+        >
+          <DropIcon size={22} weight="fill" />
+          <span className="leading-tight">
+            {connecting ? 'Connecting. Tap here to stop' : 'Connect water'}
+            <span className="block text-[11px] font-normal opacity-70">Pick a tap, tank or pump, then a bed. Pipes lay themselves.</span>
+          </span>
+        </button>
+      )}
       {things
         .filter((t) => t.group === group)
         .map((t) => {
@@ -139,6 +157,58 @@ function ThingsPanel({ group }: { group: ThingGroup }) {
             </button>
           )
         })}
+    </div>
+  )
+}
+
+/** the browser-rendered picture of a smart part (boards, sensors, pumps...) */
+export function SmartPic({ id, className = '' }: { id: string; className?: string }) {
+  const p = getSmart(id)
+  const url = useThumbs((s) => s.urls[id])
+  const want = useThumbs((s) => s.want)
+  useEffect(() => want(id), [id, want])
+  return (
+    <div className={`flex items-center justify-center overflow-hidden bg-[color-mix(in_srgb,var(--color-loam)_8%,white)] ${className}`}>
+      {url ? (
+        // biome-ignore lint/performance/noImgElement: rendered in the browser
+        <img src={url} alt={p?.name} className="h-full w-full object-contain" />
+      ) : (
+        <div className="h-1/3 w-1/3 animate-pulse rounded-lg border-2 border-ink/30" style={{ background: p?.color }} />
+      )}
+    </div>
+  )
+}
+
+function SmartPanel() {
+  const [group, setGroup] = useState<SmartGroup>('boards')
+  const placing = useGarden((s) => s.placing)
+  const place = useGarden((s) => s.place)
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-3">
+      <div className="flex flex-wrap gap-1.5">
+        {SMART_GROUPS.map((x) => (
+          <button key={x.id} type="button" onClick={() => setGroup(x.id)} className={`rounded-full border-2 border-ink px-2.5 py-0.5 text-xs font-semibold ${group === x.id ? 'bg-ink text-paper' : 'bg-white'}`}>
+            {x.name}
+          </button>
+        ))}
+      </div>
+      <p className="text-xs opacity-70">Tap a part, then tap the garden. It knows where it goes and glows the spots.</p>
+      <div className="grid auto-rows-max grid-cols-2 gap-2 overflow-y-auto pb-4">
+        {smartParts
+          .filter((p) => p.group === group)
+          .map((p) => {
+            const on = placing?.kind === 'smart' && placing.id === p.id
+            return (
+              <button key={p.id} type="button" onClick={() => place(on ? undefined : { kind: 'smart', id: p.id })} className={`overflow-hidden rounded-xl border-2 border-ink bg-white text-left ${on ? 'ring-4 ring-leaf' : ''}`}>
+                <SmartPic id={p.id} className="aspect-square" />
+                <div className="p-1.5">
+                  <div className="text-sm leading-tight font-semibold">{p.name}</div>
+                  <div className="font-mono text-[10px] opacity-60">{p.hint}</div>
+                </div>
+              </button>
+            )
+          })}
+      </div>
     </div>
   )
 }
@@ -174,6 +244,7 @@ export function Sidebar({ onInfo }: { onInfo: (id: string) => void }) {
           <div className="min-h-0 flex-1">
             {tab === 'plants' && <PlantsPanel onInfo={onInfo} />}
             {(tab === 'beds' || tab === 'hydro' || tab === 'water' || tab === 'structures') && <ThingsPanel group={tab} />}
+            {tab === 'smart' && <SmartPanel />}
             {tab === 'today' && <Today onInfo={onInfo} />}
           </div>
         </aside>

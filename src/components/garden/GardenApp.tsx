@@ -3,13 +3,16 @@ import { XIcon } from '@phosphor-icons/react'
 import dynamic from 'next/dynamic'
 import { useEffect, useState } from 'react'
 import { getPlant } from '@/catalog'
+import { getSmart } from '@/catalog/smart'
 import { getThing } from '@/catalog/things'
 import { removeItem } from '@/lib/layout'
+import { deletePipe } from '@/lib/pipes'
 import { useGarden } from '@/lib/store'
 import { templateGarden } from '@/lib/templates'
 import { useClimate } from '@/lib/useClimate'
 import { Inspector } from './Inspector'
 import { Onboarding } from './Onboarding'
+import { ConnectBar, PipeInspector } from './PipeInspector'
 import { PlantCard } from './PlantCard'
 import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
@@ -42,11 +45,11 @@ function PlacingBar() {
   const placing = useGarden((s) => s.placing)
   const place = useGarden((s) => s.place)
   if (!placing) return null
-  const name = placing.kind === 'plant' ? getPlant(placing.id)?.common : getThing(placing.id)?.name
+  const name = placing.kind === 'plant' ? getPlant(placing.id)?.common : placing.kind === 'smart' ? getSmart(placing.id)?.name : getThing(placing.id)?.name
   return (
     <div className="pointer-events-auto fixed top-20 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full border-2 border-ink bg-ink py-1.5 pr-1.5 pl-4 text-sm font-semibold text-paper shadow-[var(--shadow-tile)]">
       <span>
-        Tap the garden to {placing.kind === 'plant' ? 'plant' : 'place'} <b className="text-sprout">{name}</b>
+        {placing.kind === 'smart' ? 'Tap a glowing spot for the' : `Tap the garden to ${placing.kind === 'plant' ? 'plant' : 'place'}`} <b className="text-sprout">{name}</b>
       </span>
       <button type="button" onClick={() => place(undefined)} className="flex items-center gap-1 rounded-full bg-paper px-2.5 py-1 text-xs text-ink">
         <XIcon size={12} weight="bold" /> Done
@@ -69,8 +72,14 @@ function useKeys() {
         e.preventDefault()
         s.redo()
       } else if (e.key === 'Escape') {
-        if (s.placing) s.place(undefined)
+        if (s.connecting) s.connect(undefined)
+        else if (s.selectedPipe) s.selectPipe(undefined)
+        else if (s.placing) s.place(undefined)
         else s.select(undefined)
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && s.selectedPipe) {
+        const id = s.selectedPipe
+        s.edit((d) => deletePipe(d, id))
+        s.selectPipe(undefined)
       } else if ((e.key === 'Delete' || e.key === 'Backspace') && s.selected) {
         const id = s.selected
         s.edit((d) => removeItem(d, id))
@@ -112,6 +121,8 @@ export function GardenApp() {
       <Sidebar onInfo={setInfo} />
       <Inspector onInfo={setInfo} />
       <PlacingBar />
+      <ConnectBar />
+      <PipeInspector />
       <Toast />
       <ThumbFactory />
       {info && <PlantCard id={info} onClose={() => setInfo(undefined)} />}

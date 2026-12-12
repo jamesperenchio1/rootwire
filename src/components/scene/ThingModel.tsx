@@ -108,8 +108,8 @@ function Row({ w, d, look }: { w: number; d: number; look?: string }) {
   return <mesh geometry={geo} material={mat} receiveShadow castShadow />
 }
 
-function Tank({ w, d, h, look }: { w: number; d: number; h: number; look?: string }) {
-  const clear = look === 'clear'
+function Tank({ w, d, h, look, see }: { w: number; d: number; h: number; look?: string; see?: boolean }) {
+  const clear = look === 'clear' || !!see
   return (
     <group>
       <RoundedBox args={[w, h, d]} radius={0.03} position={[0, h / 2, 0]} castShadow={!clear} receiveShadow>
@@ -124,7 +124,7 @@ function Tank({ w, d, h, look }: { w: number; d: number; h: number; look?: strin
       {clear && (
         <mesh position={[0, h * 0.35, 0]}>
           <boxGeometry args={[w * 0.94, h * 0.7, d * 0.94]} />
-          <meshStandardMaterial color="#3E8FC4" transparent opacity={0.55} roughness={0.1} />
+          <meshStandardMaterial color="#3E8FC4" transparent opacity={0.4} roughness={0.1} />
         </mesh>
       )}
       <mesh position={[0, h + 0.005, 0]}>
@@ -135,7 +135,7 @@ function Tank({ w, d, h, look }: { w: number; d: number; h: number; look?: strin
   )
 }
 
-function Barrel({ w, h, look }: { w: number; h: number; look?: string }) {
+function Barrel({ w, h, look, see }: { w: number; h: number; look?: string; see?: boolean }) {
   const oak = look === 'oak'
   const wood = usePbr('wood', [3, 1], { tint: '#A06C44' })
   const geo = useMemo(() => {
@@ -149,9 +149,15 @@ function Barrel({ w, h, look }: { w: number; h: number; look?: string }) {
   }, [w, h])
   return (
     <group>
-      <mesh geometry={geo} castShadow receiveShadow material={oak ? wood : undefined}>
-        {!oak && <meshStandardMaterial color="#3E6B3A" roughness={0.6} />}
+      <mesh geometry={geo} castShadow={!see} receiveShadow material={oak && !see ? wood : undefined}>
+        {see ? <meshStandardMaterial color="#CFE6EE" roughness={0.15} transparent opacity={0.32} depthWrite={false} side={D} /> : !oak && <meshStandardMaterial color="#3E6B3A" roughness={0.6} />}
       </mesh>
+      {see && (
+        <mesh position={[0, h * 0.33, 0]}>
+          <cylinderGeometry args={[w * 0.45, w * 0.45, h * 0.66, 24]} />
+          <meshStandardMaterial color="#3E8FC4" transparent opacity={0.45} roughness={0.1} />
+        </mesh>
+      )}
       {oak &&
         [0.15, 0.85].map((t) => (
           <mesh key={t} position={[0, t * h, 0]}>
@@ -363,14 +369,20 @@ function Bench({ w, d, h, look }: { w: number; d: number; h: number; look?: stri
   )
 }
 
-function Bucket({ w, h, look }: { w: number; h: number; look?: string }) {
-  const c = lookColor(look, '#1E1E1E')
+function Bucket({ w, h, look, see }: { w: number; h: number; look?: string; see?: boolean }) {
+  const c = see ? '#CFE6EE' : lookColor(look, '#1E1E1E')
   return (
     <group>
       <mesh position={[0, h / 2, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[w / 2, w * 0.42, h, 28]} />
-        <meshStandardMaterial color={c} roughness={0.5} />
+        <meshStandardMaterial color={c} roughness={see ? 0.15 : 0.5} transparent={see} opacity={see ? 0.32 : 1} depthWrite={!see} side={see ? D : THREE.FrontSide} />
       </mesh>
+      {see && (
+        <mesh position={[0, h * 0.33, 0]}>
+          <cylinderGeometry args={[w * 0.44, w * 0.4, h * 0.66, 24]} />
+          <meshStandardMaterial color="#3E8FC4" transparent opacity={0.45} roughness={0.1} />
+        </mesh>
+      )}
       <mesh position={[0, h + 0.01, 0]}>
         <cylinderGeometry args={[w / 2 + 0.01, w / 2 + 0.01, 0.02, 28]} />
         <meshStandardMaterial color={c} roughness={0.5} />
@@ -433,7 +445,8 @@ function Tower({ w, h }: { w: number; h: number }) {
 }
 
 /** Renders a catalog thing at the origin, sitting on y=0 */
-export function ThingModel({ thing, w, d, h, look }: { thing: string; w: number; d: number; h: number; look?: string }) {
+/** `see`: show the inside of a tank or bucket (it holds smart parts and is selected) */
+export function ThingModel({ thing, w, d, h, look, see }: { thing: string; w: number; d: number; h: number; look?: string; see?: boolean }) {
   switch (thing) {
     case 'pot-s':
     case 'pot-m':
@@ -447,15 +460,15 @@ export function ThingModel({ thing, w, d, h, look }: { thing: string; w: number;
     case 'row':
       return <Row w={w} d={d} look={look} />
     case 'dwc-bucket':
-      return <Bucket w={w} h={h} look={look} />
+      return <Bucket w={w} h={h} look={look} see={see} />
     case 'nft-channel':
       return <Nft w={w} d={d} h={h} />
     case 'tower':
       return <Tower w={w} h={h} />
     case 'tank':
-      return <Tank w={w} d={d} h={h} look={look} />
+      return <Tank w={w} d={d} h={h} look={look} see={see} />
     case 'rain-barrel':
-      return <Barrel w={w} h={h} look={look} />
+      return <Barrel w={w} h={h} look={look} see={see} />
     case 'tap':
       return <Tap h={h} />
     case 'watering-can':

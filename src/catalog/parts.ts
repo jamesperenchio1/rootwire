@@ -718,7 +718,78 @@ const hlg: PartInput = {
   art: { style: 'light', w: 160, h: 30, color: '#ECEFF1', label: 'HLG 240W' },
 }
 
+// ---------------- Added for smart parts (M2a) ----------------
+
+const dht22: PartInput = {
+  id: 'dht22',
+  name: 'DHT22 / AM2302 Temperature & Humidity Sensor',
+  maker: 'Aosong',
+  model: 'AM2302 (DHT22)',
+  category: 'sensor',
+  pins: [vcc('VCC', 3.3, 5.5), { name: 'DATA', role: 'signal-out' }, gnd()],
+  channels: [
+    { name: 'temperature', direction: 'out', kind: 'digital', unit: '°C', min: -40, max: 80, pin: 'DATA' },
+    { name: 'humidity', direction: 'out', kind: 'digital', unit: '%RH', min: 0, max: 100, pin: 'DATA' },
+  ],
+  supply: { minV: 3.3, maxV: 5.5, typMa: 1.5 },
+  needs: [{ kind: 'pullup', pin: 'DATA', note: '10 kΩ from DATA to VCC (built in on 3-pin modules)' }],
+  quirks: ['Read at most once every 2 seconds.', 'Keep out of direct sun and spray: shade it at plant height.'],
+  libraries: { arduino: 'DHT sensor library', micropython: 'dht' },
+  art: { style: 'module', w: 15, h: 25, color: '#EEEEEE', label: 'DHT22' },
+}
+
+const rainSensor: PartInput = {
+  id: 'yl-83-rain',
+  name: 'Rain Sensor Board with Comparator (YL-83 style)',
+  maker: 'Generic',
+  model: 'YL-83 / FC-37',
+  generic: true,
+  category: 'sensor',
+  pins: [vcc('VCC', 3.3, 5.5), gnd(), { name: 'AO', role: 'signal-out' }, { name: 'DO', role: 'signal-out' }],
+  channels: [
+    { name: 'rain', direction: 'out', kind: 'analog', unit: '%', min: 0, max: 100, pin: 'AO' },
+    { name: 'raining', direction: 'out', kind: 'digital', unit: 'on/off', min: 0, max: 1, pin: 'DO' },
+  ],
+  supply: { minV: 3.3, maxV: 5.5, typMa: 8 },
+  quirks: ['The bare traces corrode: power it only when you read it, or use a coated board.', 'Tilt the plate slightly so drops run off.'],
+  art: { style: 'module', w: 54, h: 40, color: '#1B1B1B', label: 'RAIN' },
+}
+
+const diaphragmPump: PartInput = {
+  id: 'pump-diaphragm-12v',
+  name: '12 V DC Inline Diaphragm Pump (≈4 L/min, self-priming)',
+  maker: 'Generic',
+  model: 'DP-385 class',
+  generic: true,
+  category: 'actuator',
+  pins: [
+    { name: '+', role: 'load+' },
+    { name: '-', role: 'load-' },
+  ],
+  load: { volts: 12, amps: 1.5, inductive: true },
+  physics: { flowLpm: 4, headM: 20 },
+  needs: [{ kind: 'flyback', note: 'Brushed motor: 1N4007 across the pump terminals.' }],
+  quirks: ['Self-priming: sits on the ground beside the tank and sucks water up.', 'Do not run dry for long.'],
+  art: { style: 'pump', w: 120, h: 50, color: '#1B1B1B', label: 'DIAPHRAGM' },
+}
+
+const enclosure: PartInput = {
+  id: 'enclosure-ip65',
+  name: 'Weatherproof Enclosure (IP65, clear lid)',
+  maker: 'Generic',
+  model: '320 × 220 × 130 mm',
+  generic: true,
+  category: 'structure',
+  pins: [],
+  quirks: ['Keeps splashes off the electronics. Drill the cable holes at the bottom and use glands.'],
+  art: { style: 'module', w: 320, h: 220, color: '#9AA0A6', label: 'IP65' },
+}
+
 export const parts: PartInput[] = [
+  dht22,
+  rainSensor,
+  diaphragmPump,
+  enclosure,
   sen0193,
   stemmaSoil,
   sht45,

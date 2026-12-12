@@ -28,6 +28,8 @@ export const Item = z.object({
   h: z.number().positive().optional(),
   look: z.string().optional(),
   parent: z.string().optional(),
+  /** height above the parent's base (or the ground), metres: smart parts in a tank, over a bed... */
+  y: z.number().optional(),
   label: z.string().optional(),
   plantId: z.string().optional(),
   plantedAt: z.string().optional(),
@@ -48,6 +50,8 @@ export const Pipe = z.object({
   id: z.string(),
   /** id in the pipe-type catalog: 'pvc-16', 'drip-16', 'soaker', 'hose-13', ... */
   kind: z.string(),
+  /** laid by the auto-router (re-routed when an end moves); false once the user drags a bend */
+  auto: z.boolean().optional(),
   from: PipeEnd,
   to: PipeEnd,
   /** bend points between the ends (world metres, on the ground unless y given) */
@@ -92,6 +96,10 @@ export const Garden = z.object({
   pipes: z.array(Pipe).default([]),
   wires: z.array(Wire).default([]),
   program: Program.default({ blocks: {}, mode: 'simple', source: {} }),
+  /** starter kits that were applied ("Auto-water this bed"), so the app remembers the goal */
+  intents: z
+    .array(z.object({ id: z.string(), kind: z.string(), target: z.string().optional(), items: z.array(z.string()).default([]), at: z.string() }))
+    .optional(),
   /** tasks ticked off, by task key */
   done: z.record(z.string(), z.string()).default({}),
   createdAt: z.string(),
