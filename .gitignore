@@ -39,3 +39,10 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# downloaded at build time (scripts/fetch-assets.mjs)
+/public/textures
+/public/hdri
+/public/avr
+/public/emu
+.next-*

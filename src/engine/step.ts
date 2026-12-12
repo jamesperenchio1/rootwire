@@ -1,0 +1,726 @@
+/**
+ * One tick of the world. `step(world, dtSec)` is deterministic: the same world and the same sequence of
+ * (dt, pokes) always gives the same result (sensor noise is a pure function of seed, item and step number).
+ *
+ * Order of a tick:
+ *   time and weather -> zone climate -> rules -> electronics (pins, relays, actuator duty)
+ *   -> hydraulics (tanks/taps/pumps through pipes into beds) -> tanks -> soil and hydro buckets
+ *   -> plants (every 10 sim minutes) -> the virtual gardener -> events.
+ * At fast speeds dt is up to 60 s. A pump asked to run for 12 s inside a 60 s step runs exactly 12 s of water
+ * (the step is split into phases by actuator duty).
+ */
+import { getCurvePlant } from './plants'
+import { defaultRules, type Rule, tickRules } from './rules'
+import { getSmart } from '@/catalog/smart'
+import { allOn, solveNetwork, type Solution, type WaterState } from '@/lib/hydraulics'
+import { driveCircuit, readSensor } from './electronics'
+import { clockLabel, emit, emitOnce } from './events'
+import { availFrac, DRAIN_TAU_S, moisturePct, waterStress } from './soil'
+import type { Container, PlantState, Tank, World } from './types'
+import { tzOffsetMin, satVp, vpd } from './weather'
+
+void allOn
+void defaultRules
+export const PLANT_EVERY_S = 600
+const NOW_EVERY_MS = 600_000
+const MAX_RUN_S = 1800
+const clamp01 = (x: number) => Math.max(0, Math.min(1, x))
+const clamp = (lo: number, hi: number, x: number) => Math.max(lo, Math.min(hi, x))
+
+/* ------------------------------------------------------------------------------------------------ helpers */
+
+const nameOf = (w: World, id: string) => w.names[id] ?? 'it'
+const who = (ps: { name: string; count: number }) => (ps.count === 1 ? ps.name : `${ps.count} ${ps.name.toLowerCase()} plants`)
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+const lcFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
+const fmtL = (l: number) => (l < 10 ? l.toFixed(1) : String(Math.round(l)))
+const fmtS = (s: number) => (s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`)
+
+/** local clock seconds since midnight at time `ms` */
+const localSec = (w: World, ms: number) => ((((ms + w.offsetMin * 60000) / 1000) % 86400) + 86400) % 86400
+
+/** add water to a soil container; the excess above saturation runs off */
+function addWater(w: World, c: Container, litres: number) {
+  if (litres <= 0) return
+  w.gained[c.id] = (w.gained[c.id] ?? 0) + litres
+  for (const s of Object.values(w.sessions)) if (!(c.id in s.before)) s.before[c.id] = moisturePct(c)
+  for (const s of Object.values(w.sessions)) s.gain[c.id] = (s.gain[c.id] ?? 0) + litres
+  c.waterL += litres
+  c.sinceFlowS = 0
+  if (c.waterL > c.satL) {
+    const extra = c.waterL - c.satL
+    c.waterL = c.satL
+    c.puddleL += extra
+    w.totals.runoffL += extra
+    emitOnce(w, `puddle:${c.id}`, 6 * 3600, `${c.name} is overflowing: more water went in than the soil can hold, and it is running onto the ground.`, 'warn', c.id)
+  }
+}
+
+function addToTank(w: World, t: Tank, litres: number, fresh: boolean) {
+  if (litres <= 0) return
+  if (fresh) {
+    const before = t.volumeL
+    t.ec = (t.ec * before + 0.4 * litres) / Math.max(1e-6, before + litres)
+  }
+  t.volumeL += litres
+  if (t.volumeL > t.capacityL) {
+    const extra = t.volumeL - t.capacityL
+    t.volumeL = t.capacityL
+    t.puddleL += extra
+    w.totals.runoffL += extra
+    emitOnce(w, `overflow:${t.id}`, 6 * 3600, `${t.name} is full and overflowing.`, 'warn', t.id)
+  }
+}
+
+/** reference evapotranspiration at a container, mm per hour */
+function et0At(w: World, c: Container): number {
+  const z = w.zones[c.zone]
+  if (!z || z.env === 'outdoor') return w.now.et0MmH
+  if (z.env === 'covered') return w.now.et0MmH * 0.7
+  const radW = c.ppfd / 3
+  const es = satVp(z.tempC)
+  const delta = (4098 * es) / (z.tempC + 237.3) ** 2
+  const rad = (1.26 * (delta / (delta + 0.066)) * 0.6 * radW * 0.0036) / 2.45
+  return Math.max(0, rad + 0.02 * vpd(z.tempC, z.rhPct))
+}
+
+/* ------------------------------------------------------------------------------------------------ the tick */
+
+export function step(w: World, dtSec: number): void {
+  const dt = Math.max(0, dtSec)
+  if (dt <= 0) return
+  const prevT = w.t
+  w.t += dt * 1000
+  w.gained = {}
+  refreshTime(w)
+  const hours = dt / 3600
+
+  /* ---- weather edges */
+  if (w.now.rainMmH > 0.05) {
+    if (!w.rain.on) {
+      w.rain.on = true
+      w.rain.mm = 0
+      w.rain.startVol = Object.fromEntries(Object.values(w.tanks).map((t) => [t.id, t.volumeL]))
+      emit(w, `It started raining (${w.now.rainMmH.toFixed(1)} mm an hour).`, 'info')
+    }
+    w.rain.mm += w.now.rainMmH * hours
+  } else if (w.rain.on) {
+    w.rain.on = false
+    const gains = Object.values(w.tanks).filter((t) => t.catchM2 > 0 && t.volumeL - (w.rain.startVol[t.id] ?? t.volumeL) > 0.5)
+    let text = `The rain stopped after ${w.rain.mm.toFixed(1)} mm.`
+    if (gains.length) text += ` ${gains.map((t) => `${t.name} gained ${fmtL(t.volumeL - (w.rain.startVol[t.id] ?? 0))} L (now ${Math.round((t.volumeL / t.capacityL) * 100)}%)`).join(', ')}.`
+    emit(w, text, 'good')
+  }
+
+  /* ---- rules */
+  const lSec = localSec(w, w.t)
+  const prevLSec = localSec(w, prevT)
+  const tSec = Math.floor(w.t / 1000)
+  const weekday = (((Math.floor((w.t + w.offsetMin * 60000) / 86_400_000) + 4) % 7) + 7) % 7
+  const res = tickRules(w.rules as Rule[], w.ctrl, {
+    tSec,
+    dt,
+    localSec: lSec,
+    prevLocalSec: prevLSec,
+    weekday,
+    read: (ref) => {
+      const r = readSensor(w, ref.item, ref.channel)
+      return r && !Number.isNaN(r.value) ? r.value : undefined
+    },
+    limit: (item) => {
+      const a = w.circuit.actuators[item]
+      return a && (a.kind === 'pump' || a.kind === 'valve') ? MAX_RUN_S : 24 * 3600
+    },
+    nameOf: (id) => nameOf(w, id),
+  })
+  for (const n of res.notes) emit(w, n.text, n.tone, n.item)
+  for (const item of res.trips) emit(w, `${cap(nameOf(w, item))} was switched off after ${Math.round(MAX_RUN_S / 60)} minutes of running so it can't flood or burn out. It will start again when the rules ask for it.`, 'warn', item)
+  // manual levels (poke) behave like a rule that always asks
+  const levels = { ...res.levels }
+  for (const [id, m] of Object.entries(w.manual)) if (m.on !== undefined && !w.circuit.actuators[id]) levels[id] = m.on ? (m.level ?? 1) : 0
+
+  /* ---- real code: emulated boards decide what their relay pins do (the rule runner keeps every other board) */
+  if (w.emu?.enabled && dt <= 5) {
+    const e = w.emu.tick(w, dt)
+    for (const [item, lv] of Object.entries(e.levels)) levels[item] = lv
+    for (const c of e.serial) {
+      w.serialOut.push(c)
+      for (const line of c.text.replace(/\r/g, '').split('\n')) {
+        const m = /^\[(info|good|warn|bad)\] (.+)$/.exec(line)
+        if (m) emit(w, m[2] as string, m[1] as 'info' | 'good' | 'warn' | 'bad', c.board)
+      }
+    }
+  }
+
+  /* ---- electronics */
+  const drive = driveCircuit(w, levels)
+  w.duty = drive.duty
+  w.psuAmps = drive.amps
+  for (const [psu, o] of Object.entries(drive.overload))
+    emitOnce(w, `overload:${psu}`, 6 * 3600, `${nameOf(w, psu)} is overloaded: everything on it needs ${o.need.toFixed(1)} A but it only gives ${o.have} A, so pumps and lights slow down. Use a bigger supply or switch things on one at a time.`, 'warn', psu)
+  let watts = 0
+  for (const a of Object.values(w.circuit.actuators)) {
+    const d = w.duty[a.item] ?? 0
+    if (d > 0) {
+      watts += a.loadAmps * a.loadV * d
+      if (a.voltRatio > 1.35 && !w.burnt[a.item]) {
+        w.burnt[a.item] = true
+        w.duty[a.item] = 0
+        emit(w, `${cap(nameOf(w, a.item))} got ${Math.round(a.voltRatio * a.loadV)} V but is made for ${a.loadV} V. It burnt out.`, 'bad', a.item)
+      }
+    }
+  }
+  watts += Object.keys(w.circuit.boards).length * 1
+  w.totals.energyWh += watts * hours
+
+  /* ---- light and zone heat */
+  for (const z of w.zones) z.heatW = 0
+  for (const c of w.containers) c.lampPpf = 0
+  for (const l of Object.values(w.lights)) {
+    const d = w.duty[l.id] ?? 0
+    if (d <= 0) continue
+    const z = w.zones[l.zone]
+    if (z) z.heatW += l.watts * d * 0.6
+    for (const ci of l.targets) (w.containers[ci] as Container).lampPpf += (l.ppf * d * 0.8) / l.coverM2
+  }
+  updateZones(w, dt)
+
+  /* ---- water: pumps, valves, taps through pipes */
+  moveWater(w, dt)
+
+  /* ---- tanks, rain, evaporation */
+  for (const t of Object.values(w.tanks)) {
+    const z = w.zones[t.zone]
+    if (t.catchM2 > 0 && w.now.rainMmH > 0) {
+      const l = w.now.rainMmH * hours * t.catchM2 * 0.85
+      addToTank(w, t, l, true)
+      w.totals.rainL += l
+    }
+    // a lidded tank loses very little; an open barrel a bit more
+    const evap = w.now.et0MmH * hours * t.areaM2 * (t.catchM2 > 0 ? 0.1 : 0.02) * (z?.env === 'outdoor' ? 1 : 0.5)
+    t.volumeL = Math.max(0, t.volumeL - evap)
+    t.tempC += ((z?.tempC ?? w.now.tempC) - t.tempC) * (1 - Math.exp(-dt / (6 * 3600)))
+    t.puddleL -= t.puddleL * (1 - Math.exp(-dt / 3600))
+    const frac = t.volumeL / t.capacityL
+    if (frac < 0.15 && !t.low) {
+      t.low = true
+      emit(w, `${t.name} is low (${Math.round(frac * 100)}%). Time to refill it.`, 'warn', t.id)
+    } else if (frac > 0.3) t.low = false
+    // a pump's intake sits just above the floor, so below about 5% nothing more comes out
+    if (frac < 0.05 && !t.empty) {
+      t.empty = true
+      emit(w, `${t.name} is empty. Anything pumping from it has stopped.`, 'bad', t.id)
+    } else if (frac > 0.1) t.empty = false
+    t.full = frac >= 0.999
+  }
+
+  /* ---- soil, hydro buckets */
+  const localDay = Math.floor((w.t + w.offsetMin * 60000) / 86_400_000)
+  const prevDay = Math.floor((prevT + w.offsetMin * 60000) / 86_400_000)
+  for (const c of w.containers) {
+    const z = w.zones[c.zone]
+    const sunPpfd = z?.env === 'outdoor' ? w.now.solarWm2 * 2.1 : z?.env === 'covered' ? w.now.solarWm2 * 2.1 * 0.7 : 0
+    c.ppfd = sunPpfd + c.lampPpf
+    if (localDay !== prevDay) {
+      c.dliYesterday = c.dliToday / 1e6
+      c.dliToday = 0
+    }
+    c.dliToday += c.ppfd * dt
+    const et0 = et0At(w, c)
+    c.tempC += ((z?.tempC ?? w.now.tempC) - c.tempC) * (1 - Math.exp(-dt / (6 * 3600)))
+    if (c.kind === 'soil') {
+      if (c.rainFed && w.now.rainMmH > 0) {
+        const l = w.now.rainMmH * hours * c.areaM2 * 0.9
+        w.totals.rainL += l
+        addWater(w, c, l)
+      }
+      // bare-soil evaporation and plant use
+      const bare = et0 * hours * 0.4 * (1 - c.cover) * c.areaM2 * availFrac(c)
+      const plantUse = et0 * hours * c.demandArea * (0.1 + 0.9 * c.stressW)
+      c.waterL = Math.max(c.wiltL * 0.4, c.waterL - bare - plantUse)
+      if (c.waterL > c.fcL) {
+        const d = (c.waterL - c.fcL) * (1 - Math.exp(-dt / DRAIN_TAU_S))
+        c.waterL -= d
+      }
+      c.puddleL -= c.puddleL * (1 - Math.exp(-dt / 3600))
+      c.sinceFlowS += dt
+      c.stressW = waterStress(c)
+    } else if (c.hydro === 'bucket') {
+      const use = et0 * hours * c.demandArea
+      if (use > 0 && c.volumeL - use > 0.5) {
+        const take = use
+        c.ph += (1.5 * take) / c.volumeL
+        c.ec = Math.max(0, (c.ec * c.volumeL - c.ec * take * 0.7) / (c.volumeL - take))
+        c.volumeL -= take
+      }
+      const aerated = (w.aerators[c.id] ?? []).some((id) => (w.duty[id] ?? 0) > 0.5)
+      const sat = 14.6 - 0.41 * c.tempC + 0.008 * c.tempC ** 2
+      c.doMgL += ((aerated ? sat * 0.95 : sat * 0.55) - c.doMgL) * (1 - Math.exp(-dt / 3600))
+      c.sinceFlowS += dt
+      c.stressW = c.volumeL > c.capacityL * 0.03 ? 1 : 0
+    } else {
+      // NFT: water comes from a reservoir; plants draw from it
+      const tank = c.supply ? w.tanks[c.supply] : undefined
+      const use = et0 * hours * c.demandArea
+      if (tank) {
+        tank.volumeL = Math.max(0, tank.volumeL - use)
+        c.ec = tank.ec
+        c.ph = tank.ph
+        if (use > 0 && tank.volumeL > 0.5) {
+          tank.ph += (1.5 * use) / tank.volumeL
+          tank.ec = Math.max(0, tank.ec * (1 - (0.7 * use) / Math.max(1, tank.volumeL)))
+        }
+      }
+      c.sinceFlowS += dt
+      c.stressW = tank ? (tank.volumeL > tank.capacityL * 0.02 ? 1 : 0) : 1
+    }
+  }
+
+  /* ---- plants */
+  w.plantAcc += dt
+  if (w.plantAcc >= PLANT_EVERY_S || w.steps === 0) {
+    const dtP = w.steps === 0 ? dt : w.plantAcc
+    w.plantAcc = 0
+    updatePlants(w, dtP)
+  }
+
+  /* ---- the virtual gardener */
+  if (w.options.gardener && lSec / 3600 >= w.options.gardenerHour && w.gardenerDay !== localDay) {
+    w.gardenerDay = localDay
+    doRounds(w)
+  }
+
+  /* ---- sessions and edges for the log */
+  logRuns(w, dt)
+
+  w.steps++
+}
+
+/* ------------------------------------------------------------------------------------------------ time */
+
+function refreshTime(w: World) {
+  if (w.t - w.offsetCheckT > 6 * 3600_000) {
+    w.offsetMin = tzOffsetMin(w.timezone, w.t)
+    w.offsetCheckT = w.t
+  }
+  if (w.t >= w.nowUntil) {
+    w.now = applyOverride(w, w.wx.at(w.t, w.offsetMin))
+    w.nowUntil = w.t + NOW_EVERY_MS
+  }
+}
+
+function applyOverride(w: World, wx: World['now']): World['now'] {
+  const o = w.wxOverride
+  if (!o) return wx
+  if (w.t > o.until) {
+    w.wxOverride = undefined
+    return wx
+  }
+  const m = { ...wx, ...o.patch }
+  if (o.patch.rainMmH !== undefined && o.patch.rainMmH > 0) {
+    m.cloud = Math.max(m.cloud, 0.9)
+    m.solarWm2 = Math.min(m.solarWm2, wx.solarWm2 * 0.25)
+    m.rhPct = Math.max(m.rhPct, 90)
+  }
+  return m
+}
+
+/** call after changing `t` from outside (setTime) */
+export function resyncTime(w: World) {
+  w.offsetMin = tzOffsetMin(w.timezone, w.t)
+  w.offsetCheckT = w.t
+  w.now = applyOverride(w, w.wx.at(w.t, w.offsetMin))
+  w.nowUntil = w.t + NOW_EVERY_MS
+}
+
+/* ------------------------------------------------------------------------------------------------ zones */
+
+function updateZones(w: World, dt: number) {
+  const out = w.now
+  w.zones.forEach((z, i) => {
+    if (z.env === 'outdoor') {
+      z.tempC = out.tempC
+      z.rhPct = out.rhPct
+      return
+    }
+    const ambient = i === 0 || z.env === 'indoor' ? 21 : out.tempC
+    // an indoor room is warmed or cooled a little by the weather outside
+    const base = i === 0 && z.env === 'indoor' ? 21 + (out.tempC - 21) * 0.15 : z.item && z.env === 'indoor' ? 21 + (out.tempC - 21) * 0.15 : ambient
+    const ach = z.env === 'covered' ? 1.5 : 0.5
+    const solarW = z.env === 'covered' ? out.solarWm2 * 0.7 * 0.6 * z.areaM2 : 0
+    const gVent = (1200 * ach * z.volumeM3) / 3600
+    const g = z.ua + gVent
+    const teq = base + (solarW + z.heatW) / Math.max(1, g)
+    const tau = (1200 * z.volumeM3 * 12) / Math.max(1, g)
+    z.tempC += (teq - z.tempC) * (1 - Math.exp(-dt / tau))
+    const rhOut = z.env === 'covered' ? out.rhPct : 50
+    const ahOut = (satVp(z.env === 'covered' ? out.tempC : 21) * rhOut) / 100
+    const target = clamp(15, 98, (ahOut / satVp(z.tempC)) * 100 + 8)
+    z.rhPct += (target - z.rhPct) * (1 - Math.exp(-dt / 1800))
+  })
+}
+
+/* ------------------------------------------------------------------------------------------------ water */
+
+function levelsOf(w: World): Record<string, number> {
+  const lv: Record<string, number> = {}
+  for (const t of Object.values(w.tanks)) lv[t.id] = clamp01(t.volumeL / t.capacityL)
+  for (const c of w.containers) if (c.hydro === 'bucket') lv[c.id] = clamp01(c.volumeL / c.capacityL)
+  return lv
+}
+
+function solveFor(w: World, active: string[], tapsOpen: string[], lv: Record<string, number>): Solution {
+  const q: Record<string, number> = {}
+  for (const k of Object.keys(lv)) q[k] = Math.round((lv[k] as number) * 50) / 50
+  const key = `${[...active].sort().join(',')}|${[...tapsOpen].sort().join(',')}|${Object.entries(q).map(([a, b]) => `${a}:${b}`).join(',')}`
+  if (w.sol && w.solKey === key) return w.sol
+  const on: Record<string, boolean> = {}
+  for (const id of active) on[id] = true
+  for (const id of w.taps) on[id] = tapsOpen.includes(id)
+  const state: WaterState = { on, level: q }
+  const sol = solveNetwork(w.garden, state)
+  w.sol = sol
+  w.solKey = key
+  const warns = new Set(w.circuit.warnings)
+  for (const s of sol.warnings) warns.add(s)
+  w.warnings = [...warns]
+  return sol
+}
+
+function moveWater(w: World, dt: number) {
+  w.flows = {}
+  w.itemFlow = {}
+  const g = w.garden
+  // who is moving water this step?
+  const dev: { id: string; duty: number }[] = []
+  for (const a of Object.values(w.circuit.actuators)) {
+    if (a.kind !== 'pump' && a.kind !== 'valve') continue
+    const d = w.duty[a.item] ?? 0
+    if (d > 1e-4) dev.push({ id: a.item, duty: Math.min(1, d) })
+  }
+  const taps = w.taps.filter((id) => w.manual[id]?.on ?? w.tapOpen[id])
+  if (!g.pipes.length || (!dev.length && !taps.length)) return
+  const lv = levelsOf(w)
+  const duties = [...new Set([...dev.map((d) => Math.round(d.duty * 1000) / 1000), ...(taps.length ? [1] : [])])].sort((a, b) => a - b)
+  let prev = 0
+  for (const lvl of duties) {
+    const sec = (lvl - prev) * dt
+    prev = lvl
+    if (sec <= 0) continue
+    const active = dev.filter((d) => d.duty >= lvl - 1e-3).map((d) => d.id)
+    const sol = solveFor(w, active, taps, lv)
+    // how much would leave each source in this phase?
+    const need: Record<string, number> = {}
+    for (const t of Object.values(w.tanks)) need[t.id] = 0
+    for (const p of g.pipes) {
+      const from = p.from.item ? w.byId.get(p.from.item) : undefined
+      if (from && w.tanks[from.id]) need[from.id] = (need[from.id] ?? 0) + (sol.flows[p.id] ?? 0)
+    }
+    for (const [pumpId, pu] of Object.entries(sol.pumps)) {
+      const it = w.byId.get(pumpId)
+      let root = it
+      for (let n = 0; root?.parent && n < 5; n++) root = w.byId.get(root.parent)
+      const inConnected = g.pipes.some((p) => p.to.item === pumpId && p.to.port === 'in')
+      if (!inConnected && root && w.tanks[root.id]) need[root.id] = (need[root.id] ?? 0) + pu.lpm
+      if (!inConnected && root && root !== it) {
+        const b = w.containers[w.cIndex[root.id] ?? -1]
+        if (b?.hydro === 'bucket') b.volumeL = Math.max(0, b.volumeL) // pumps in buckets recirculate
+      }
+    }
+    let f = 1
+    for (const [tid, lpm] of Object.entries(need)) {
+      const t = w.tanks[tid] as Tank
+      const litres = (lpm * sec) / 60
+      if (litres > t.volumeL && litres > 0) {
+        f = Math.min(f, t.volumeL / litres)
+        emitOnce(w, `dry:${tid}`, 3600, `A pump ran dry: ${t.name} ran out of water.`, 'bad', tid)
+      }
+    }
+    // apply
+    const scale = f * (sec / 60)
+    for (const [tid, lpm] of Object.entries(need)) {
+      const t = w.tanks[tid] as Tank
+      t.volumeL = Math.max(0, t.volumeL - lpm * scale)
+    }
+    for (const p of g.pipes) {
+      const q = sol.flows[p.id] ?? 0
+      if (q > 0) w.flows[p.id] = (w.flows[p.id] ?? 0) + (q * f * sec) / dt
+      const from = p.from.item ? w.byId.get(p.from.item) : undefined
+      if (from?.thing === 'tap') w.totals.mainsL += q * scale
+    }
+    for (const [pumpId, pu] of Object.entries(sol.pumps)) {
+      w.itemFlow[pumpId] = (w.itemFlow[pumpId] ?? 0) + (pu.lpm * f * sec) / dt
+      w.totals.pumpedL += pu.lpm * scale
+    }
+    for (const id of active) {
+      const a = w.circuit.actuators[id]
+      if (a?.kind === 'valve') {
+        // a valve's flow is what leaves its outlet
+        const out = g.pipes.find((p) => p.from.item === id)
+        if (out) w.itemFlow[id] = (w.itemFlow[id] ?? 0) + ((sol.flows[out.id] ?? 0) * f * sec) / dt
+      }
+    }
+    w.totals.runoffL += sol.wasted * scale
+    for (const [id, lpm] of Object.entries(sol.deliveries)) {
+      const litres = lpm * scale
+      if (litres <= 0) continue
+      const it = w.byId.get(id)
+      if (!it || it.thing === 'plant') continue
+      const tank = w.tanks[id]
+      if (tank) {
+        addToTank(w, tank, litres, !need[id])
+        continue
+      }
+      const c = w.containers[w.cIndex[id] ?? -1]
+      if (!c) continue
+      c.sinceFlowS = 0
+      if (c.kind === 'soil') addWater(w, c, litres)
+      else if (c.hydro === 'bucket') {
+        c.ec = (c.ec * c.volumeL + 0.4 * litres) / (c.volumeL + litres)
+        c.volumeL += litres
+        if (c.volumeL > c.capacityL) {
+          w.totals.runoffL += c.volumeL - c.capacityL
+          c.puddleL += c.volumeL - c.capacityL
+          c.volumeL = c.capacityL
+        }
+      }
+    }
+    // dry-running pumps: switched on, nothing to pump
+    for (const id of active) {
+      const a = w.circuit.actuators[id]
+      if (a?.kind === 'pump' && (sol.pumps[id]?.lpm ?? 0) < 0.05) {
+        const it = w.byId.get(id)
+        let root = it
+        for (let n = 0; root?.parent && n < 5; n++) root = w.byId.get(root.parent)
+        const t = root ? w.tanks[root.id] : undefined
+        if (t && t.volumeL < t.capacityL * 0.06) emitOnce(w, `dryrun:${id}`, 3600, `${cap(nameOf(w, id))} is running but ${lcFirst(t.name)} is empty. It could burn out.`, 'bad', id)
+      }
+    }
+  }
+}
+
+/* ------------------------------------------------------------------------------------------------ plants */
+
+const trapezoid = (v: number, lo: number, hi: number, softLo: number, softHi: number) => (v < lo ? Math.max(0, 1 - (lo - v) / softLo) : v > hi ? Math.max(0, 1 - (v - hi) / softHi) : 1)
+
+/** degrees of frost protection a fleece cover gives */
+export const COVER_C = 3
+
+const plural = (name: string) => {
+  const n = name.replace(/\s*\(.*\)/, '').toLowerCase()
+  return /s$/.test(n) ? n : /(o|ch|sh|x)$/.test(n) ? `${n}es` : /[^aeiou]y$/.test(n) ? `${n.slice(0, -1)}ies` : `${n}s`
+}
+
+/** look a few hours ahead and warn (before any damage) when a frost is coming for tender plants outdoors */
+function frostWatch(w: World) {
+  if (w.t < w.frostCheckT) return
+  w.frostCheckT = w.t + 1800_000
+  const tender = w.plants.filter((p) => {
+    if (p.dead || p.future) return false
+    const pl = getCurvePlant(p.plantId)
+    return !!pl && pl.frostKillC >= -2 && w.zones[(w.containers[p.container] as Container).zone]?.env === 'outdoor'
+  })
+  if (!tender.length) return
+  let min = Infinity
+  for (let h = 0; h <= 14; h += 2) min = Math.min(min, w.wx.at(w.t + h * 3_600_000, w.offsetMin).tempC)
+  if (w.cover && w.t <= w.cover.until) min += COVER_C
+  const names = [...new Set(tender.filter((p) => (getCurvePlant(p.plantId)?.frostKillC ?? -9) + 3 >= min).map((p) => plural(p.name)))]
+  if (!names.length) return
+  const list = names.length === 1 ? (names[0] as string) : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+  const first = tender.find((p) => names.includes(plural(p.name)))
+  emitOnce(w, 'frost-watch', 10 * 3600, `Frost tonight (down to ${Math.round(min)}°C): ${list} are tender. Cover them or bring pots inside.`, 'warn', first?.itemId)
+}
+
+function updatePlants(w: World, dtP: number) {
+  frostWatch(w)
+  for (const c of w.containers) {
+    c.demandArea = 0
+    c.cover = 0
+  }
+  const bad: Record<number, PlantState[]> = {}
+  for (const ps of w.plants) {
+    const c = w.containers[ps.container] as Container
+    if (ps.dead) continue
+    if (ps.future) {
+      if (w.t < ps.plantedMs) continue
+      ps.future = false
+      ps.devDays = 0
+      ps.stage = 'germination'
+      ps.biomassG = Math.min(0.05, ps.maxBiomassG * 0.01)
+    }
+    const pl = getCurvePlant(ps.plantId)
+    if (!pl) continue
+    const z = w.zones[c.zone]
+    // fleece or a cloche: about 3 degrees warmer for outdoor plants
+    const covered = !!w.cover && w.t <= w.cover.until && z?.env === 'outdoor'
+    const temp = (z?.tempC ?? w.now.tempC) + (covered ? COVER_C : 0)
+    const night = c.ppfd < 5
+    const tOpt: [number, number] = night ? [pl.tempNightC[0], Math.max(pl.tempNightC[1], pl.tempDayC[0])] : pl.tempDayC
+    ps.stress.temp = trapezoid(temp, tOpt[0], tOpt[1], Math.max(2, tOpt[0] - pl.baseTempC), 10)
+    if (temp <= pl.frostKillC) {
+      ps.dead = true
+      ps.stage = 'dead'
+      ps.wilt = 1
+      ps.problem = 'frost'
+      emit(w, `${cap(who(ps))} in ${lcFirst(c.name)} ${ps.count === 1 ? 'was' : 'were'} killed by frost (${Math.round(temp)}°C).`, 'bad', ps.itemId)
+      continue
+    }
+    const optMid = (pl.tempDayC[0] + pl.tempDayC[1]) / 2
+    const devRate = clamp(0, 1.4, (temp - pl.baseTempC) / Math.max(1, optMid - pl.baseTempC))
+    ps.devDays += (devRate * dtP) / 86400
+    const kc = pl.kcAt(ps.devDays)
+    const lai = (0.015 * ps.biomassG) / ps.spacingM2
+    const cover = 1 - Math.exp(-0.7 * lai)
+    c.demandArea += kc * Math.min(1, cover) * ps.spacingM2 * ps.count
+    c.cover += (cover * ps.spacingM2 * ps.count) / Math.max(0.01, c.areaM2)
+    // water and root stress
+    if (c.kind === 'soil') {
+      ps.stress.water = c.stressW
+      ps.stress.root = c.waterL > c.satL * 0.97 ? 0.6 : 1
+      ps.stress.ec = 1
+      ps.stress.ph = 1
+      if (ps.stress.water <= 0.05) ps.droughtS += dtP
+      else ps.droughtS = 0
+    } else if (c.hydro === 'bucket') {
+      ps.stress.water = c.stressW
+      const aerated = (w.aerators[c.id] ?? []).length > 0
+      ps.stress.root = aerated ? clamp01((c.doMgL - 3) / 2) : clamp01((c.doMgL - 2) / 3)
+      ps.stress.ec = trapezoid(c.ec, pl.ec[0], pl.ec[1], 0.8, 1.2)
+      ps.stress.ph = trapezoid(c.ph, pl.ph[0], pl.ph[1], 1.2, 1.2)
+      ps.droughtS = ps.stress.water < 0.05 ? ps.droughtS + dtP : 0
+    } else {
+      ps.stress.water = c.stressW
+      const flowOk = !c.supply ? 1 : clamp01(1.5 - c.sinceFlowS / 1800)
+      ps.stress.root = flowOk
+      const tank = c.supply ? w.tanks[c.supply] : undefined
+      ps.stress.ec = tank ? trapezoid(tank.ec, pl.ec[0], pl.ec[1], 0.8, 1.2) : 1
+      ps.stress.ph = tank ? trapezoid(tank.ph, pl.ph[0], pl.ph[1], 1.2, 1.2) : 1
+      ps.droughtS = Math.min(ps.stress.water, ps.stress.root) < 0.05 ? ps.droughtS + dtP : 0
+    }
+    ps.stress.light = c.dliYesterday > pl.dli[1] * 1.6 ? 0.85 : 1
+    const factor = Math.min(ps.stress.temp, ps.stress.water, ps.stress.root) * ps.stress.ec * ps.stress.ph * ps.stress.light
+    ps.health += (factor - ps.health) * (1 - Math.exp(-dtP / (2 * 86400)))
+    if (ps.droughtS > 4 * 86400) {
+      ps.dead = true
+      ps.stage = 'dead'
+      ps.wilt = 1
+      ps.problem = 'too dry'
+      emit(w, `${cap(who(ps))} in ${lcFirst(c.name)} died of thirst.`, 'bad', ps.itemId)
+      continue
+    }
+    const molAbsorbed = c.ppfd * 1e-6 * dtP * ps.spacingM2 * clamp(0.005, 0.97, cover)
+    const headroom = clamp01(1 - ps.biomassG / (ps.maxBiomassG * 1.15))
+    ps.biomassG += pl.lue * molAbsorbed * factor * headroom
+    ps.stage = pl.stageName(ps.devDays)
+    // how it looks
+    const waterWilt = 1 - Math.min(ps.stress.water, ps.stress.root)
+    ps.wilt = clamp01(Math.max(waterWilt, (1 - ps.stress.temp) * 0.6))
+    ps.problem =
+      ps.stress.water < 0.6
+        ? c.kind === 'soil' ? 'soil too dry' : 'not enough water'
+        : ps.stress.root < 0.7
+          ? c.kind === 'soil' ? 'roots drowning' : c.hydro === 'nft' ? 'water has stopped flowing' : 'roots need air'
+          : ps.stress.temp < 0.6
+            ? temp > tOpt[1] ? 'too hot' : 'too cold'
+            : ps.stress.ec < 0.7 || ps.stress.ph < 0.7
+              ? 'nutrient water is off'
+              : undefined
+    if (!ps.harvestAnnounced && ps.devDays >= ps.harvestDays) {
+      ps.harvestAnnounced = true
+      emitOnce(w, `harvest:${ps.plantId}:${c.id}`, 86400, `${cap(who(ps))} in ${lcFirst(c.name)} ${ps.count === 1 ? 'is' : 'are'} ready to harvest.`, 'good', ps.itemId)
+    }
+    if (ps.wilt > 0.35) (bad[ps.container] ??= []).push(ps)
+  }
+  // group the wilting talk by container
+  w.containers.forEach((c, i) => {
+    const list = bad[i]
+    const was = w.wiltFlag[c.id]
+    if (list?.length && !was) {
+      w.wiltFlag[c.id] = true
+      const first = list[0] as PlantState
+      const why = first.problem ?? 'stressed'
+      const n = list.reduce((a, b) => a + b.count, 0)
+      const same = list.every((x) => x.plantId === first.plantId)
+      const who_ = n === 1 ? first.name : same ? `${n} ${lcFirst(first.name)} plants` : `${n} plants`
+      emit(w, `${cap(who_)} in ${lcFirst(c.name)} ${n === 1 ? 'is' : 'are'} wilting: ${why}.`, 'warn', first.itemId)
+    } else if (!list?.length && was) {
+      const stillBad = c.plants.some((pi) => (w.plants[pi] as PlantState).wilt > 0.15 && !(w.plants[pi] as PlantState).dead)
+      if (!stillBad) {
+        w.wiltFlag[c.id] = false
+        emit(w, `${cap(c.name)} has perked up again.`, 'good', c.id)
+      }
+    }
+  })
+}
+
+/* ------------------------------------------------------------------------------------------------ gardener */
+
+function doRounds(w: World) {
+  const done: string[] = []
+  let litres = 0
+  for (const c of w.containers) {
+    if (!c.handWatered) continue
+    if (c.kind === 'soil') {
+      if (!c.plants.length || availFrac(c) >= 0.45) continue
+      const add = c.fcL * 0.98 - c.waterL
+      if (add <= 0) continue
+      addWater(w, c, add)
+      litres += add
+      done.push(c.name)
+    } else if (c.hydro === 'bucket') {
+      if (c.volumeL < c.capacityL * 0.7) {
+        const add = c.capacityL - c.volumeL
+        c.ec = (c.ec * c.volumeL + 1.4 * add) / c.capacityL
+        c.ph = (c.ph * c.volumeL + 6.0 * add) / c.capacityL
+        c.volumeL = c.capacityL
+        litres += add
+        done.push(c.name)
+      }
+    } else if (!c.supply) {
+      // an NFT channel with no plumbing: the gardener checks it by hand
+      c.sinceFlowS = 0
+    }
+  }
+  if (done.length) {
+    w.totals.mainsL += litres
+    emit(w, done.length > 3 ? `You did the morning rounds: watered ${done.length} beds and pots (${fmtL(litres)} L).` : `You watered ${done.map(lcFirst).join(', ')} (${fmtL(litres)} L).`, 'info')
+  }
+}
+
+/* ------------------------------------------------------------------------------------------------ run log */
+
+function logRuns(w: World, dt: number) {
+  for (const a of Object.values(w.circuit.actuators)) {
+    const d = w.duty[a.item] ?? 0
+    const sm = getSmart(a.smartId)
+    const name = cap(nameOf(w, a.item))
+    if (a.kind === 'pump' || a.kind === 'valve') {
+      const s = w.sessions[a.item]
+      if (d > 0) {
+        if (!s) w.sessions[a.item] = { startT: w.t - dt * 1000, seconds: 0, litres: 0, before: {}, gain: {} }
+        const cur = w.sessions[a.item]
+        if (cur) {
+          cur.seconds += d * dt
+          cur.litres += ((w.itemFlow[a.item] ?? 0) * dt) / 60
+        }
+      } else if (s) {
+        delete w.sessions[a.item]
+        const top = Object.entries(s.gain).sort((x, y) => y[1] - x[1])[0]
+        const c = top ? w.containers[w.cIndex[top[0]] ?? -1] : undefined
+        const verb = a.kind === 'pump' ? 'ran' : 'was open'
+        let text = `${name} ${verb} ${fmtS(s.seconds)}`
+        if (s.litres > 0.05) text += ` (${fmtL(s.litres)} L)`
+        if (c && s.before[c.id] !== undefined) text += ` — ${c.name} moisture ${Math.round(s.before[c.id] as number)}% → ${Math.round(moisturePct(c))}%`
+        else if (c) text += ` into ${lcFirst(c.name)}`
+        emit(w, `${text}.`, 'info', a.item)
+      }
+    } else if (a.kind === 'light') {
+      const on = d > 0
+      if (on !== (w.lightOn[a.item] ?? false)) {
+        w.lightOn[a.item] = on
+        emit(w, `${name} switched ${on ? 'on' : 'off'}.`, 'info', a.item)
+      }
+    }
+    void sm
+  }
+}
