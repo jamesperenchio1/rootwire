@@ -1,0 +1,110 @@
+'use client'
+import { get as idbGet, set as idbSet } from 'idb-keyval'
+import { produce } from 'immer'
+import { create } from 'zustand'
+import { Garden, type Item } from '@/model/garden'
+
+const KEY = 'rootwire:garden'
+const LIMIT = 100
+
+export type Tab = 'plants' | 'beds' | 'hydro' | 'water' | 'structures' | 'today'
+import type { Placing as P } from './placement'
+/** what the next tap on the ground places */
+export type Placing = P | undefined
+
+interface State {
+  garden?: Garden
+  loaded: boolean
+  past: Garden[]
+  future: Garden[]
+  selected?: string
+  placing: Placing
+  tab?: Tab
+  view: '3d' | '2d'
+  /** id of the item a drag is moving (camera stays still) */
+  dragging?: string
+  /** show plants as they are today, or fully grown */
+  growth: 'now' | 'grown'
+  toast?: { text: string; at: number; bad?: boolean }
+  setGrowth: (g: 'now' | 'grown') => void
+  say: (text: string, bad?: boolean) => void
+
+  load: () => Promise<void>
+  set: (g: Garden) => void
+  edit: (fn: (g: Garden) => void) => void
+  undo: () => void
+  redo: () => void
+  select: (id?: string) => void
+  place: (p: Placing) => void
+  openTab: (t?: Tab) => void
+  setView: (v: '3d' | '2d') => void
+  setDragging: (id?: string) => void
+}
+
+let saveTimer: ReturnType<typeof setTimeout> | undefined
+function save(g: Garden) {
+  clearTimeout(saveTimer)
+  saveTimer = setTimeout(() => void idbSet(KEY, g).catch(() => {}), 300)
+}
+
+export const useGarden = create<State>((set, get) => ({
+  loaded: false,
+  past: [],
+  future: [],
+  placing: undefined,
+  view: '3d',
+  growth: 'grown',
+  setGrowth: (growth) => set({ growth }),
+  say: (text, bad) => set({ toast: { text, bad, at: Date.now() } }),
+
+  load: async () => {
+    const raw = await idbGet(KEY).catch(() => undefined)
+    const parsed = Garden.safeParse(raw)
+    set({ garden: parsed.success ? parsed.data : undefined, loaded: true })
+  },
+  set: (g) => {
+    save(g)
+    set({ garden: g, past: [], future: [], selected: undefined })
+  },
+  edit: (fn) => {
+    const g = get().garden
+    if (!g) return
+    const next = produce(g, (d) => {
+      fn(d)
+      d.updatedAt = new Date().toISOString()
+    })
+    if (next === g) return
+    save(next)
+    set({ garden: next, past: [...get().past, g].slice(-LIMIT), future: [] })
+  },
+  undo: () => {
+    const { past, garden, future } = get()
+    const prev = past[past.length - 1]
+    if (!prev || !garden) return
+    save(prev)
+    set({ garden: prev, past: past.slice(0, -1), future: [garden, ...future] })
+  },
+  redo: () => {
+    const { past, garden, future } = get()
+    const next = future[0]
+    if (!next || !garden) return
+    save(next)
+    set({ garden: next, past: [...past, garden], future: future.slice(1) })
+  },
+  select: (id) => set({ selected: id, placing: id ? undefined : get().placing }),
+  place: (p) => set({ placing: p, selected: undefined }),
+  openTab: (t) => set({ tab: get().tab === t ? undefined : t }),
+  setView: (v) => set({ view: v }),
+  setDragging: (id) => set({ dragging: id }),
+}))
+
+/** helpers that read the current garden */
+export const childrenOf = (g: Garden, id: string): Item[] => g.items.filter((i) => i.parent === id)
+
+/** where the pointer is on the ground (kept out of the main store so it can change every frame) */
+export const usePointer = create<{ x: number; z: number; on: boolean; set: (x: number, z: number, on: boolean) => void }>((set) => ({
+  x: 0,
+  z: 0,
+  on: false,
+  set: (x, z, on) => set({ x, z, on }),
+}))

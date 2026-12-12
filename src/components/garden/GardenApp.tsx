@@ -1,0 +1,117 @@
+'use client'
+import { XIcon } from '@phosphor-icons/react'
+import dynamic from 'next/dynamic'
+import { useEffect, useState } from 'react'
+import { getPlant } from '@/catalog'
+import { getThing } from '@/catalog/things'
+import { removeItem } from '@/lib/layout'
+import { useGarden } from '@/lib/store'
+import { templateGarden } from '@/lib/templates'
+import { useClimate } from '@/lib/useClimate'
+import { Inspector } from './Inspector'
+import { Onboarding } from './Onboarding'
+import { PlantCard } from './PlantCard'
+import { Sidebar } from './Sidebar'
+import { Topbar } from './Topbar'
+
+const GardenCanvas = dynamic(() => import('@/components/scene/GardenCanvas'), {
+  ssr: false,
+  loading: () => <div className="flex h-full items-center justify-center font-mono text-sm opacity-60">Loading your garden…</div>,
+})
+
+function Toast() {
+  const toast = useGarden((s) => s.toast)
+  const [show, setShow] = useState(false)
+  useEffect(() => {
+    if (!toast) return
+    setShow(true)
+    const t = setTimeout(() => setShow(false), 2600)
+    return () => clearTimeout(t)
+  }, [toast])
+  if (!toast || !show) return null
+  return (
+    <div className={`pointer-events-none fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-full border-2 border-ink px-4 py-2 text-sm font-semibold shadow-[var(--shadow-tile)] md:bottom-6 ${toast.bad ? 'bg-bloom text-paper' : 'bg-sprout'}`}>
+      {toast.text}
+    </div>
+  )
+}
+
+function PlacingBar() {
+  const placing = useGarden((s) => s.placing)
+  const place = useGarden((s) => s.place)
+  if (!placing) return null
+  const name = placing.kind === 'plant' ? getPlant(placing.id)?.common : getThing(placing.id)?.name
+  return (
+    <div className="pointer-events-auto fixed top-20 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full border-2 border-ink bg-ink py-1.5 pr-1.5 pl-4 text-sm font-semibold text-paper shadow-[var(--shadow-tile)]">
+      <span>
+        Tap the garden to {placing.kind === 'plant' ? 'plant' : 'place'} <b className="text-sprout">{name}</b>
+      </span>
+      <button type="button" onClick={() => place(undefined)} className="flex items-center gap-1 rounded-full bg-paper px-2.5 py-1 text-xs text-ink">
+        <XIcon size={12} weight="bold" /> Done
+      </button>
+    </div>
+  )
+}
+
+function useKeys() {
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement
+      if (el.closest('input, textarea, select')) return
+      const s = useGarden.getState()
+      const mod = e.metaKey || e.ctrlKey
+      if (mod && e.key.toLowerCase() === 'z') {
+        e.preventDefault()
+        e.shiftKey ? s.redo() : s.undo()
+      } else if (mod && e.key.toLowerCase() === 'y') {
+        e.preventDefault()
+        s.redo()
+      } else if (e.key === 'Escape') {
+        if (s.placing) s.place(undefined)
+        else s.select(undefined)
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && s.selected) {
+        const id = s.selected
+        s.edit((d) => removeItem(d, id))
+        s.select(undefined)
+      } else if (e.key.toLowerCase() === 'r' && s.selected) {
+        const id = s.selected
+        s.edit((d) => {
+          const it = d.items.find((i) => i.id === id)
+          if (it) it.rot = Math.round(((it.rot + (e.shiftKey ? -Math.PI / 2 : Math.PI / 2)) % (Math.PI * 2)) * 1000) / 1000
+        })
+      }
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [])
+}
+
+if (typeof window !== 'undefined') Object.assign(window, { __garden: useGarden, __template: templateGarden })
+
+export function GardenApp() {
+  const { garden, loaded, load } = useGarden()
+  const loadClimate = useClimate((s) => s.load)
+  const [info, setInfo] = useState<string>()
+  useKeys()
+  useEffect(() => {
+    void load()
+  }, [load])
+  useEffect(() => {
+    if (garden?.place) loadClimate(garden.place.lat, garden.place.lon)
+  }, [garden?.place, loadClimate])
+  if (!loaded) return <div className="paper-grid flex h-dvh items-center justify-center font-mono text-sm opacity-60">Loading…</div>
+  if (!garden) return <Onboarding />
+  return (
+    <main className="fixed inset-0 overflow-hidden bg-[#cfe3ee]">
+      <div className="absolute inset-0">
+        <GardenCanvas />
+      </div>
+      <Topbar />
+      <Sidebar onInfo={setInfo} />
+      <Inspector onInfo={setInfo} />
+      <PlacingBar />
+      <Toast />
+      {info && <PlantCard id={info} onClose={() => setInfo(undefined)} />}
+    </main>
+  )
+}

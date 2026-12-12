@@ -1,0 +1,180 @@
+'use client'
+import {
+  CalendarCheckIcon,
+  CubeIcon,
+  DropIcon,
+  FlowerTulipIcon,
+  HouseLineIcon,
+  InfoIcon,
+  MagnifyingGlassIcon,
+  PlantIcon,
+  XIcon,
+} from '@phosphor-icons/react'
+import { useMemo, useState } from 'react'
+import { type Plant, plants } from '@/catalog'
+import { getThing, type ThingGroup, things } from '@/catalog/things'
+import { daysToHarvest } from '@/lib/grow'
+import { useWiki } from '@/lib/photos'
+import { type Tab, useGarden } from '@/lib/store'
+import { Today } from './Today'
+
+const TABS: { id: Tab; label: string; Icon: typeof PlantIcon }[] = [
+  { id: 'plants', label: 'Plants', Icon: PlantIcon },
+  { id: 'beds', label: 'Beds & pots', Icon: FlowerTulipIcon },
+  { id: 'hydro', label: 'Hydro', Icon: CubeIcon },
+  { id: 'water', label: 'Water', Icon: DropIcon },
+  { id: 'structures', label: 'Build', Icon: HouseLineIcon },
+  { id: 'today', label: 'Today', Icon: CalendarCheckIcon },
+]
+
+const FILTERS: { id: string; label: string; test: (p: Plant) => boolean }[] = [
+  { id: 'all', label: 'All', test: () => true },
+  { id: 'veg', label: 'Veg', test: (p) => ['leafy', 'fruiting-veg', 'root', 'brassica', 'legume', 'allium', 'cucurbit', 'grain'].includes(p.category) },
+  { id: 'herb', label: 'Herbs', test: (p) => p.category === 'herb' },
+  { id: 'fruit', label: 'Fruit', test: (p) => ['berry', 'vine-fruit', 'tree-fruit', 'tropical'].includes(p.category) },
+  { id: 'tree', label: 'Trees', test: (p) => p.category === 'tree' || p.category === 'tree-fruit' },
+  { id: 'flower', label: 'Flowers', test: (p) => p.category === 'flower' },
+  { id: 'indoor', label: 'Indoor', test: (p) => ['houseplant', 'microgreen', 'fungus'].includes(p.category) },
+]
+
+export function PlantPhoto({ plant, className = '' }: { plant: Plant; className?: string }) {
+  const info = useWiki(plant)
+  const [bad, setBad] = useState<string>()
+  return (
+    <div className={`relative overflow-hidden bg-[color-mix(in_srgb,var(--color-leaf)_14%,white)] ${className}`}>
+      {info?.thumb && bad !== info.thumb ? (
+        // biome-ignore lint/performance/noImgElement: remote CC images
+        <img src={info.thumb} alt={plant.common} className="h-full w-full object-cover" loading="lazy" onError={() => setBad(info.thumb)} />
+      ) : (
+        <div className="flex h-full w-full items-center justify-center" style={{ color: plant.color }}>
+          <PlantIcon size={36} weight="duotone" />
+        </div>
+      )}
+    </div>
+  )
+}
+
+function PlantsPanel({ onInfo }: { onInfo: (id: string) => void }) {
+  const [q, setQ] = useState('')
+  const [f, setF] = useState('all')
+  const placing = useGarden((s) => s.placing)
+  const place = useGarden((s) => s.place)
+  const list = useMemo(() => {
+    const t = FILTERS.find((x) => x.id === f) ?? FILTERS[0]
+    const s = q.trim().toLowerCase()
+    return plants.filter((p) => !p.regulated && t.test(p) && (!s || p.common.toLowerCase().includes(s) || p.scientific.toLowerCase().includes(s)))
+  }, [q, f])
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-3">
+      <div className="flex shrink-0 items-center gap-2 rounded-xl border-2 border-ink bg-white px-3 py-2">
+        <MagnifyingGlassIcon size={18} />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search plants" className="w-full bg-transparent outline-none" />
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {FILTERS.map((x) => (
+          <button key={x.id} type="button" onClick={() => setF(x.id)} className={`rounded-full border-2 border-ink px-2.5 py-0.5 text-xs font-semibold ${f === x.id ? 'bg-ink text-paper' : 'bg-white'}`}>
+            {x.label}
+          </button>
+        ))}
+      </div>
+      <div className="grid auto-rows-max grid-cols-2 gap-2 overflow-y-auto pb-4">
+        {list.map((p) => {
+          const on = placing?.kind === 'plant' && placing.id === p.id
+          return (
+            <div key={p.id} className={`group relative overflow-hidden rounded-xl border-2 border-ink bg-white text-left ${on ? 'ring-4 ring-leaf' : ''}`}>
+              <button type="button" className="block w-full text-left" onClick={() => place(on ? undefined : { kind: 'plant', id: p.id })}>
+                <PlantPhoto plant={p} className="aspect-square" />
+                <div className="p-1.5">
+                  <div className="truncate text-sm leading-tight font-semibold">{p.common}</div>
+                  <div className="font-mono text-[10px] opacity-60">
+                    {p.category === 'tree' ? `${Math.round(p.heightCm / 100)} m tall` : `${daysToHarvest(p)} days · ${p.spacingCm} cm`}
+                  </div>
+                </div>
+              </button>
+              <button type="button" aria-label={`About ${p.common}`} onClick={() => onInfo(p.id)} className="absolute top-1.5 right-1.5 rounded-full border-2 border-ink bg-white/90 p-0.5">
+                <InfoIcon size={14} weight="bold" />
+              </button>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+export function ThingPic({ id, className = '' }: { id: string; className?: string }) {
+  const t = getThing(id)
+  const [bad, setBad] = useState(false)
+  return (
+    <div className={`flex items-center justify-center overflow-hidden bg-[color-mix(in_srgb,var(--color-loam)_8%,white)] ${className}`}>
+      {!bad ? (
+        // biome-ignore lint/performance/noImgElement: static thumbnails
+        <img src={`/things/${id}.webp`} alt={t?.name} className="h-full w-full object-contain" onError={() => setBad(true)} />
+      ) : (
+        <div className="h-1/2 w-1/2 rounded-lg border-2 border-ink" style={{ background: t?.looks[0]?.swatch }} />
+      )}
+    </div>
+  )
+}
+
+function ThingsPanel({ group }: { group: ThingGroup }) {
+  const placing = useGarden((s) => s.placing)
+  const place = useGarden((s) => s.place)
+  return (
+    <div className="grid auto-rows-max grid-cols-2 gap-2 overflow-y-auto pb-4">
+      {things
+        .filter((t) => t.group === group)
+        .map((t) => {
+          const on = placing?.kind === 'thing' && placing.id === t.id
+          return (
+            <button key={t.id} type="button" onClick={() => place(on ? undefined : { kind: 'thing', id: t.id })} className={`overflow-hidden rounded-xl border-2 border-ink bg-white text-left ${on ? 'ring-4 ring-leaf' : ''}`}>
+              <ThingPic id={t.id} className="aspect-square" />
+              <div className="p-1.5">
+                <div className="truncate text-sm font-semibold">{t.name}</div>
+                <div className="font-mono text-[10px] opacity-60">{t.hint}</div>
+              </div>
+            </button>
+          )
+        })}
+    </div>
+  )
+}
+
+export function Sidebar({ onInfo }: { onInfo: (id: string) => void }) {
+  const tab = useGarden((s) => s.tab)
+  const openTab = useGarden((s) => s.openTab)
+  const label = TABS.find((t) => t.id === tab)?.label
+  return (
+    <>
+      {/* rail: left on desktop, bottom on phones */}
+      <nav className="pointer-events-auto fixed bottom-0 left-0 z-30 flex w-full justify-around border-t-2 border-ink bg-paper px-1 py-1 md:top-20 md:bottom-auto md:left-3 md:w-auto md:flex-col md:gap-1 md:rounded-2xl md:border-2 md:p-1.5 md:shadow-[var(--shadow-tile)]">
+        {TABS.map(({ id, label, Icon }) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => openTab(id)}
+            className={`flex flex-col items-center gap-0.5 rounded-xl px-2 py-1.5 text-[10px] font-semibold md:w-16 ${tab === id ? 'bg-ink text-paper' : 'hover:bg-sprout/40'}`}
+          >
+            <Icon size={22} weight={tab === id ? 'fill' : 'duotone'} />
+            {label}
+          </button>
+        ))}
+      </nav>
+      {tab && (
+        <aside className="pointer-events-auto fixed inset-x-0 bottom-14 z-20 flex h-[55dvh] flex-col gap-3 rounded-t-2xl border-2 border-ink bg-paper p-3 shadow-[var(--shadow-tile)] md:top-20 md:bottom-4 md:left-24 md:h-auto md:w-80 md:rounded-2xl">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-xl font-extrabold">{label}</h2>
+            <button type="button" aria-label="Close" onClick={() => openTab(undefined)} className="rounded-full border-2 border-ink p-1 hover:bg-sprout/40">
+              <XIcon size={14} weight="bold" />
+            </button>
+          </div>
+          <div className="min-h-0 flex-1">
+            {tab === 'plants' && <PlantsPanel onInfo={onInfo} />}
+            {(tab === 'beds' || tab === 'hydro' || tab === 'water' || tab === 'structures') && <ThingsPanel group={tab} />}
+            {tab === 'today' && <Today onInfo={onInfo} />}
+          </div>
+        </aside>
+      )}
+    </>
+  )
+}

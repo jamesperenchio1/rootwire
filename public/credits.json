@@ -1,0 +1,13 @@
+{
+  "textures": {
+    "grass": "https://ambientcg.com/a/Grass004 (CC0)",
+    "soil": "https://ambientcg.com/a/Ground048 (CC0)",
+    "wood": "https://ambientcg.com/a/Planks037A (CC0)",
+    "concrete": "https://ambientcg.com/a/Concrete034 (CC0)",
+    "gravel": "https://ambientcg.com/a/Gravel043 (CC0)",
+    "paving": "https://ambientcg.com/a/PavingStones138 (CC0)",
+    "bark": "https://ambientcg.com/a/Bark012 (CC0)",
+    "plastic": "https://ambientcg.com/a/Plastic010 (CC0)"
+  },
+  "sky": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky (CC0)"
+}

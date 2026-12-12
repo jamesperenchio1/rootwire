@@ -1,0 +1,480 @@
+'use client'
+import { RoundedBox } from '@react-three/drei'
+import { useMemo } from 'react'
+import * as THREE from 'three'
+import { usePbr } from './materials'
+
+const D = THREE.DoubleSide
+
+function lookColor(look: string | undefined, fallback: string) {
+  const m: Record<string, string> = {
+    terracotta: '#B8603A',
+    black: '#1E1E1E',
+    ceramic: '#ECEAE4',
+    concrete: '#9C9A95',
+    felt: '#2C2C2C',
+    tan: '#B09872',
+    white: '#EEEDE8',
+    green: '#3E6B3A',
+    clear: '#BFE0F2',
+    brass: '#B8913A',
+    zinc: '#A9B0B5',
+    alu: '#C9CED2',
+  }
+  return m[look ?? ''] ?? fallback
+}
+
+function Soil({ w, d, y, round }: { w: number; d: number; y: number; round?: boolean }) {
+  const mat = usePbr('soil', [Math.max(1, w * 2), Math.max(1, d * 2)], { tint: '#9a8270' })
+  return round ? (
+    <mesh position={[0, y, 0]} rotation-x={-Math.PI / 2} receiveShadow material={mat}>
+      <circleGeometry args={[w / 2, 24]} />
+    </mesh>
+  ) : (
+    <mesh position={[0, y, 0]} rotation-x={-Math.PI / 2} receiveShadow material={mat}>
+      <planeGeometry args={[w, d]} />
+    </mesh>
+  )
+}
+
+function Pot({ w, h, look, kind }: { w: number; h: number; look?: string; kind: string }) {
+  const geo = useMemo(() => {
+    const r = w / 2
+    const bag = kind === 'grow-bag'
+    const pts = bag
+      ? [new THREE.Vector2(0, 0), new THREE.Vector2(r * 0.95, 0), new THREE.Vector2(r, h * 0.5), new THREE.Vector2(r * 0.97, h), new THREE.Vector2(r * 0.9, h)]
+      : [
+          new THREE.Vector2(0, 0),
+          new THREE.Vector2(r * 0.72, 0),
+          new THREE.Vector2(r * 0.9, h * 0.86),
+          new THREE.Vector2(r, h * 0.88),
+          new THREE.Vector2(r, h),
+          new THREE.Vector2(r * 0.9, h),
+          new THREE.Vector2(r * 0.86, h * 0.92),
+        ]
+    return new THREE.LatheGeometry(pts, 32)
+  }, [w, h, kind])
+  const c = lookColor(look, kind === 'grow-bag' ? '#2C2C2C' : '#B8603A')
+  const rough = look === 'ceramic' ? 0.25 : look === 'black' ? 0.55 : 0.9
+  return (
+    <group>
+      <mesh geometry={geo} castShadow receiveShadow>
+        <meshStandardMaterial color={c} roughness={rough} side={D} />
+      </mesh>
+      <Soil w={w * 0.86} d={w * 0.86} y={h * 0.9} round />
+    </group>
+  )
+}
+
+function Bed({ w, d, h, look, wall = 0.04 }: { w: number; d: number; h: number; look?: string; wall?: number }) {
+  const wood = usePbr('wood', [Math.max(1, w), 1], { tint: look === 'cedar' ? '#B07850' : '#ffffff' })
+  const stone = usePbr('concrete', [Math.max(1, w * 1.5), 1], { tint: '#C8C0B2' })
+  const steel = useMemo(() => new THREE.MeshStandardMaterial({ color: '#B4BBC0', metalness: 0.8, roughness: 0.35 }), [])
+  const mat = look === 'steel' ? steel : look === 'stone' ? stone : wood
+  const t = look === 'steel' ? 0.01 : look === 'stone' ? 0.08 : wall
+  return (
+    <group>
+      {[
+        [0, d / 2 - t / 2, w, t],
+        [0, -d / 2 + t / 2, w, t],
+        [w / 2 - t / 2, 0, t, d - 2 * t],
+        [-w / 2 + t / 2, 0, t, d - 2 * t],
+      ].map(([x, z, bw, bd], i) => (
+        <mesh key={i} position={[x, h / 2, z]} castShadow receiveShadow material={mat}>
+          <boxGeometry args={[bw, h, bd]} />
+        </mesh>
+      ))}
+      <Soil w={w - 2 * t} d={d - 2 * t} y={h * 0.9} />
+    </group>
+  )
+}
+
+function Row({ w, d, look }: { w: number; d: number; look?: string }) {
+  const geo = useMemo(() => {
+    const g = new THREE.BoxGeometry(w, 0.1, d, 24, 1, 6)
+    const p = g.attributes.position
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i)
+      if (y > 0) {
+        const z = p.getZ(i) / (d / 2)
+        const x = p.getX(i) / (w / 2)
+        p.setY(i, 0.05 * (1 - z * z * 0.8) * (1 - Math.pow(Math.abs(x), 8)))
+      } else p.setY(i, -0.02)
+    }
+    g.computeVertexNormals()
+    return g
+  }, [w, d])
+  const mat = usePbr('soil', [w * 2, d * 2], { tint: look === 'mulch' ? '#8a6648' : '#a08772' })
+  return <mesh geometry={geo} material={mat} receiveShadow castShadow />
+}
+
+function Tank({ w, d, h, look }: { w: number; d: number; h: number; look?: string }) {
+  const clear = look === 'clear'
+  return (
+    <group>
+      <RoundedBox args={[w, h, d]} radius={0.03} position={[0, h / 2, 0]} castShadow={!clear} receiveShadow>
+        <meshPhysicalMaterial
+          color={clear ? '#E8F4FA' : '#1E1E1E'}
+          roughness={clear ? 0.1 : 0.6}
+          transparent={clear}
+          opacity={clear ? 0.35 : 1}
+          depthWrite={!clear}
+        />
+      </RoundedBox>
+      {clear && (
+        <mesh position={[0, h * 0.35, 0]}>
+          <boxGeometry args={[w * 0.94, h * 0.7, d * 0.94]} />
+          <meshStandardMaterial color="#3E8FC4" transparent opacity={0.55} roughness={0.1} />
+        </mesh>
+      )}
+      <mesh position={[0, h + 0.005, 0]}>
+        <cylinderGeometry args={[w * 0.15, w * 0.15, 0.02, 20]} />
+        <meshStandardMaterial color="#333" />
+      </mesh>
+    </group>
+  )
+}
+
+function Barrel({ w, h, look }: { w: number; h: number; look?: string }) {
+  const oak = look === 'oak'
+  const wood = usePbr('wood', [3, 1], { tint: '#A06C44' })
+  const geo = useMemo(() => {
+    const r = w / 2
+    const pts: THREE.Vector2[] = []
+    for (let i = 0; i <= 10; i++) {
+      const t = i / 10
+      pts.push(new THREE.Vector2(r * (0.88 + 0.12 * Math.sin(Math.PI * t)), t * h))
+    }
+    return new THREE.LatheGeometry(pts, 28)
+  }, [w, h])
+  return (
+    <group>
+      <mesh geometry={geo} castShadow receiveShadow material={oak ? wood : undefined}>
+        {!oak && <meshStandardMaterial color="#3E6B3A" roughness={0.6} />}
+      </mesh>
+      {oak &&
+        [0.15, 0.85].map((t) => (
+          <mesh key={t} position={[0, t * h, 0]}>
+            <torusGeometry args={[(w / 2) * (0.88 + 0.12 * Math.sin(Math.PI * t)) + 0.005, 0.008, 6, 32]} />
+            <meshStandardMaterial color="#444" metalness={0.7} roughness={0.4} />
+          </mesh>
+        ))}
+      <mesh position={[0, h, 0]} rotation-x={-Math.PI / 2}>
+        <circleGeometry args={[w * 0.44, 28]} />
+        <meshStandardMaterial color={oak ? '#2E5A7A' : '#2F5530'} roughness={0.2} />
+      </mesh>
+      <mesh position={[w * 0.45, 0.12, 0]} rotation-z={Math.PI / 2}>
+        <cylinderGeometry args={[0.015, 0.015, 0.08, 8]} />
+        <meshStandardMaterial color="#B8913A" metalness={0.8} roughness={0.3} />
+      </mesh>
+    </group>
+  )
+}
+
+function Tap({ h }: { h: number }) {
+  return (
+    <group>
+      <mesh position={[0, h / 2, 0]} castShadow>
+        <boxGeometry args={[0.08, h, 0.08]} />
+        <meshStandardMaterial color="#7A6A58" roughness={0.9} />
+      </mesh>
+      <mesh position={[0.06, h * 0.8, 0]} rotation-z={Math.PI / 2} castShadow>
+        <cylinderGeometry args={[0.015, 0.015, 0.08, 10]} />
+        <meshStandardMaterial color="#B8913A" metalness={0.85} roughness={0.25} />
+      </mesh>
+      <mesh position={[0.1, h * 0.77, 0]} castShadow>
+        <cylinderGeometry args={[0.012, 0.012, 0.06, 10]} />
+        <meshStandardMaterial color="#B8913A" metalness={0.85} roughness={0.25} />
+      </mesh>
+      <mesh position={[0.06, h * 0.86, 0]}>
+        <cylinderGeometry args={[0.025, 0.025, 0.01, 6]} />
+        <meshStandardMaterial color="#B83A2A" />
+      </mesh>
+    </group>
+  )
+}
+
+function Can({ look }: { look?: string }) {
+  const c = lookColor(look, '#3C8F4A')
+  const metal = look === 'zinc'
+  return (
+    <group>
+      <mesh position={[0, 0.12, 0]} castShadow>
+        <cylinderGeometry args={[0.09, 0.1, 0.24, 20]} />
+        <meshStandardMaterial color={c} metalness={metal ? 0.7 : 0} roughness={0.4} />
+      </mesh>
+      <mesh position={[0.17, 0.2, 0]} rotation-z={-1} castShadow>
+        <cylinderGeometry args={[0.012, 0.02, 0.26, 10]} />
+        <meshStandardMaterial color={c} metalness={metal ? 0.7 : 0} roughness={0.4} />
+      </mesh>
+      <mesh position={[-0.02, 0.28, 0]} rotation-x={Math.PI / 2}>
+        <torusGeometry args={[0.06, 0.01, 6, 16, Math.PI]} />
+        <meshStandardMaterial color={c} metalness={metal ? 0.7 : 0} roughness={0.4} />
+      </mesh>
+    </group>
+  )
+}
+
+function Greenhouse({ w, d, h, look }: { w: number; d: number; h: number; look?: string }) {
+  const frame = lookColor(look, '#C9CED2')
+  const wallH = h * 0.7
+  const bars = useMemo(() => {
+    const out: [number, number, number, number, number, number][] = []
+    const nx = Math.max(2, Math.round(w / 0.6))
+    const nz = Math.max(2, Math.round(d / 0.6))
+    for (let i = 0; i <= nx; i++) {
+      const x = -w / 2 + (i / nx) * w
+      out.push([x, wallH / 2, d / 2, 0.03, wallH, 0.03], [x, wallH / 2, -d / 2, 0.03, wallH, 0.03])
+    }
+    for (let i = 1; i < nz; i++) {
+      const z = -d / 2 + (i / nz) * d
+      out.push([w / 2, wallH / 2, z, 0.03, wallH, 0.03], [-w / 2, wallH / 2, z, 0.03, wallH, 0.03])
+    }
+    out.push([0, wallH, d / 2, w, 0.04, 0.04], [0, wallH, -d / 2, w, 0.04, 0.04], [w / 2, wallH, 0, 0.04, 0.04, d], [-w / 2, wallH, 0, 0.04, 0.04, d], [0, h, 0, w, 0.04, 0.04])
+    return out
+  }, [w, d, h, wallH])
+  const roofLen = Math.hypot(d / 2, h - wallH)
+  const roofAng = Math.atan2(h - wallH, d / 2)
+  const glass = (
+    <meshPhysicalMaterial color="#DDEFF5" transparent opacity={0.16} roughness={0.05} side={D} depthWrite={false} />
+  )
+  return (
+    <group>
+      {bars.map(([x, y, z, bw, bh, bd], i) => (
+        <mesh key={i} position={[x, y, z]} castShadow>
+          <boxGeometry args={[bw, bh, bd]} />
+          <meshStandardMaterial color={frame} metalness={0.6} roughness={0.4} />
+        </mesh>
+      ))}
+      {[d / 2, -d / 2].map((z) => (
+        <mesh key={z} position={[0, wallH / 2, z]}>
+          <planeGeometry args={[w, wallH]} />
+          {glass}
+        </mesh>
+      ))}
+      {[w / 2, -w / 2].map((x) => (
+        <mesh key={x} position={[x, wallH / 2, 0]} rotation-y={Math.PI / 2}>
+          <planeGeometry args={[d, wallH]} />
+          {glass}
+        </mesh>
+      ))}
+      {[1, -1].map((s) => (
+        <mesh key={s} position={[0, wallH + (h - wallH) / 2, (s * d) / 4]} rotation-x={s > 0 ? -(Math.PI / 2 - roofAng) : Math.PI / 2 - roofAng}>
+          <planeGeometry args={[w, roofLen]} />
+          {glass}
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+function Tent({ w, d, h }: { w: number; d: number; h: number }) {
+  return (
+    <group>
+      {/* back + sides; front left open so you can see in */}
+      <mesh position={[0, h / 2, -d / 2]} receiveShadow castShadow>
+        <boxGeometry args={[w, h, 0.01]} />
+        <meshStandardMaterial color="#1B1B1B" roughness={0.9} />
+      </mesh>
+      {[w / 2, -w / 2].map((x) => (
+        <mesh key={x} position={[x, h / 2, 0]} receiveShadow castShadow>
+          <boxGeometry args={[0.01, h, d]} />
+          <meshStandardMaterial color="#1B1B1B" roughness={0.9} />
+        </mesh>
+      ))}
+      <mesh position={[0, h, 0]} castShadow>
+        <boxGeometry args={[w, 0.01, d]} />
+        <meshStandardMaterial color="#1B1B1B" roughness={0.9} />
+      </mesh>
+      {/* silver lining */}
+      <mesh position={[0, h / 2, -d / 2 + 0.008]}>
+        <planeGeometry args={[w - 0.02, h - 0.02]} />
+        <meshStandardMaterial color="#D9DCDE" metalness={0.6} roughness={0.35} />
+      </mesh>
+      {/* rolled-up front flap */}
+      <mesh position={[0, h - 0.06, d / 2]} rotation-z={Math.PI / 2}>
+        <cylinderGeometry args={[0.05, 0.05, w, 12]} />
+        <meshStandardMaterial color="#1B1B1B" roughness={0.9} />
+      </mesh>
+      {/* grow light */}
+      <mesh position={[0, h - 0.25, 0]}>
+        <boxGeometry args={[w * 0.6, 0.03, d * 0.6]} />
+        <meshStandardMaterial color="#333" emissive="#FFE9C8" emissiveIntensity={0.4} />
+      </mesh>
+    </group>
+  )
+}
+
+function Path({ w, d, look }: { w: number; d: number; look?: string }) {
+  const tex = look === 'gravel' ? 'gravel' : look === 'bark' ? 'bark' : 'paving'
+  const mat = usePbr(tex, [Math.max(1, w / (tex === 'paving' ? 1.2 : 0.6)), Math.max(1, d / (tex === 'paving' ? 1.2 : 0.6))])
+  return (
+    <mesh position={[0, 0.012, 0]} material={mat} receiveShadow>
+      <boxGeometry args={[w, 0.024, d]} />
+    </mesh>
+  )
+}
+
+function Fence({ w, h, look }: { w: number; h: number; look?: string }) {
+  const mat = usePbr('wood', [1, 2], { tint: look === 'dark' ? '#5A4030' : '#ffffff' })
+  const n = Math.max(4, Math.round(w / 0.12))
+  return (
+    <group>
+      {Array.from({ length: n }, (_, i) => (
+        <mesh key={i} position={[-w / 2 + (i + 0.5) * (w / n), h / 2, 0]} castShadow receiveShadow material={mat}>
+          <boxGeometry args={[w / n - 0.012, h, 0.02]} />
+        </mesh>
+      ))}
+      {[0.2, h - 0.2].map((y) => (
+        <mesh key={y} position={[0, y, -0.025]} castShadow material={mat}>
+          <boxGeometry args={[w, 0.07, 0.03]} />
+        </mesh>
+      ))}
+      {[-w / 2, w / 2].map((x) => (
+        <mesh key={x} position={[x, h / 2 + 0.05, -0.03]} castShadow material={mat}>
+          <boxGeometry args={[0.08, h + 0.1, 0.08]} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+function Bench({ w, d, h, look }: { w: number; d: number; h: number; look?: string }) {
+  const mat = usePbr('wood', [Math.max(1, w), 1], { tint: look === 'cedar' ? '#B07850' : '#ffffff' })
+  return (
+    <group>
+      <mesh position={[0, h - 0.02, 0]} castShadow receiveShadow material={mat}>
+        <boxGeometry args={[w, 0.04, d]} />
+      </mesh>
+      <mesh position={[0, 0.2, 0]} castShadow receiveShadow material={mat}>
+        <boxGeometry args={[w * 0.95, 0.025, d * 0.9]} />
+      </mesh>
+      {[
+        [1, 1],
+        [1, -1],
+        [-1, 1],
+        [-1, -1],
+      ].map(([sx, sz]) => (
+        <mesh key={`${sx}${sz}`} position={[(sx * (w - 0.08)) / 2, h / 2, (sz * (d - 0.08)) / 2]} castShadow material={mat}>
+          <boxGeometry args={[0.05, h, 0.05]} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+function Bucket({ w, h, look }: { w: number; h: number; look?: string }) {
+  const c = lookColor(look, '#1E1E1E')
+  return (
+    <group>
+      <mesh position={[0, h / 2, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[w / 2, w * 0.42, h, 28]} />
+        <meshStandardMaterial color={c} roughness={0.5} />
+      </mesh>
+      <mesh position={[0, h + 0.01, 0]}>
+        <cylinderGeometry args={[w / 2 + 0.01, w / 2 + 0.01, 0.02, 28]} />
+        <meshStandardMaterial color={c} roughness={0.5} />
+      </mesh>
+      <mesh position={[0, h + 0.025, 0]}>
+        <cylinderGeometry args={[0.06, 0.05, 0.03, 16]} />
+        <meshStandardMaterial color="#222" />
+      </mesh>
+    </group>
+  )
+}
+
+function Nft({ w, d, h }: { w: number; d: number; h: number }) {
+  return (
+    <group>
+      <mesh position={[0, h - 0.04, 0]} castShadow receiveShadow>
+        <boxGeometry args={[w, 0.07, d]} />
+        <meshStandardMaterial color="#F2F0EA" roughness={0.4} />
+      </mesh>
+      {Array.from({ length: Math.max(2, Math.round(w / 1)) + 1 }, (_, i) => i).map((i, _, a) => (
+        <group key={i} position={[-w / 2 + 0.05 + (i / (a.length - 1)) * (w - 0.1), 0, 0]}>
+          <mesh position={[0, (h - 0.08) / 2, 0]} castShadow>
+            <boxGeometry args={[0.03, h - 0.08, 0.03]} />
+            <meshStandardMaterial color="#9AA2A8" metalness={0.7} roughness={0.4} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  )
+}
+
+function Tower({ w, h }: { w: number; h: number }) {
+  const pockets = useMemo(() => {
+    const out: [number, number, number][] = []
+    for (let lvl = 0; lvl < 6; lvl++)
+      for (let k = 0; k < 4; k++) {
+        const a = (k / 4) * Math.PI * 2 + (lvl % 2) * (Math.PI / 4)
+        out.push([Math.cos(a) * w * 0.2, 0.45 + lvl * ((h - 0.6) / 6), Math.sin(a) * w * 0.2])
+      }
+    return out
+  }, [w, h])
+  return (
+    <group>
+      <mesh position={[0, 0.2, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[w / 2, w / 2, 0.4, 28]} />
+        <meshStandardMaterial color="#F2F0EA" roughness={0.4} />
+      </mesh>
+      <mesh position={[0, h / 2, 0]} castShadow>
+        <cylinderGeometry args={[w * 0.18, w * 0.18, h, 20]} />
+        <meshStandardMaterial color="#F2F0EA" roughness={0.4} />
+      </mesh>
+      {pockets.map(([x, y, z], i) => (
+        <mesh key={i} position={[x, y, z]} rotation={[0, -Math.atan2(z, x), Math.PI / 5]}>
+          <cylinderGeometry args={[0.035, 0.03, 0.06, 10]} />
+          <meshStandardMaterial color="#E8E6E0" roughness={0.4} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+/** Renders a catalog thing at the origin, sitting on y=0 */
+export function ThingModel({ thing, w, d, h, look }: { thing: string; w: number; d: number; h: number; look?: string }) {
+  switch (thing) {
+    case 'pot-s':
+    case 'pot-m':
+    case 'pot-l':
+    case 'grow-bag':
+      return <Pot w={w} h={h} look={look} kind={thing} />
+    case 'planter':
+    case 'raised-bed':
+    case 'raised-bed-xl':
+      return <Bed w={w} d={d} h={h} look={look} wall={thing === 'planter' ? 0.025 : 0.045} />
+    case 'row':
+      return <Row w={w} d={d} look={look} />
+    case 'dwc-bucket':
+      return <Bucket w={w} h={h} look={look} />
+    case 'nft-channel':
+      return <Nft w={w} d={d} h={h} />
+    case 'tower':
+      return <Tower w={w} h={h} />
+    case 'tank':
+      return <Tank w={w} d={d} h={h} look={look} />
+    case 'rain-barrel':
+      return <Barrel w={w} h={h} look={look} />
+    case 'tap':
+      return <Tap h={h} />
+    case 'watering-can':
+      return <Can look={look} />
+    case 'greenhouse':
+      return <Greenhouse w={w} d={d} h={h} look={look} />
+    case 'tent':
+      return <Tent w={w} d={d} h={h} />
+    case 'path':
+      return <Path w={w} d={d} look={look} />
+    case 'fence':
+      return <Fence w={w} h={h} look={look} />
+    case 'bench':
+      return <Bench w={w} d={d} h={h} look={look} />
+  }
+  return (
+    <mesh position={[0, h / 2, 0]}>
+      <boxGeometry args={[w, h, d]} />
+      <meshStandardMaterial color="#888" />
+    </mesh>
+  )
+}
