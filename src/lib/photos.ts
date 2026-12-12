@@ -87,3 +87,16 @@ export function useWiki(p: Plant | undefined) {
   }, [p])
   return info
 }
+
+/** photo for any Wikipedia article title */
+export function useWikiTitle(title: string) {
+  const [info, setInfo] = useState<WikiInfo | undefined>()
+  useEffect(() => {
+    let live = true
+    wikiInfo({ id: `t:${title}`, common: title, scientific: title } as Plant).then((i) => live && setInfo(i))
+    return () => {
+      live = false
+    }
+  }, [title])
+  return info
+}

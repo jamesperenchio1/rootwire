@@ -19,6 +19,8 @@ const GardenCanvas = dynamic(() => import('@/components/scene/GardenCanvas'), {
   loading: () => <div className="flex h-full items-center justify-center font-mono text-sm opacity-60">Loading your garden…</div>,
 })
 
+const ThumbFactory = dynamic(() => import('@/components/scene/ThumbFactory'), { ssr: false })
+
 function Toast() {
   const toast = useGarden((s) => s.toast)
   const [show, setShow] = useState(false)
@@ -111,6 +113,7 @@ export function GardenApp() {
       <Inspector onInfo={setInfo} />
       <PlacingBar />
       <Toast />
+      <ThumbFactory />
       {info && <PlantCard id={info} onClose={() => setInfo(undefined)} />}
     </main>
   )

@@ -3,16 +3,22 @@ import { ArrowRightIcon, CrosshairIcon, MagnifyingGlassIcon, MapPinIcon } from '
 import { useEffect, useRef, useState } from 'react'
 import { Logo } from '@/components/logo'
 import { locate, searchPlaces } from '@/lib/geo'
+import { useWikiTitle } from '@/lib/photos'
 import { templateGarden } from '@/lib/templates'
 import { useGarden } from '@/lib/store'
 import { type GardenKind, KIND_INFO, newGarden, type Place } from '@/model/garden'
 
 const KIND_PIC: Record<GardenKind, string> = {
-  balcony: '/kinds/balcony.jpg',
-  backyard: '/kinds/backyard.jpg',
-  indoor: '/kinds/indoor.jpg',
-  greenhouse: '/kinds/greenhouse.jpg',
-  farm: '/kinds/farm.jpg',
+  balcony: 'Container garden',
+  backyard: 'Kitchen garden',
+  indoor: 'Grow box',
+  greenhouse: 'Greenhouse',
+  farm: 'Hydroponics',
+}
+
+function KindPic({ kind }: { kind: GardenKind }) {
+  const info = useWikiTitle(KIND_PIC[kind])
+  return <div className="aspect-[4/3] bg-loam/20 bg-cover bg-center" style={{ backgroundImage: info?.thumb ? `url(${info.thumb})` : undefined }} />
 }
 
 export function PlaceSearch({ onPick, autoFocus }: { onPick: (p: Place) => void; autoFocus?: boolean }) {
@@ -119,7 +125,7 @@ export function Onboarding() {
                 onClick={() => pickKind(k)}
                 className={`overflow-hidden rounded-[var(--radius-tile)] border-2 border-ink bg-white text-left shadow-[var(--shadow-tile)] transition-transform hover:-translate-y-0.5 ${kind === k ? 'ring-4 ring-leaf' : ''}`}
               >
-                <div className="aspect-[4/3] bg-loam/20 bg-cover bg-center" style={{ backgroundImage: `url(${KIND_PIC[k]})` }} />
+                <KindPic kind={k} />
                 <div className="p-2">
                   <div className="font-display text-lg font-bold">{KIND_INFO[k].label}</div>
                   <div className="text-xs opacity-70">{KIND_INFO[k].hint}</div>

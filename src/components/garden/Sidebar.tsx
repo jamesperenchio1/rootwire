@@ -10,12 +10,13 @@ import {
   PlantIcon,
   XIcon,
 } from '@phosphor-icons/react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { type Plant, plants } from '@/catalog'
 import { getThing, type ThingGroup, things } from '@/catalog/things'
 import { daysToHarvest } from '@/lib/grow'
 import { useWiki } from '@/lib/photos'
 import { type Tab, useGarden } from '@/lib/store'
+import { useThumbs } from '@/lib/thumbs'
 import { Today } from './Today'
 
 const TABS: { id: Tab; label: string; Icon: typeof PlantIcon }[] = [
@@ -104,14 +105,16 @@ function PlantsPanel({ onInfo }: { onInfo: (id: string) => void }) {
 
 export function ThingPic({ id, className = '' }: { id: string; className?: string }) {
   const t = getThing(id)
-  const [bad, setBad] = useState(false)
+  const url = useThumbs((s) => s.urls[id])
+  const want = useThumbs((s) => s.want)
+  useEffect(() => want(id), [id, want])
   return (
     <div className={`flex items-center justify-center overflow-hidden bg-[color-mix(in_srgb,var(--color-loam)_8%,white)] ${className}`}>
-      {!bad ? (
-        // biome-ignore lint/performance/noImgElement: static thumbnails
-        <img src={`/things/${id}.webp`} alt={t?.name} className="h-full w-full object-contain" onError={() => setBad(true)} />
+      {url ? (
+        // biome-ignore lint/performance/noImgElement: rendered in the browser
+        <img src={url} alt={t?.name} className="h-full w-full object-contain" />
       ) : (
-        <div className="h-1/2 w-1/2 rounded-lg border-2 border-ink" style={{ background: t?.looks[0]?.swatch }} />
+        <div className="h-1/3 w-1/3 animate-pulse rounded-lg border-2 border-ink/30" style={{ background: t?.looks[0]?.swatch }} />
       )}
     </div>
   )
