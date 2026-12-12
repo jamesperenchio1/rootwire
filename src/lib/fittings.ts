@@ -36,13 +36,6 @@ export const fittingLph = (p: Pick<Pipe, 'params'>, f: Pick<Fitting, 'id'>): num
 /** the dripper's litre-an-hour figure, falling back to the pipe's own emitter rating */
 export const dripperLph = (p: Pick<Pipe, 'params'>, f: Pick<Fitting, 'id'>, fallback: number | undefined): number => fittingLph(p, f) ?? fallback ?? 2
 
-/** the id → open map `solveNetwork` wants for the hand valves on every pipe */
-export function valveStates(g: { pipes: Pipe[] }): Record<string, boolean> {
-  const out: Record<string, boolean> = {}
-  for (const p of g.pipes) for (const f of p.fittings) if (f.kind === 'valve') out[f.id] = fittingOpen(p, f)
-  return out
-}
-
 function write(p: Pipe, k: string, v: number | boolean | undefined) {
   const next: Record<string, string | number | boolean> = { ...(p.params ?? {}) }
   if (v === undefined) delete next[k]
@@ -60,11 +53,10 @@ export function setFittingLph(p: Pipe, id: string, lph: number | undefined) {
   write(p, key(id, 'lph'), lph === undefined ? undefined : Math.max(0.25, Math.min(60, Math.round(lph * 4) / 4)))
 }
 
-/** for an already-selected pipe: set the setting on the pipe with this id in a garden draft */
-export function editFitting(g: { pipes: Pipe[] }, pipeId: string, fn: (p: Pipe, f: Fitting) => void, fittingId: string) {
-  const p = g.pipes.find((q) => q.id === pipeId)
-  const f = p?.fittings.find((q) => q.id === fittingId)
-  if (p && f) fn(p, f)
+/** drop a fitting's settings (called when the fitting comes off the pipe) */
+export function forgetFitting(p: Pipe, id: string) {
+  write(p, key(id, 'open'), undefined)
+  write(p, key(id, 'lph'), undefined)
 }
 
 /* ------------------------------------------------------------------ what each kind is */
@@ -73,18 +65,16 @@ export interface FittingInfo {
   kind: FittingKind
   /** one or two words, for a chip */
   name: string
-  /** what it does, in plain words */
+  /** what it does and what changing it changes, in plain words */
   does: string
-  /** what changing it changes */
-  control: string
 }
 
 export const FITTING_INFO: Record<FittingKind, FittingInfo> = {
-  valve: { kind: 'valve', name: 'Valve', does: 'A hand valve you can shut.', control: 'Shut it and nothing past this point gets water.' },
-  tee: { kind: 'tee', name: 'Tee', does: 'Splits the run in two.', control: 'A second pipe leaves from here.' },
-  dripper: { kind: 'dripper', name: 'Dripper', does: 'Lets a set amount of water out.', control: 'Litres an hour: bigger drippers empty a tank faster.' },
-  'end-cap': { kind: 'end-cap', name: 'End cap', does: 'Closes the end of the run.', control: 'Stops the water going any further, so nothing spills on the ground.' },
-  elbow: { kind: 'elbow', name: 'Elbow', does: 'A tight bend.', control: 'Costs a little pressure.' },
+  valve: { kind: 'valve', name: 'Valve', does: 'A hand valve you can shut, so nothing past it gets water.' },
+  tee: { kind: 'tee', name: 'Tee', does: 'Splits the run in two: a second pipe leaves from here.' },
+  dripper: { kind: 'dripper', name: 'Dripper', does: 'Lets a set amount of water out: litres an hour you choose.' },
+  'end-cap': { kind: 'end-cap', name: 'End cap', does: 'Closes the end of the run, so nothing spills on the ground.' },
+  elbow: { kind: 'elbow', name: 'Elbow', does: 'A tight bend. It costs a little pressure.' },
 }
 
 /** the order the "Add a fitting" row shows them in */

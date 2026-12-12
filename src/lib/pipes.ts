@@ -12,6 +12,7 @@ import { getPipeType } from '@/catalog/pipes'
 import { bedPath, type Port, portsFor, ringPoints, smartWater } from '@/catalog/ports'
 import { getSmart } from '@/catalog/smart'
 import { getThing } from '@/catalog/things'
+import { forgetFitting } from './fittings'
 import { type Garden, type Item, type Pipe, type PipeEnd, uid } from '@/model/garden'
 import { containerAt, plantSurface, sizeOf, worldPos } from './layout'
 
@@ -581,6 +582,7 @@ export function removeFitting(g: Garden, pipeId: string, fittingId: string) {
   const p = g.pipes.find((x) => x.id === pipeId)
   if (!p) return
   p.fittings = p.fittings.filter((f) => f.id !== fittingId)
+  forgetFitting(p, fittingId)
   // a branch on a removed tee is detached
   for (const q of g.pipes)
     for (const e of [q.from, q.to]) if (e.item === pipeId && e.port === fittingId) {

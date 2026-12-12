@@ -12,10 +12,9 @@ import {
   isDry,
   setFittingLph,
   setFittingOpen,
-  valveStates,
 } from './fittings'
 import { allOn, solveNetwork } from './hydraulics'
-import { addFitting, connectPipe, splitAtTee } from './pipes'
+import { addFitting, connectPipe, removeFitting, splitAtTee } from './pipes'
 
 function yard(): Garden {
   const g = newGarden('backyard', { w: 12, d: 8 })
@@ -36,7 +35,6 @@ describe('fitting settings', () => {
     setFittingOpen(p, v.id, false)
     expect(fittingOpen(p, v)).toBe(false)
     expect(p.params).toEqual({ [`fit/${v.id}/open`]: false })
-    expect(valveStates(g)[v.id]).toBe(false)
 
     setFittingOpen(p, v.id, true)
     expect(fittingOpen(p, v)).toBe(true)
@@ -65,6 +63,17 @@ describe('fitting settings', () => {
     expect(fittingLph(p, d)).toBeGreaterThanOrEqual(0.25)
     setFittingLph(p, d.id, 500)
     expect(fittingLph(p, d)).toBeLessThanOrEqual(60)
+  })
+
+  it('forgets a fitting\u2019s settings when the fitting comes off', () => {
+    const g = yard()
+    const p = connectPipe(g, { item: 'tap', x: 0, z: 0 }, { item: 'bed', x: 0, z: 0 }, 'hose-13')
+    const v = addFitting(g, p.id, 'valve', 0.5)!
+    setFittingOpen(p, v.id, false)
+    expect(p.params).toBeDefined()
+    removeFitting(g, p.id, v.id)
+    expect(p.fittings).toHaveLength(0)
+    expect(p.params).toBeUndefined()
   })
 
   it('orders fittings the way the water meets them and lists the five kinds', () => {

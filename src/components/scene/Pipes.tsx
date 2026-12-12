@@ -256,22 +256,24 @@ function Fittings({ pipe, type }: { pipe: Pipe; type: PipeType }) {
             </group>
           )
         if (f.kind === 'valve') {
-          // green and lying flat when open, red and stood up when shut: a glance tells you the state
+          // green and lying flat when open, red with the handle across it when shut: readable from across the garden
           const open = fittingOpen(pipe, f)
+          const body = open ? '#3FB562' : '#D93A33'
+          const shine = open ? '#0f4a24' : '#500d0a'
           return (
             <group key={f.id} position={p} quaternion={q} raycast={() => null}>
               <mesh>
-                <cylinderGeometry args={[r * 1.7, r * 1.7, 0.06, 10]} />
-                <meshStandardMaterial color={open ? '#5DC47A' : '#D9534F'} metalness={0.25} roughness={0.45} emissive={open ? '#0d3b1d' : '#4a0f0d'} emissiveIntensity={0.4} />
+                <cylinderGeometry args={[r * 2.3, r * 2.3, 0.075, 12]} />
+                <meshStandardMaterial color={body} metalness={0.2} roughness={0.45} emissive={shine} emissiveIntensity={0.55} />
               </mesh>
-              {/* the handle: along the pipe when open, across it when shut */}
-              <mesh rotation-z={open ? Math.PI / 2 : 0}>
-                <boxGeometry args={[0.075, 0.012, 0.012]} />
-                <meshStandardMaterial color={open ? '#2E7D4F' : '#B23A3A'} />
+              {/* the stem and handle: along the pipe when open, across it when shut */}
+              <mesh position={[0, 0.045, 0]}>
+                <cylinderGeometry args={[0.009, 0.011, 0.05, 8]} />
+                <meshStandardMaterial color={open ? '#2E7D4F' : '#8C1F1B'} metalness={0.4} roughness={0.4} />
               </mesh>
-              <mesh position={[0, 0.028, 0]}>
-                <cylinderGeometry args={[0.007, 0.007, 0.03, 6]} />
-                <meshStandardMaterial color="#8A8F93" metalness={0.5} roughness={0.4} />
+              <mesh position={[0, 0.072, 0]} rotation-z={open ? Math.PI / 2 : 0}>
+                <boxGeometry args={[0.1, 0.014, 0.016]} />
+                <meshStandardMaterial color={open ? '#1FBF5B' : '#FF4D6D'} emissive={shine} emissiveIntensity={0.5} />
               </mesh>
             </group>
           )

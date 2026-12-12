@@ -101,10 +101,10 @@ export function ExportSheet() {
           <PrinterIcon size={16} weight="bold" /> <span className="hidden sm:inline">Print / PDF</span>
           <span className="sm:hidden">Print</span>
         </button>
-        <button type="button" onClick={copy} className={btn} title="Copy the shopping list and pin table as plain text">
+        <button type="button" onClick={copy} aria-label="Copy the shopping list and pin table as text" className={btn} title="Copy the shopping list and pin table as plain text">
           <ClipboardIcon size={16} weight="bold" /> <span className="hidden sm:inline">Copy as text</span>
         </button>
-        <button type="button" onClick={download} className={btn} data-testid="export-download" title="Download a self-contained HTML page you can keep or print later">
+        <button type="button" onClick={download} aria-label="Download the printable page as an HTML file" className={btn} data-testid="export-download" title="Download a self-contained HTML page you can keep or print later">
           <DownloadSimpleIcon size={16} weight="bold" /> <span className="hidden sm:inline">Download .html</span>
         </button>
         <button type="button" aria-label="Close" onClick={hide} className="grid h-10 w-10 place-items-center rounded-full border-2 border-ink bg-ink text-paper md:h-9 md:w-9">
@@ -167,8 +167,8 @@ export function ExportSheet() {
                 <ul className="flex flex-col gap-1">
                   {grp.rows.map((r) => (
                     <li key={r.key} className="flex items-center gap-2 text-sm">
-                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-ink/20 bg-paper">
-                        {r.thumb && images[r.thumb] ? <img src={images[r.thumb]} alt="" className="h-8 w-8 object-contain" /> : <span className="text-[9px] opacity-40">no pic</span>}
+                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-dashed border-ink/20 bg-paper" title={r.thumb && !images[r.thumb] ? 'Picture is being drawn' : undefined}>
+                        {r.thumb && images[r.thumb] ? <img src={images[r.thumb]} alt="" className="h-8 w-8 object-contain" /> : null}
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-semibold">{r.name}</span>
