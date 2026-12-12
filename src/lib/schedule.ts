@@ -3,10 +3,10 @@
  * water each bed (FAO-56 style: ET0 × Kc × area, minus rain, through a soil bucket),
  * and the Today list.
  */
-import { getPlant, type Plant } from '@/catalog'
+import { cycleDays, getPlant, type Plant } from '@/catalog'
 import { getThing } from '@/catalog/things'
 import type { Day, Frost } from '@/lib/climate'
-import type { Garden, Item } from '@/model/garden'
+import { type Garden, type Item, uid } from '@/model/garden'
 import { daysSince, daysToHarvest, growthOf } from './grow'
 import { sizeOf } from './layout'
 
@@ -188,9 +188,25 @@ export interface Task {
   detail?: string
   itemId?: string
   plantId?: string
+  /** harvest: fresh grams the plant is carrying right now */
+  grams?: number
+  /** harvest: plants that ripen together (same crop, same bed) are shown as one row in Today */
+  group?: string
 }
 
-export function todayTasks(g: Garden, days: Day[] | undefined, fr: Frost | undefined, now = new Date()): Task[] {
+/** what the running sim says about one plant, for a Today list that can see the live world */
+export interface LivePlant {
+  stage?: string
+  yieldG?: number
+  dead?: boolean
+}
+
+/**
+ * The Today list. `live` is the running simulation's per-plant state: when it is given, a plant is ripe when the
+ * engine says so (so a frosted plant is not asked for), with the grams it is carrying; without it (the editor
+ * before you press play) the calendar decides, from the days since planting.
+ */
+export function todayTasks(g: Garden, days: Day[] | undefined, fr: Frost | undefined, now = new Date(), live?: (itemId: string) => LivePlant | undefined): Task[] {
   const iso = now.toISOString().slice(0, 10)
   const tasks: Task[] = []
   const today = days?.find((d) => d.date === iso) ?? days?.[0]
@@ -217,10 +233,23 @@ export function todayTasks(g: Garden, days: Day[] | undefined, fr: Frost | undef
     const p = getPlant(it.plantId)
     if (!p) continue
     const d = daysSince(it.plantedAt, now)
-    const h = daysToHarvest(p)
-    if (d >= h && !seen.has(`h${p.id}`)) {
-      seen.add(`h${p.id}`)
-      tasks.push({ key: `harvest:${p.id}:${iso}`, kind: 'harvest', title: `Harvest ${p.common.toLowerCase()}`, detail: 'Ready to pick', plantId: p.id, itemId: it.id })
+    // the engine calls a plant "harvest-ready" once it has run its whole cycle, so the list without a sim agrees
+    const h = cycleDays(p)
+    const l = live?.(it.id)
+    // a plant is one task of its own: it carries one plant item, so picking it changes exactly one spot
+    const ripe = l ? l.stage === 'harvest-ready' && !l.dead : d >= h
+    if (ripe) {
+      const grams = l?.yieldG && l.yieldG > 0 ? Math.round(l.yieldG) : undefined
+      tasks.push({
+        key: `harvest:${it.id}`,
+        kind: 'harvest',
+        title: `Harvest the ${p.common.toLowerCase()}`,
+        detail: grams ? `${grams} g ready to pick` : 'Ready to pick',
+        plantId: p.id,
+        itemId: it.id,
+        grams,
+        group: `${p.id}|${it.parent ?? ''}`,
+      })
     }
     if (['fruiting-veg', 'cucurbit', 'berry'].includes(p.category) && d > 21 && d % 14 === 0 && !seen.has(`f${p.id}`)) {
       seen.add(`f${p.id}`)
@@ -231,4 +260,62 @@ export function todayTasks(g: Garden, days: Day[] | undefined, fr: Frost | undef
     tasks.push({ key: `check:${iso}`, kind: 'check', title: 'Pest check', detail: 'Look under leaves for aphids, eggs and holes' })
   void fr
   return tasks
+}
+
+/* ---------------------------------------------------------------- harvest */
+
+export type Picked = { id: string; itemId: string; plantId: string; g: number; at: string }
+
+/** "240 g" / "1.24 kg" */
+export const fmtGrams = (g: number) => (g < 1000 ? `${Math.round(g)} g` : `${(g / 1000).toFixed(2)} kg`)
+
+/**
+ * Pick one plant. Call inside `useGarden.getState().edit(fn)` so it is one undo step and gets saved.
+ * An annual ends its run when it is picked: the plant leaves the bed and the spot is free to sow again.
+ * A perennial (a berry, a tree, a vine) stays where it is; its new fruiting cycle starts now.
+ * Returns what was recorded, or undefined when the item is not a plant any more.
+ */
+export function pickPlant(g: Garden, itemId: string, grams: number, now = new Date()) {
+  const it = g.items.find((i) => i.id === itemId)
+  const p = it?.plantId ? getPlant(it.plantId) : undefined
+  if (!it || !p) return undefined
+  const at = now.toISOString()
+  const g0 = Math.max(0, Math.round(grams * 10) / 10)
+  const picked: Picked = { id: uid('h'), itemId, plantId: p.id, g: g0, at }
+  g.harvested = [...(g.harvested ?? []), picked]
+  const perennial = p.lifecycle === 'perennial'
+  if (perennial) it.plantedAt = at
+  else g.items = g.items.filter((i) => i.id !== itemId)
+  pruneDone(g, now)
+  return { picked, name: p.common, perennial }
+}
+
+/**
+ * `garden.done` keys carry the date ("water:bed:2026-06-01"), so a garden used for a season would grow a key a day
+ * for ever. Drop anything older than `keepDays`; the Today panel prunes on open and every harvest prunes too.
+ */
+export function pruneDone(g: Garden, now = new Date(), keepDays = 30) {
+  const cut = now.getTime() - keepDays * 86_400_000
+  let dropped = 0
+  for (const [key, at] of Object.entries(g.done)) {
+    const t = Date.parse(at)
+    if (!Number.isFinite(t) || t < cut) {
+      delete g.done[key]
+      dropped++
+    }
+  }
+  return dropped
+}
+
+/** how much has been picked: everything, and the last seven days */
+export function harvestTotals(g: Garden, now = new Date()) {
+  const list = g.harvested ?? []
+  const weekAgo = now.getTime() - 7 * 86_400_000
+  let all = 0
+  let week = 0
+  for (const h of list) {
+    all += h.g
+    if (Date.parse(h.at) >= weekAgo) week += h.g
+  }
+  return { count: list.length, g: all, week }
 }

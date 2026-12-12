@@ -3,6 +3,7 @@ import { ArrowCounterClockwiseIcon, CloudRainIcon, DropIcon, LightningIcon, Moon
 import { useEffect, useRef, useState } from 'react'
 import { SIM_SPEEDS, useSim } from '@/lib/sim'
 import { loadedGarden, reloadSim, resetSim, startSim, stopSim, useLive, usePlay } from '@/lib/play'
+import { fmtGrams } from '@/lib/schedule'
 import { useGarden } from '@/lib/store'
 import { EventFeed } from './EventFeed'
 
@@ -84,6 +85,122 @@ function WhatIf() {
   )
 }
 
+/** a glance at which pipes carry water and which are dry: the same grey/blue the 3D view uses */
+function WaterLegend() {
+  const pipes = useGarden((s) => s.garden?.pipes)
+  const flows = usePlay((s) => s.snap?.flows)
+  if (!pipes?.length || !flows) return null
+  let dry = 0
+  for (const p of pipes) if ((flows[p.id] ?? 0) <= 0.005) dry++
+  const flowing = pipes.length - dry
+  return (
+    <div
+      className="flex items-center gap-2 rounded-full border-2 border-ink bg-white px-2 py-0.5 text-[11px] font-bold whitespace-nowrap"
+      data-testid="water-legend"
+      title="Pipes turn grey when no water is moving through them in the last step"
+    >
+      <span className="flex items-center gap-1">
+        <span className="h-2.5 w-3 rounded-sm border border-ink/40 bg-water" />
+        {flowing} flowing
+      </span>
+      <span className="flex items-center gap-1">
+        <span className="h-2.5 w-3 rounded-sm border border-ink/40 bg-[#8f8a80]" />
+        {dry} dry
+      </span>
+    </div>
+  )
+}
+
+const fmtL = (l: number) => (l < 10 ? l.toFixed(1) : Math.round(l).toLocaleString())
+const fmtWh = (wh: number) => (wh < 1000 ? `${Math.round(wh)} Wh` : `${(wh / 1000).toFixed(2)} kWh`)
+
+/** everything the run has used so far — the numbers the engine already computes and nothing showed */
+function Totals() {
+  const t = usePlay((s) => s.snap?.totals)
+  const day = usePlay((s) => s.snap?.day)
+  const picked = useGarden((s) => s.garden?.harvested)
+  const [open, setOpen] = useState(false)
+  if (!t) return null
+  const pickedG = Math.round((picked ?? []).reduce((a, h) => a + h.g, 0))
+  const rows: [string, string][] = [
+    ['From the tap', `${fmtL(t.mainsL)} L`],
+    ['From rain', `${fmtL(t.rainL)} L`],
+    ['Pumped around', `${fmtL(t.pumpedL)} L`],
+    ['Runoff', `${fmtL(t.runoffL)} L`],
+    ['Electricity', fmtWh(t.energyWh)],
+    ['Crop ready now', fmtGrams(t.cropG)],
+    ['Picked so far', fmtGrams(pickedG)],
+  ]
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-label="Water and power used"
+        title="Water and power used this run"
+        data-testid="play-totals"
+        className="flex min-h-10 min-w-[4.5rem] items-center justify-center gap-1 rounded-full border-2 border-ink bg-white px-2.5 py-1 text-xs font-bold tabular-nums sm:min-h-0"
+      >
+        <DropIcon size={14} weight="fill" className="text-water" />
+        <span className="font-mono">{fmtL(t.mainsL + t.rainL)} L</span>
+      </button>
+      {open && (
+        <div className="absolute top-12 right-0 z-40 w-56 rounded-2xl border-2 border-ink bg-paper p-2 shadow-[var(--shadow-tile)] md:top-auto md:bottom-12">
+          <div className="px-1 pb-1 text-[10px] font-bold tracking-wide uppercase opacity-60">Used so far · day {day != null ? day + 1 : 1}</div>
+          {rows.map(([k, v]) => (
+            <div key={k} className="flex items-center justify-between gap-2 rounded-lg px-1.5 py-1 text-xs">
+              <span className="opacity-70">{k}</span>
+              <span className="font-mono font-bold">{v}</span>
+            </div>
+          ))}
+          <p className="px-1.5 pt-1 text-[10px] leading-snug opacity-60">Mains and rain are what entered the garden. Pumped is water moved between tanks.</p>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** drag back to replay the run from an earlier day: `setTime` restarts and re-simulates deterministically */
+function Rewind() {
+  const start = useSim((s) => s.start)
+  const time = usePlay((s) => s.snap?.time)
+  const [at, setAt] = useState<number>()
+  if (!start || !time) return null
+  const span = time - start
+  if (span < 43_200_000) return null
+  const value = Math.min(at ?? span, span)
+  const dayOf = Math.floor(value / 86_400_000)
+  const commit = () => {
+    const v = at
+    setAt(undefined)
+    if (v == null || v >= span) return
+    useSim.getState().pause()
+    useSim.getState().setTime(start + v)
+  }
+  return (
+    <label className="hidden items-center gap-2 md:flex" title="Drag back to replay from an earlier day">
+      <span className="font-mono text-[10px] whitespace-nowrap opacity-60">replay</span>
+      <input
+        type="range"
+        min={0}
+        max={span}
+        step={86_400_000}
+        value={value}
+        aria-label="Replay from day"
+        aria-valuetext={`Day ${dayOf + 1}`}
+        onChange={(e) => setAt(Number(e.target.value))}
+        onPointerUp={commit}
+        onKeyUp={(e) => {
+          if (e.key.startsWith('Arrow') || e.key === 'Home' || e.key === 'End') commit()
+        }}
+        className="h-1 w-24 accent-leaf"
+      />
+      <span className="w-8 font-mono text-[10px] tabular-nums opacity-60">d{dayOf + 1}</span>
+    </label>
+  )
+}
+
 export function PlayBar() {
   const garden = useGarden((s) => s.garden)
   const live = useLive()
@@ -141,7 +258,10 @@ export function PlayBar() {
               <span className="rounded-full bg-sprout px-1.5 text-[11px] font-bold">Day {snap ? snap.day + 1 : 1}</span>
             </div>
             <WeatherChip />
+            <WaterLegend />
             <WhatIf />
+            <Totals />
+            <Rewind />
             <button type="button" aria-label="Start again" title="Start again from the beginning" onClick={resetSim} className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-ink bg-white sm:h-8 sm:w-8">
               <ArrowCounterClockwiseIcon size={16} weight="bold" />
             </button>

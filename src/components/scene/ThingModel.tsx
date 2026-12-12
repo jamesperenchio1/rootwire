@@ -1,5 +1,5 @@
 'use client'
-import { RoundedBox } from '@react-three/drei'
+import { Edges, RoundedBox } from '@react-three/drei'
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import { usePbr } from './materials'
@@ -110,21 +110,32 @@ function Row({ w, d, look }: { w: number; d: number; look?: string }) {
 
 function Tank({ w, d, h, look, see, live }: { w: number; d: number; h: number; look?: string; see?: boolean; live?: boolean }) {
   const clear = look === 'clear' || !!see
+  if (!clear) {
+    return (
+      <group>
+        <RoundedBox args={[w, h, d]} radius={0.03} position={[0, h / 2, 0]} castShadow receiveShadow>
+          <meshPhysicalMaterial color="#1E1E1E" roughness={0.6} />
+        </RoundedBox>
+        <mesh position={[0, h + 0.005, 0]}>
+          <cylinderGeometry args={[w * 0.15, w * 0.15, 0.02, 20]} />
+          <meshStandardMaterial color="#333" />
+        </mesh>
+      </group>
+    )
+  }
+  // A 35%-opaque box with no edges and no shadow reads as a hole in the garden, not as
+  // a tank. Glass keeps its outline (dark edges), its lid and its water, and casts a shadow.
+  const wall = Math.max(0.004, Math.min(w, d) * 0.02)
   return (
     <group>
-      <RoundedBox args={[w, h, d]} radius={0.03} position={[0, h / 2, 0]} castShadow={!clear} receiveShadow>
-        <meshPhysicalMaterial
-          color={clear ? '#E8F4FA' : '#1E1E1E'}
-          roughness={clear ? 0.1 : 0.6}
-          transparent={clear}
-          opacity={clear ? 0.35 : 1}
-          depthWrite={!clear}
-        />
+      <RoundedBox args={[w, h, d]} radius={0.03} position={[0, h / 2, 0]} castShadow receiveShadow>
+        <meshPhysicalMaterial color="#DCEFF8" roughness={0.05} metalness={0} transparent opacity={0.4} depthWrite={false} side={D} />
+        <Edges color="#22313A" threshold={30} />
       </RoundedBox>
-      {clear && !live && (
-        <mesh position={[0, h * 0.35, 0]}>
-          <boxGeometry args={[w * 0.94, h * 0.7, d * 0.94]} />
-          <meshStandardMaterial color="#3E8FC4" transparent opacity={0.4} roughness={0.1} />
+      {!live && (
+        <mesh position={[0, wall + (h - wall * 2) * 0.3, 0]}>
+          <boxGeometry args={[w - wall * 3, (h - wall * 2) * 0.6, d - wall * 3]} />
+          <meshStandardMaterial color="#2F86B8" transparent opacity={0.55} roughness={0.12} />
         </mesh>
       )}
       <mesh position={[0, h + 0.005, 0]}>

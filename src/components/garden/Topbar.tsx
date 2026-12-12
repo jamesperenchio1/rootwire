@@ -8,17 +8,23 @@ import {
   CloudRainIcon,
   CloudSnowIcon,
   CloudSunIcon,
+  DownloadSimpleIcon,
   DropIcon,
   GearSixIcon,
   KeyboardIcon,
+  ListChecksIcon,
   MapPinIcon,
   SunIcon,
+  UploadSimpleIcon,
   WindIcon,
 } from '@phosphor-icons/react'
 import Link from 'next/link'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Logo } from '@/components/logo'
+import { useQuality } from '@/lib/quality'
 import { aqiWord, sky } from '@/lib/climate'
+import { useExportUi } from '@/lib/exportUi'
+import { downloadBlob, gardenFileBlob, gardenFileName, readGardenFile } from '@/lib/gardenFile'
 import { titled } from '@/lib/input/keymap'
 import { useUi } from '@/lib/input/ui'
 import { useGarden } from '@/lib/store'
@@ -105,6 +111,12 @@ function WeatherStrip() {
 function Settings() {
   const g = useGarden((s) => s.garden)
   const edit = useGarden((s) => s.edit)
+  const set = useGarden((s) => s.set)
+  const startOver = useGarden((s) => s.startOver)
+  const say = useGarden((s) => s.say)
+  const saveError = useGarden((s) => s.saveError)
+  const graphics = useQuality()
+  const fileRef = useRef<HTMLInputElement>(null)
   const [open, setOpen] = useState(false)
   const [moving, setMoving] = useState(false)
   if (!g) return null
@@ -138,6 +150,28 @@ function Settings() {
             </select>
           </label>
           <div className="flex flex-col gap-1">
+            <span className="font-semibold">Graphics</span>
+            <div className="flex gap-1">
+              {(['auto', 'low', 'balanced', 'high'] as const).map((t) => {
+                const on = t === 'auto' ? graphics.auto : !graphics.auto && graphics.tier === t
+                return (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => (t === 'auto' ? graphics.useAuto() : graphics.setTier(t))}
+                    aria-pressed={on}
+                    className={`flex-1 rounded-full border-2 border-ink px-2 py-0.5 text-[11px] font-semibold capitalize ${on ? 'bg-leaf text-paper' : 'bg-white'}`}
+                  >
+                    {t}
+                  </button>
+                )
+              })}
+            </div>
+            <span className="text-[11px] leading-snug opacity-60">
+              {graphics.auto ? `Picked for this device (${graphics.tier}). It steps down on its own if the frame rate drops.` : 'Fixed. Higher is sharper and heavier on the battery.'}
+            </span>
+          </div>
+          <div className="flex flex-col gap-1">
             <span className="font-semibold">Location</span>
             <span className="text-xs">{g.place?.name ?? 'Not set'}</span>
             {moving ? (
@@ -158,10 +192,42 @@ function Settings() {
           >
             <KeyboardIcon size={14} /> Keyboard shortcuts <kbd className="font-mono opacity-60">?</kbd>
           </button>
+          {saveError && <p className="rounded-lg border-2 border-bloom bg-bloom/10 p-2 text-[11px] leading-snug font-semibold">{saveError}</p>}
+          <div className="flex flex-col gap-1 border-t-2 border-ink/15 pt-2">
+            <span className="font-semibold">Your garden file</span>
+            <button type="button" onClick={() => downloadBlob(gardenFileBlob(g), gardenFileName(g))} className="flex items-center justify-center gap-1.5 rounded-full border-2 border-ink bg-white px-3 py-1 text-xs font-semibold">
+              <DownloadSimpleIcon size={14} /> Save a copy
+            </button>
+            <button type="button" onClick={() => fileRef.current?.click()} className="flex items-center justify-center gap-1.5 rounded-full border-2 border-ink bg-white px-3 py-1 text-xs font-semibold">
+              <UploadSimpleIcon size={14} /> Open a garden file
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept={`.rwg,application/gzip,application/json`}
+              className="hidden"
+              onChange={async (e) => {
+                const f = e.target.files?.[0]
+                e.target.value = ''
+                if (!f) return
+                try {
+                  const next = await readGardenFile(f)
+                  if (!confirm(`Open “${next.name}”? It replaces the garden on screen.`)) return
+                  set(next)
+                  say(`Opened ${next.name}`)
+                } catch (err) {
+                  say(err instanceof Error ? err.message : 'Could not open that file.', true)
+                }
+              }}
+            />
+          </div>
           <button
             type="button"
             onClick={() => {
-              if (confirm('Start a new garden? This one will be cleared.')) useGarden.setState({ garden: undefined, past: [], future: [], selected: undefined })
+              if (confirm('Start a new garden? This one will be cleared. Save a copy first if you want to keep it.')) {
+                setOpen(false)
+                startOver()
+              }
             }}
             className="rounded-full border-2 border-ink bg-bloom/20 px-3 py-1 text-xs font-semibold"
           >
@@ -210,6 +276,16 @@ export function Topbar() {
             Grown
           </button>
         </div>
+        <button
+          type="button"
+          data-testid="open-export"
+          aria-label="Shopping list, pin table and wiring diagram"
+          title="Shopping list, pin table and wiring diagram — printable, and the sketch to download"
+          onClick={() => useExportUi.getState().show()}
+          className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-ink bg-white sm:h-auto sm:w-auto sm:p-1.5"
+        >
+          <ListChecksIcon size={18} />
+        </button>
         <button type="button" aria-label="Undo" title={titled('Undo', 'undo')} disabled={!past.length} onClick={undo} className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-ink bg-white disabled:opacity-40 sm:h-auto sm:w-auto sm:p-1.5">
           <ArrowArcLeftIcon size={18} />
         </button>

@@ -56,6 +56,18 @@ export function idealBiomass(maxG: number, cycle: number, days: number) {
   return maxG / (1 + Math.exp(-9 * (x - 0.55)))
 }
 
+/**
+ * Fresh grams standing on one plant: the crop that has put on mass, from the biomass the light model accumulates.
+ * `maxBiomassG` is set in buildWorld so that `biomassG === maxBiomassG` is exactly the catalogue `yieldG`; the first
+ * 5 % of the plant is stem, leaf and root, so a seedling has nothing to pick. Clamped at `yieldG`, which makes the
+ * yield saturate: a plant left standing another week cannot grow more crop than the catalogue says it carries.
+ */
+export function readyGrams(biomassG: number, maxBiomassG: number, yieldG: number) {
+  if (!(maxBiomassG > 0) || !(yieldG > 0)) return 0
+  const f = Math.min(1, Math.max(0, biomassG / maxBiomassG))
+  return yieldG * Math.min(1, Math.max(0, (f - 0.05) / 0.95))
+}
+
 /** display names: label, else the thing's name with a number when there are several */
 function nameItems(g: Garden): Record<string, string> {
   const base = (it: Item) => it.label ?? (it.thing === 'plant' ? (getPlant(it.plantId ?? '')?.common ?? 'Plant') : (getSmart(it.thing)?.name ?? getThing(it.thing)?.name ?? it.thing))
@@ -302,6 +314,7 @@ export function createWorld(g: Garden, lo: LoadOptions = {}): World {
     }
     const cycle = cycleDays(p)
     const maxBiomassG = Math.max(1, (p.yieldG * 0.1) / Math.max(0.05, p.harvestIndex))
+    const biomassG = future ? 0 : idealBiomass(maxBiomassG, cycle, devDays)
     const spacing = p.spacingCm / 100
     const ps: PlantState = {
       id: it.id,
@@ -312,8 +325,9 @@ export function createWorld(g: Garden, lo: LoadOptions = {}): World {
       container: ci,
       name: p.common,
       devDays,
-      biomassG: future ? 0 : idealBiomass(maxBiomassG, cycle, devDays),
+      biomassG,
       maxBiomassG,
+      harvestG: readyGrams(biomassG, maxBiomassG, p.yieldG),
       stage: future ? 'not-planted' : devDays >= cycle ? 'harvest-ready' : stageAt(p, devDays).name,
       stress: { temp: 1, water: 1, light: 1, ec: 1, ph: 1, root: 1 },
       health: 1,

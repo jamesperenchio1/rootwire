@@ -9,7 +9,7 @@ import { getSmart } from '@/catalog/smart'
 import { getThing } from '@/catalog/things'
 import { growthOf, growthScale } from '@/lib/grow'
 import { plantSurface, sizeOf, snap, worldPos } from '@/lib/layout'
-import { itemsFor, moveSmart, snapToSpot, spotWorld, validSpots } from '@/lib/mount'
+import { isBoxItem, isFreePlaced, itemsFor, moveSmart, snapToSpot, spotWorld, validSpots } from '@/lib/mount'
 import { moveTo, preview } from '@/lib/placement'
 import { commitPlacing } from '@/lib/input/actions'
 import { bus } from '@/lib/input/bus'
@@ -33,6 +33,7 @@ import { SmartModel } from './PartModel'
 import { plantGeometry, plantMaterial } from './plantGeo'
 import { ThingModel } from './ThingModel'
 import { TreeModel } from './TreeModel'
+import { QUALITY, useQuality } from '@/lib/quality'
 
 preloadTextures()
 
@@ -65,14 +66,15 @@ function PlantNode({ it }: { it: Item }) {
 }
 
 /** a smart part's model, with its lights and hum while the simulation plays */
-function SmartBody({ it, g }: { it: Item; g: Garden }) {
+function SmartBody({ it, g, see }: { it: Item; g: Garden; see?: boolean }) {
   const live = useLive()
-  if (!live) return <SmartModel smartId={it.thing} h={it.h} />
+  const size = sizeOf(it)
+  if (!live) return <SmartModel smartId={it.thing} h={it.h} size={size} see={see} />
   // only the first few grow lights cast real light (each one costs a lot to draw)
   const real = it.thing === 'light-bar' && g.items.filter((i) => i.thing === 'light-bar').slice(0, 4).some((i) => i.id === it.id)
   return (
     <SmartLive id={it.id} thing={it.thing} real={real}>
-      <SmartModel smartId={it.thing} h={it.h} />
+      <SmartModel smartId={it.thing} h={it.h} size={size} see={see} />
     </SmartLive>
   )
 }
@@ -82,10 +84,13 @@ function SmartBody({ it, g }: { it: Item; g: Garden }) {
 /** a smart part (and any smart parts inside it) at its place relative to its parent */
 function SmartNode({ it, g, hidden }: { it: Item; g: Garden; hidden?: string }) {
   const kids = g.items.filter((c) => c.parent === it.id && getSmart(c.thing))
+  const selected = useGarden((s) => s.selected)
   if (it.id === hidden) return null
+  // looking inside a box: it opens up (lid off, walls almost clear) so the parts show
+  const see = isBoxItem(it) && (selected === it.id || kids.some((c) => c.id === selected))
   return (
     <group position={[it.x, it.y ?? 0, it.z]} rotation-y={it.rot} userData={{ itemId: it.id }}>
-      <SmartBody it={it} g={g} />
+      <SmartBody it={it} g={g} see={see} />
       {kids.map((c) => (
         <SmartNode key={c.id} it={c} g={g} hidden={hidden} />
       ))}
@@ -105,13 +110,13 @@ function ItemNode({ it, g, hidden }: { it: Item; g: Garden; hidden?: string }) {
   // a tank that holds parts turns see-through while it (or something in it) is selected
   // (while playing, tanks are see-through so you can watch the water level)
   const water = live && (it.thing === 'tank' || it.thing === 'rain-barrel' || it.thing === 'dwc-bucket')
-  const see = water || (smartKids.length > 0 && (selected === it.id || smartKids.some((c) => c.id === selected)))
+  const see = water || (smartKids.length > 0 && (selected === it.id || smartKids.some((c) => c.id === selected))) || (isBoxItem(it) && selected === it.id)
   return (
     <group position={[it.x, it.y ?? 0, it.z]} rotation-y={it.rot} userData={{ itemId: it.id }}>
       {it.thing === 'plant' ? (
         <PlantNode it={it} />
       ) : smart ? (
-        <SmartBody it={it} g={g} />
+        <SmartBody it={it} g={g} see={see} />
       ) : (
         <ThingModel thing={it.thing} w={sz.w} d={sz.d} h={sz.h} look={it.look} see={see} live={live} />
       )}
@@ -250,8 +255,8 @@ function SpotMarkers({ g, smartId, ignore, near }: { g: Garden; smartId: string;
   )
 }
 
-function SmartGhost({ g, smartId, x, z, ignore }: { g: Garden; smartId: string; x: number; z: number; ignore?: string }) {
-  const snapped = snapToSpot(g, smartId, x, z, ignore ? { ignore, maxDist: 1.6, strict: true } : {})
+function SmartGhost({ g, smartId, x, z, ignore, rot = 0 }: { g: Garden; smartId: string; x: number; z: number; ignore?: string; rot?: number }) {
+  const snapped = snapToSpot(g, smartId, x, z, { ...(ignore ? { ignore, maxDist: 1.6, strict: true } : {}), rot })
   const part = getSmart(smartId)
   if (!part) return null
   if (!snapped.ok) {
@@ -293,8 +298,9 @@ function ZoomToSpots() {
     anim.current = null
     const g = useGarden.getState().garden
     const part = key ? getSmart(key) : undefined
-    if (!g || !part || !controls || view !== '3d' || !(camera instanceof THREE.PerspectiveCamera)) return
-    const ws = validSpots(g, key as string).map((sp) => spotWorld(g, sp))
+    // a box goes wherever you point: there are no spots to fly to
+    if (!g || !part || !key || isFreePlaced(key) || !controls || view !== '3d' || !(camera instanceof THREE.PerspectiveCamera)) return
+    const ws = validSpots(g, key).map((sp) => spotWorld(g, sp))
     if (!ws.length) return
     // the cluster of spots nearest to where the camera is looking
     const tgt = controls.target
@@ -346,12 +352,13 @@ function ZoomToSpots() {
 
 function PlaceSmart({ g }: { g: Garden }) {
   const placing = useGarden((s) => s.placing)
+  const placeRot = useGarden((s) => s.placeRot)
   const { x, z, on } = usePointer()
   if (placing?.kind !== 'smart') return null
   return (
     <>
-      <SpotMarkers g={g} smartId={placing.id} near={on ? { x, z } : undefined} />
-      {on && <SmartGhost g={g} smartId={placing.id} x={x} z={z} />}
+      {!isFreePlaced(placing.id) && <SpotMarkers g={g} smartId={placing.id} near={on ? { x, z } : undefined} />}
+      {on && <SmartGhost g={g} smartId={placing.id} x={x} z={z} rot={placeRot} />}
     </>
   )
 }
@@ -363,8 +370,8 @@ function DragSmart({ g }: { g: Garden }) {
   if (!it || !getSmart(it.thing)) return null
   return (
     <>
-      <SpotMarkers g={g} smartId={it.thing} ignore={it.id} near={on ? { x, z } : undefined} />
-      {on && <SmartGhost g={g} smartId={it.thing} x={x} z={z} ignore={it.id} />}
+      {!isFreePlaced(it.thing) && <SpotMarkers g={g} smartId={it.thing} ignore={it.id} near={on ? { x, z } : undefined} />}
+      {on && <SmartGhost g={g} smartId={it.thing} x={x} z={z} ignore={it.id} rot={it.rot} />}
     </>
   )
 }
@@ -504,17 +511,20 @@ function Cameras({ g }: { g: Garden }) {
   return view === '3d' ? (
     <>
       <PerspectiveCamera makeDefault position={[dist * 0.4, dist * 0.42, dist * 0.95]} fov={45} near={0.05} far={2000} />
+      {/* left drag orbits, right (or middle) drag pans along the ground, wheel zooms into the pointer.
+          Right-drag is safe: the context menu only opens on a press that barely moved (see DomInput). */}
       <OrbitControls
         makeDefault
         enabled={!dragging}
         target={[0, 0, 0]}
         maxPolarAngle={Math.PI / 2 - 0.08}
-        minDistance={0.6}
+        minDistance={0.25}
         maxDistance={span * 4 + 10}
         enableDamping
         dampingFactor={0.12}
+        screenSpacePanning
         zoomToCursor
-        mouseButtons={{ LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE }}
+        mouseButtons={{ LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN }}
         touches={{ ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }}
       />
     </>
@@ -681,7 +691,7 @@ function Scene() {
       return
     }
     if (s.placing?.kind === 'smart') {
-      commitPlacing(s.placing, e.point.x, e.point.z)
+      commitPlacing(s.placing, e.point.x, e.point.z, s.placeRot)
       return
     }
     if (s.placing) {
@@ -741,26 +751,57 @@ function CameraHold() {
   return null
 }
 
+/**
+ * Watches the frame rate and quietly steps the graphics down when the machine
+ * can't keep up. Never steps back up, so it can't oscillate.
+ */
+function AutoQuality() {
+  const auto = useQuality((s) => s.auto)
+  const tier = useQuality((s) => s.tier)
+  const meter = useRef({ n: 0, t: 0, warm: 0, done: false })
+  useFrame((_, dt) => {
+    const m = meter.current
+    if (!auto || m.done) return
+    m.warm += dt
+    if (m.warm < 2) return // shaders and textures are still landing
+    m.n += 1
+    m.t += dt
+    if (m.t < 3) return
+    const fps = m.n / m.t
+    m.n = 0
+    m.t = 0
+    if (fps >= 26 || tier === 'low') {
+      m.done = true
+      return
+    }
+    useQuality.getState().stepDown()
+  })
+  return null
+}
+
 export default function GardenCanvas() {
   const kind = useGarden((s) => s.garden?.kind)
   const placing = useGarden((s) => s.placing)
   const connecting = useGarden((s) => !!s.connecting)
   const dragging = useGarden((s) => !!s.dragging)
   const hover = useHover()
+  const tier = useQuality((s) => s.tier)
+  const q = QUALITY[tier]
   const cursor = placing ? 'copy' : connecting ? 'crosshair' : dragging ? 'grabbing' : hover.handle === 'rot' ? 'grab' : hover.handle === 'ew' ? 'ew-resize' : hover.handle === 'ns' ? 'ns-resize' : hover.id ? 'grab' : hover.pipe ? 'pointer' : 'default'
   return (
     <Canvas
-      shadows="soft"
-      dpr={[1, 2]}
-      gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.0 }}
+      shadows={q.shadows}
+      dpr={q.dpr}
+      gl={{ antialias: tier !== 'low', toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.0, powerPreference: 'high-performance' }}
       style={{ cursor, touchAction: 'none' }}
     >
       <Suspense fallback={null}>
-        <Environment files="/hdri/sky.hdr" background={kind !== 'indoor'} environmentIntensity={0.7} />
+        <Environment files="/hdri/sky.hdr" background={kind !== 'indoor'} environmentIntensity={0.7} resolution={q.envRes} />
         {kind === 'indoor' && <color attach="background" args={['#EDE7DC']} />}
         <Scene />
       </Suspense>
       <CameraHold />
+      <AutoQuality />
       <ViewShift />
     </Canvas>
   )

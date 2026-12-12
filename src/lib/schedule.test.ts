@@ -3,9 +3,12 @@ import { getPlant } from '@/catalog'
 import { frostStats, hardinessZone } from '@/lib/climate'
 import { fillContainer } from '@/lib/layout'
 import { moveTo, overlapping, preview } from '@/lib/placement'
-import { goodNow, plantingWindows, todayTasks, waterPlan } from '@/lib/schedule'
+import { goodNow, harvestTotals, pickPlant, plantingWindows, pruneDone, todayTasks, waterPlan } from '@/lib/schedule'
 import { templateGarden } from '@/lib/templates'
 import { newGarden } from '@/model/garden'
+
+const DAY = 86_400_000
+const addDays = (d: Date, n: number) => new Date(d.getTime() + n * DAY)
 
 function series(lat: number, minFor: (doy: number, year: number) => number) {
   const dates: string[] = []
@@ -100,6 +103,80 @@ describe('watering', () => {
     const cold = days.map((d, i) => ({ ...d, et0Mm: 8, rainMm: 0, rainChance: 0, tMin: i === 1 ? -2 : 10 }))
     const t = todayTasks(g, cold, undefined, new Date('2026-06-01T08:00:00Z'))
     expect(t.some((x) => x.kind === 'frost')).toBe(true)
+  })
+})
+
+describe('harvest', () => {
+  const now = new Date(Date.UTC(2026, 5, 10, 9))
+  /** a bed planted `days` ago (whole-cycle ages are what the engine calls harvest-ready) */
+  const aged = (plantId: string, days: number) => {
+    const g = newGarden('backyard', { w: 8, d: 6 })
+    const bed = { id: 'b1', thing: 'raised-bed', x: 0, z: 0, rot: 0 }
+    g.items.push(bed)
+    fillContainer(g, bed, plantId, new Date(now.getTime() - days * DAY).toISOString())
+    return g
+  }
+
+  it('gives each ripe plant exactly one harvest task, carrying its item and its crop', () => {
+    const g = aged('lettuce-butterhead', 200)
+    const items = g.items.filter((i) => i.plantId)
+    expect(items.length).toBeGreaterThan(1)
+    const harvest = todayTasks(g, undefined, undefined, now).filter((t) => t.kind === 'harvest')
+    // one per plant, not one per species and not one per day
+    expect(harvest.map((t) => t.itemId).sort()).toEqual(items.map((i) => i.id).sort())
+    expect(harvest.every((t) => t.plantId === 'lettuce-butterhead')).toBe(true)
+    // the key does not change with the date, so `garden.done` cannot grow a key a day
+    const later = todayTasks(g, undefined, undefined, addDays(now, 3)).filter((t) => t.kind === 'harvest')
+    expect(later.map((t) => t.key).sort()).toEqual(harvest.map((t) => t.key).sort())
+  })
+
+  it('a plant still growing gets no harvest task, and a picked one stops getting one', () => {
+    const young = aged('lettuce-butterhead', 5)
+    expect(todayTasks(young, undefined, undefined, now).some((t) => t.kind === 'harvest')).toBe(false)
+
+    const g = aged('lettuce-butterhead', 200)
+    const before = todayTasks(g, undefined, undefined, now).filter((t) => t.kind === 'harvest')
+    const first = before[0]!
+    // the app calls this inside useGarden.edit(); here the garden is a plain draft
+    const r = pickPlant(g, first.itemId!, 180, now)
+    expect(r?.picked.g).toBe(180)
+    expect(r?.perennial).toBe(false)
+    // an annual ends its run: the spot is free again
+    expect(g.items.some((i) => i.id === first.itemId)).toBe(false)
+    const after = todayTasks(g, undefined, undefined, now).filter((t) => t.kind === 'harvest')
+    expect(after).toHaveLength(before.length - 1)
+    expect(after.some((t) => t.itemId === first.itemId)).toBe(false)
+    expect(harvestTotals(g, now)).toEqual({ count: 1, g: 180, week: 180 })
+  })
+
+  it('a perennial stays in the bed and starts its next cycle', () => {
+    const g = aged('strawberry-day-neutral', 200)
+    const item = g.items.find((i) => i.plantId)!
+    const r = pickPlant(g, item.id, 90, now)
+    expect(r?.perennial).toBe(true)
+    expect(g.items.some((i) => i.id === item.id)).toBe(true)
+    expect(g.items.find((i) => i.id === item.id)?.plantedAt).toBe(now.toISOString())
+    // picked today, so that plant has nothing on it again yet
+    expect(todayTasks(g, undefined, undefined, now).some((t) => t.itemId === item.id)).toBe(false)
+  })
+
+  it('the running sim decides what is ripe and how much is on the plant', () => {
+    const g = aged('tomato-cherry', 5)
+    expect(todayTasks(g, undefined, undefined, now).some((t) => t.kind === 'harvest')).toBe(false)
+    const live = todayTasks(g, undefined, undefined, now, () => ({ stage: 'harvest-ready', yieldG: 240 })).filter((t) => t.kind === 'harvest')
+    expect(live.length).toBe(g.items.filter((i) => i.plantId).length)
+    expect(live.every((t) => t.grams === 240)).toBe(true)
+    // a frosted plant is not ready, however old the calendar says it is
+    expect(todayTasks(g, undefined, undefined, now, () => ({ stage: 'dead', dead: true })).some((t) => t.kind === 'harvest')).toBe(false)
+  })
+
+  it('forgets ticked-off tasks older than a month and keeps the rest', () => {
+    const g = aged('lettuce-butterhead', 200)
+    g.done['water:b1:2026-01-01'] = new Date(now.getTime() - 40 * DAY).toISOString()
+    g.done['feed:b1:2026-06-09'] = new Date(now.getTime() - DAY).toISOString()
+    expect(pruneDone(g, now)).toBe(1)
+    expect(Object.keys(g.done)).toEqual(['feed:b1:2026-06-09'])
+    expect(pruneDone(g, now)).toBe(0)
   })
 })
 

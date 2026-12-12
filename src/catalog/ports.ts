@@ -115,3 +115,28 @@ export function ringPoints(w: number, y: number): { x: number; y: number; z: num
 export const PUMP_FALLBACK: Record<string, SmartWater> = {
   'pump-12v-submersible': { ports: [{ name: 'out', role: 'out', x: 0.035, y: 0.05, z: 0, dir: 'x+' }], pump: { maxFlowLph: 500, maxHeadM: 3 } },
 }
+
+/** pumps the builder offers, litres an hour; a stronger pump also lifts higher */
+export const PUMP_MODELS: PumpSpec[] = [
+  { maxFlowLph: 300, maxHeadM: 1.4 },
+  { maxFlowLph: 500, maxHeadM: 1.8 },
+  { maxFlowLph: 900, maxHeadM: 2.7 },
+  { maxFlowLph: 1500, maxHeadM: 3.9 },
+  { maxFlowLph: 3000, maxHeadM: 6.9 },
+]
+
+/**
+ * The real curve of a placed pump: per-item `params.maxFlowLph` / `params.maxHeadM` win over the
+ * catalogue figure, so a hydro build can size its own pump without inventing a new catalogue part.
+ */
+export function pumpSpecFor(thing: string, params?: Record<string, string | number | boolean>): PumpSpec | undefined {
+  const spec = smartWater(thing)?.pump
+  if (!spec) return undefined
+  const flow = params?.maxFlowLph
+  const head = params?.maxHeadM
+  return {
+    ...spec,
+    maxFlowLph: typeof flow === 'number' && flow > 0 ? flow : spec.maxFlowLph,
+    maxHeadM: typeof head === 'number' && head > 0 ? head : spec.maxHeadM,
+  }
+}

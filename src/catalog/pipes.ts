@@ -32,6 +32,11 @@ export interface PipeType {
 
 export const pipeTypes: PipeType[] = [
   { id: 'pvc-25', name: 'PVC pipe 25 mm', kind: 'pipe', innerMm: 22, hazenC: 150, maxBar: 10, color: '#EDEBE6', drawM: 0.048, hint: 'Hard white pipe. Big and smooth: for long main runs.' },
+  { id: 'pvc-32', name: 'PVC pipe 32 mm', kind: 'pipe', innerMm: 28, hazenC: 150, maxBar: 10, color: '#EDEBE6', drawM: 0.058, hint: 'Manifold and multi-channel hydro runs.' },
+  { id: 'pvc-40', name: 'PVC pipe 40 mm', kind: 'pipe', innerMm: 36, hazenC: 150, maxBar: 10, color: '#EDEBE6', drawM: 0.068, hint: 'Big feed for a rack or a bank of channels.' },
+  { id: 'pvc-50', name: 'PVC pipe 50 mm', kind: 'pipe', innerMm: 44, hazenC: 150, maxBar: 10, color: '#EDEBE6', drawM: 0.078, hint: 'Main drain for a large system.' },
+  { id: 'pvc-90', name: 'Channel 90 mm', kind: 'pipe', innerMm: 82, hazenC: 150, maxBar: 6, color: '#F2F0EA', drawM: 0.1, hint: 'NFT channel: roots and film in one.' },
+  { id: 'pvc-110', name: 'Channel 110 mm', kind: 'pipe', innerMm: 100, hazenC: 150, maxBar: 6, color: '#F2F0EA', drawM: 0.12, hint: 'Wide channel for big root mats.' },
   { id: 'pvc-20', name: 'PVC pipe 20 mm', kind: 'pipe', innerMm: 17.4, hazenC: 150, maxBar: 10, color: '#EDEBE6', drawM: 0.04, hint: 'Hard white pipe. A good all-rounder.' },
   { id: 'pvc-16', name: 'PVC pipe 16 mm', kind: 'pipe', innerMm: 13.6, hazenC: 150, maxBar: 10, color: '#EDEBE6', drawM: 0.035, hint: 'Hard white pipe. Carries water without watering anything on the way.' },
   { id: 'drip-16', name: 'Drip line 16 mm', kind: 'drip', innerMm: 13.6, hazenC: 140, emitterLph: 2, emitterSpacingM: 0.3, maxBar: 4, color: '#222222', drawM: 0.036, hint: 'Black pipe that drips 2 litres an hour every 30 cm. Lay it along a bed.' },
@@ -47,7 +52,8 @@ export const getPipeType = (id: string) => byId.get(id)
 
 /** types the picker offers when you change a pipe */
 export const PICKER_GROUPS: { label: string; ids: string[] }[] = [
-  { label: 'Pipe', ids: ['pvc-16', 'pvc-20', 'pvc-25'] },
+  { label: 'Pipe', ids: ['pvc-16', 'pvc-20', 'pvc-25', 'pvc-32', 'pvc-40', 'pvc-50'] },
+  { label: 'Channel', ids: ['pvc-90', 'pvc-110'] },
   { label: 'Drip line', ids: ['drip-16', 'micro-4'] },
   { label: 'Soaker', ids: ['soaker'] },
   { label: 'Hose', ids: ['hose-13', 'hose-19'] },

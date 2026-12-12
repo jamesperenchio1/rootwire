@@ -9,6 +9,7 @@ import {
   InfoIcon,
   MagnifyingGlassIcon,
   PlantIcon,
+  PlusIcon,
   PuzzlePieceIcon,
   XIcon,
 } from '@phosphor-icons/react'
@@ -21,6 +22,7 @@ import { useWiki } from '@/lib/photos'
 import { SHORTCUTS, titled } from '@/lib/input/keymap'
 import { type Tab, useGarden } from '@/lib/store'
 import { useThumbs } from '@/lib/thumbs'
+import { HydroBuildCard } from './HydroPanel'
 import { Today } from './Today'
 
 /** on phones the sheet covers the garden, so picking something folds it away to let you tap the garden */
@@ -143,37 +145,40 @@ function ThingsPanel({ group }: { group: ThingGroup }) {
   const connecting = useGarden((s) => !!s.connecting)
   const connect = useGarden((s) => s.connect)
   return (
-    <div className="grid h-full auto-rows-max grid-cols-2 gap-2 overflow-y-auto pb-4">
-      {group === 'water' && (
-        <button
-          type="button"
-          onClick={() => {
-            connect(connecting ? undefined : {})
-            if (!connecting && onPhone()) useGarden.setState({ tab: undefined })
-          }}
-          className={`col-span-2 flex items-center justify-center gap-2 rounded-xl border-2 border-ink px-3 py-2.5 text-left font-semibold shadow-[var(--shadow-tile)] ${connecting ? 'bg-ink text-paper' : 'bg-sky-200'}`}
-        >
-          <DropIcon size={22} weight="fill" />
-          <span className="leading-tight">
-            {connecting ? 'Connecting. Tap here to stop' : 'Connect water'}
-            <span className="block text-[11px] font-normal opacity-70">Pick a tap, tank or pump, then a bed. Pipes lay themselves.</span>
-          </span>
-        </button>
-      )}
-      {things
-        .filter((t) => t.group === group)
-        .map((t) => {
-          const on = placing?.kind === 'thing' && placing.id === t.id
-          return (
-            <button key={t.id} type="button" onClick={() => place(on ? undefined : { kind: 'thing', id: t.id })} className={`overflow-hidden rounded-xl border-2 border-ink bg-white text-left ${on ? 'ring-4 ring-leaf' : ''}`}>
-              <ThingPic id={t.id} className="aspect-square" />
-              <div className="p-1.5">
-                <div className="truncate text-sm font-semibold">{t.name}</div>
-                <div className="font-mono text-[10px] opacity-60">{t.hint}</div>
-              </div>
-            </button>
-          )
-        })}
+    <div className="flex h-full min-h-0 flex-col gap-2">
+      {group === 'hydro' && <HydroBuildCard />}
+      <div className="grid auto-rows-max grid-cols-2 gap-2 overflow-y-auto pb-4">
+        {group === 'water' && (
+          <button
+            type="button"
+            onClick={() => {
+              connect(connecting ? undefined : {})
+              if (!connecting && onPhone()) useGarden.setState({ tab: undefined })
+            }}
+            className={`col-span-2 flex items-center justify-center gap-2 rounded-xl border-2 border-ink px-3 py-2.5 text-left font-semibold shadow-[var(--shadow-tile)] ${connecting ? 'bg-ink text-paper' : 'bg-sky-200'}`}
+          >
+            <DropIcon size={22} weight="fill" />
+            <span className="leading-tight">
+              {connecting ? 'Connecting. Tap here to stop' : 'Connect water'}
+              <span className="block text-[11px] font-normal opacity-70">Pick a tap, tank or pump, then a bed. Pipes lay themselves.</span>
+            </span>
+          </button>
+        )}
+        {things
+          .filter((t) => t.group === group)
+          .map((t) => {
+            const on = placing?.kind === 'thing' && placing.id === t.id
+            return (
+              <button key={t.id} type="button" onClick={() => place(on ? undefined : { kind: 'thing', id: t.id })} className={`overflow-hidden rounded-xl border-2 border-ink bg-white text-left ${on ? 'ring-4 ring-leaf' : ''}`}>
+                <ThingPic id={t.id} className="aspect-square" />
+                <div className="p-1.5">
+                  <div className="truncate text-sm font-semibold">{t.name}</div>
+                  <div className="font-mono text-[10px] opacity-60">{t.hint}</div>
+                </div>
+              </button>
+            )
+          })}
+      </div>
     </div>
   )
 }
@@ -202,6 +207,7 @@ function SmartPanel() {
   const place = usePick()
   const board = useGarden((s) => s.garden?.items.find((i) => !!getSmart(i.thing)?.isBoard)?.id)
   const openBrain = useGarden((s) => s.openBrain)
+  const boxOn = placing?.kind === 'smart' && placing.id === 'enclosure'
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
       {board && (
@@ -209,6 +215,23 @@ function SmartPanel() {
           <PuzzlePieceIcon size={16} weight="bold" /> Make it smart (puzzle blocks)
         </button>
       )}
+      {/* a box is not tied to a spot: it goes wherever there is room, holding any board */}
+      <button
+        type="button"
+        data-testid="place-box"
+        onClick={() => {
+          place(boxOn ? undefined : { kind: 'smart', id: 'enclosure' })
+          if (!boxOn && onPhone()) useGarden.setState({ tab: undefined })
+        }}
+        className={`flex items-center gap-2 rounded-2xl border-2 border-ink p-1.5 text-left shadow-[var(--shadow-tile)] ${boxOn ? 'bg-ink text-paper' : 'bg-sprout/60'}`}
+      >
+        <SmartPic id="enclosure" className="h-11 w-11 shrink-0 overflow-hidden rounded-lg border-2 border-ink" />
+        <span className="min-w-0 flex-1 leading-tight">
+          <span className="font-display block text-sm font-extrabold">Weatherproof box</span>
+          <span className="block text-[11px] opacity-70">Put it anywhere free. Any board fits inside.</span>
+        </span>
+        <PlusIcon size={16} weight="bold" className="shrink-0" />
+      </button>
       <div className="flex flex-wrap gap-1.5">
         {SMART_GROUPS.map((x) => (
           <button key={x.id} type="button" onClick={() => setGroup(x.id)} className={`rounded-full border-2 border-ink px-2.5 py-0.5 text-xs font-semibold ${group === x.id ? 'bg-ink text-paper' : 'bg-white'}`}>

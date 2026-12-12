@@ -34,6 +34,7 @@ export function makeSnapshot(w: World, o: { speed: number; running: boolean; sin
   }
   for (const p of w.plants) {
     const growth = p.future ? 0 : r2(Math.min(1, p.devDays / p.harvestDays))
+    const yieldG = p.future || p.dead ? 0 : r1(p.harvestG)
     for (const id of p.items) {
       // plants of a cohort wilt a little out of step with each other, so a bed does not droop in lockstep
       const stagger = p.count > 1 ? 0.8 + 0.4 * jitter(id) : 1
@@ -42,6 +43,7 @@ export function makeSnapshot(w: World, o: { speed: number; running: boolean; sin
         growth,
         health: r2(p.dead ? 0 : p.health),
         stage: p.stage,
+        yieldG,
         dead: p.dead || undefined,
         problem: p.problem,
       }
@@ -83,6 +85,9 @@ export function makeSnapshot(w: World, o: { speed: number; running: boolean; sin
   for (const z of w.zones) if (z.item) set(z.item, { tempC: r1(z.tempC) })
 
   const t = w.t
+  // what a harvest would pick right now: the standing crop on every ripe plant (a bed of one crop counts each plant)
+  let cropG = 0
+  for (const p of w.plants) if (!p.dead && !p.future && p.stage === 'harvest-ready') cropG += p.harvestG * p.count
   return {
     v: 1,
     time: t,
@@ -109,7 +114,15 @@ export function makeSnapshot(w: World, o: { speed: number; running: boolean; sin
     events: w.events.filter((e) => e.seq > o.sinceSeq),
     gauges,
     warnings: w.warnings,
-    totals: { mainsL: r1(w.totals.mainsL), rainL: r1(w.totals.rainL), runoffL: r1(w.totals.runoffL), pumpedL: r1(w.totals.pumpedL), energyWh: r1(w.totals.energyWh) },
+    totals: {
+      mainsL: r1(w.totals.mainsL),
+      rainL: r1(w.totals.rainL),
+      runoffL: r1(w.totals.runoffL),
+      pumpedL: r1(w.totals.pumpedL),
+      energyWh: r1(w.totals.energyWh),
+      cropG: r1(cropG),
+      harvested: w.garden.harvested?.length ?? 0,
+    },
     steps: w.steps,
     ...(w.serialOut.length ? { serial: w.serialOut.splice(0) } : {}),
   }

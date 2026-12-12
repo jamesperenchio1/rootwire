@@ -1,3 +1,8 @@
+# pnpm 10 keeps build-approval settings here; the list is required even for a
+# single-package repo, otherwise `pnpm install` / `pnpm run` fail with
+# "packages field missing or empty".
+packages: []
+
 ignoredBuiltDependencies:
   - sharp
   - unrs-resolver

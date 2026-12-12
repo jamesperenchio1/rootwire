@@ -9,11 +9,12 @@
  * Pipes are one-way (from → to); a pipe drawn backwards carries nothing, and the warnings say so.
  */
 import { getPipeType, type PipeType } from '@/catalog/pipes'
-import { DEFAULT_LEVEL, DEFAULT_TAP_BAR, smartWater } from '@/catalog/ports'
+import { DEFAULT_LEVEL, DEFAULT_TAP_BAR, pumpSpecFor, smartWater } from '@/catalog/ports'
 import { getThing } from '@/catalog/things'
 import type { Garden, Item, Pipe } from '@/model/garden'
 import { baseY, itemOf, pipePoints, pointAt, polyLength, portsOfItem, rootOf, worldPorts } from './pipes'
 import { containerAt, sizeOf } from './layout'
+import { dripperLph, fittingOpen } from './fittings'
 
 export const G = 9.81
 /** metres of water head per bar */
@@ -122,6 +123,12 @@ interface Edge {
 }
 
 const PC_MIN_M = 3
+
+/** the bore a run is laid in: a per-pipe `params.pipeMm` (mm) wins over the catalogue figure */
+function boreMm(p: Pipe, fallback: number): number {
+  const v = p.params?.pipeMm
+  return typeof v === 'number' && v > 0.5 ? v : fallback
+}
 
 function demandQ(d: Demand, Pm: number): number {
   const ps = 0.5 * (Pm + Math.sqrt(Pm * Pm + 1e-4)) // smooth max(P,0)
@@ -340,12 +347,14 @@ function build(g: Garden, st: WaterState): Built {
         }
       }
       const b = node(`${it.id}:out`, out.y)
+      // per-item params (set by the hydro builder) override the catalogue pump curve
+      const spec = pumpSpecFor(it.thing, it.params) ?? sw.pump
       pumpEdges.push({
         item: it,
         edge: edges.length,
-        spec: sw.pump,
+        spec,
       })
-      edge({ a, b, kind: 'pump', R: 0, Km: 0, Qmax: sw.pump.maxFlowLph / 3.6e6, Hmax: sw.pump.maxHeadM, curve: sw.pump.curve ?? 'quadratic' })
+      edge({ a, b, kind: 'pump', R: 0, Km: 0, Qmax: spec.maxFlowLph / 3.6e6, Hmax: spec.maxHeadM, curve: spec.curve ?? 'quadratic' })
       continue
     }
     // a smart valve: two ports, open when switched on
@@ -410,7 +419,8 @@ function build(g: Garden, st: WaterState): Built {
     const cum = [0]
     for (let i = 1; i < pts.length; i++) cum.push((cum[i - 1] as number) + Math.hypot((pts[i]!.x - pts[i - 1]!.x), pts[i]!.y - pts[i - 1]!.y, pts[i]!.z - pts[i - 1]!.z))
     const hose = type.kind === 'hose'
-    const A = area(type.innerMm)
+    const innerMm = boreMm(p, type.innerMm)
+    const A = area(innerMm)
     // a drip line that ends in a bed has a plain (hole-free) feed stretch until it reaches the bed
     let entryS = 0
     const target = p.to.item ? itemOf(g, p.to.item) : undefined
@@ -433,8 +443,9 @@ function build(g: Garden, st: WaterState): Built {
       const len = Math.max(1e-3, s1 - s0)
       if (a === b) continue
       const prev = splits[i - 1]
-      // closed hand valve: no way through
-      const closed = prev?.fit?.kind === 'valve' && st.valves?.[prev.fit.id] === false
+      // closed hand valve: no way through. A state passed by the caller wins; otherwise the valve's
+      // own setting in the garden decides, so shutting one in the inspector stops the water at once.
+      const closed = prev?.fit?.kind === 'valve' && (st.valves?.[prev.fit.id] ?? fittingOpen(p, prev.fit)) === false
       const v0 = cum.findIndex((c) => c > s0 + 1e-6)
       const v1 = cum.findIndex((c) => c >= s1 - 1e-6)
       let K = bendK(pts, v0 < 0 ? pts.length : v0, v1 < 0 ? pts.length : v1, hose)
@@ -442,7 +453,7 @@ function build(g: Garden, st: WaterState): Built {
       if (at?.fit?.kind === 'tee') K += 0.3
       if (at?.fit?.kind === 'valve') K += 0.4
       if (!closed)
-        edge({ a, b, kind: 'pipe', R: resistance(len, type.hazenC, type.innerMm), Km: K / (2 * G * A * A), pipeId: p.id, seq: seq++ })
+        edge({ a, b, kind: 'pipe', R: resistance(len, type.hazenC, innerMm), Km: K / (2 * G * A * A), pipeId: p.id, seq: seq++ })
       // emitters along this stretch
       const mids = [0, 1, 2, 3, 4, 5].map((k) => pointAt(p, (s0 + ((k + 0.5) / 6) * len) / total))
       const credits = creditsFor(g, mids)
@@ -469,7 +480,7 @@ function build(g: Garden, st: WaterState): Built {
       // a dripper fitting at the end of this stretch
       if (at?.fit?.kind === 'dripper') {
         const pt = posAt[i] as ReturnType<typeof pointAt>
-        ;(nodes[b] as Node).dem.push({ kind: 'pc', v: type.emitterLph ?? 2, minM: PC_MIN_M, credits: creditsFor(g, [pt]), pipeId: p.id })
+        ;(nodes[b] as Node).dem.push({ kind: 'pc', v: dripperLph(p, at.fit, type.emitterLph), minM: PC_MIN_M, credits: creditsFor(g, [pt]), pipeId: p.id })
       }
     }
   }
@@ -488,7 +499,7 @@ function build(g: Garden, st: WaterState): Built {
     else if (type.kind === 'drip' && !type.emitterSpacingM) toNode.dem.push({ kind: 'pc', v: type.emitterLph ?? 4, minM: PC_MIN_M, credits, pipeId: p.id, rated: type.emitterLph ?? 4 })
     else if (type.kind === 'drip' || type.kind === 'soaker') {
       /* capped line end */
-    } else toNode.dem.push({ kind: 'orifice', v: area(type.innerMm), credits, pipeId: p.id })
+    } else toNode.dem.push({ kind: 'orifice', v: area(boreMm(p, type.innerMm)), credits, pipeId: p.id })
   }
 
   return { nodes, edges, index, pipeNodes, pumpEdges, warnings, chunkDemands }
@@ -682,7 +693,7 @@ export function solveNetwork(g: Garden, state: WaterState): Solution {
       inLpm: lpm(Math.max(0, inQ)),
       outLpm: lpm(Math.max(0, outQ)),
       emittedLpm: lpm(emittedBy.get(p.id) ?? 0),
-      velocity: Math.round((Math.max(0, inQ) / area(type.innerMm)) * 100) / 100,
+      velocity: Math.round((Math.max(0, inQ) / area(boreMm(p, type.innerMm))) * 100) / 100,
       startBar: reached ? Math.round(bar(pn.from) * 100) / 100 : 0,
       endBar: reach[pn.to] ? Math.round(bar(pn.to) * 100) / 100 : 0,
       lengthM: Math.round(lenM * 100) / 100,

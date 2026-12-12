@@ -33,6 +33,8 @@ export interface SimStore {
   ready: boolean
   running: boolean
   speed: number
+  /** UTC ms the current run started at (elapsed and rewind maths) */
+  start: number
   /** the latest picture of the world */
   snap?: Snapshot
   /** everything that happened since load, newest last (capped) */
@@ -143,11 +145,12 @@ export function makeSim(o: SimDriverOptions = {}) {
       ready: false,
       running: false,
       speed: 60,
+      start: 0,
       log: [],
       serial: [],
       mode: wantSync() ? 'sync' : 'worker',
       load(garden, opts = {}) {
-        set({ log: [], serial: [], error: undefined, snap: undefined, ready: false })
+        set({ log: [], serial: [], error: undefined, snap: undefined, ready: false, start: opts.startMs ?? Date.now() })
         if (!wantSync() && ensureWorker()) {
           // structured clone drops nothing the engine needs; the garden is plain JSON
           send({ type: 'load', garden: JSON.parse(JSON.stringify(garden)), ...opts })

@@ -59,6 +59,13 @@ export function EventFeed() {
   const nWarn = warnings?.length ?? 0
   return (
     <section data-testid="event-feed" aria-label="What is happening" className="pointer-events-auto w-[min(30rem,96vw)] overflow-hidden rounded-2xl border-2 border-ink bg-paper shadow-[var(--shadow-tile)]">
+      {/* the log itself is a list of buttons; screen readers get the newest line announced */}
+      <div aria-live="polite" className="sr-only">
+        {latest ? `${latest.clock} ${latest.text}` : ''}
+      </div>
+      <div role="status" className="sr-only">
+        {nWarn > 0 ? `${nWarn} thing${nWarn === 1 ? '' : 's'} need attention` : ''}
+      </div>
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} data-testid="event-feed-toggle" className="flex min-h-10 w-full items-center gap-2 px-2.5 py-1 text-left text-xs sm:min-h-0">
         <span className="font-display text-sm font-extrabold">What’s happening</span>
         {nWarn > 0 && <span className="rounded-full bg-sun px-1.5 text-[11px] font-bold">{nWarn} to fix</span>}

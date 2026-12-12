@@ -17,6 +17,7 @@ import { driveCircuit, readSensor } from './electronics'
 import { clockLabel, emit, emitOnce } from './events'
 import { availFrac, DRAIN_TAU_S, moisturePct, waterStress } from './soil'
 import type { Container, PlantState, Tank, World } from './types'
+import { readyGrams } from './world'
 import { tzOffsetMin, satVp, vpd } from './weather'
 
 void allOn
@@ -611,6 +612,8 @@ function updatePlants(w: World, dtP: number) {
     const molAbsorbed = c.ppfd * 1e-6 * dtP * ps.spacingM2 * clamp(0.005, 0.97, cover)
     const headroom = clamp01(1 - ps.biomassG / (ps.maxBiomassG * 1.15))
     ps.biomassG += pl.lue * molAbsorbed * factor * headroom
+    // what is standing on the plant to pick: it grows with the crop and stops at the catalogue yield
+    ps.harvestG = readyGrams(ps.biomassG, ps.maxBiomassG, pl.yieldG)
     ps.stage = pl.stageName(ps.devDays)
     // how it looks
     const waterWilt = 1 - Math.min(ps.stress.water, ps.stress.root)
@@ -627,7 +630,8 @@ function updatePlants(w: World, dtP: number) {
               : undefined
     if (!ps.harvestAnnounced && ps.devDays >= ps.harvestDays) {
       ps.harvestAnnounced = true
-      emitOnce(w, `harvest:${ps.plantId}:${c.id}`, 86400, `${cap(who(ps))} in ${lcFirst(c.name)} ${ps.count === 1 ? 'is' : 'are'} ready to harvest.`, 'good', ps.itemId)
+      const grams = Math.round(ps.harvestG * ps.count)
+      emitOnce(w, `harvest:${ps.plantId}:${c.id}`, 86400, `${cap(who(ps))} in ${lcFirst(c.name)} ${ps.count === 1 ? 'is' : 'are'} ready to harvest${grams >= 10 ? ` (about ${grams} g)` : ''}.`, 'good', ps.itemId)
     }
     if (ps.wilt > 0.35) (bad[ps.container] ??= []).push(ps)
   }

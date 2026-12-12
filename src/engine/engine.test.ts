@@ -421,10 +421,15 @@ describe('determinism and speed', () => {
     const g = templateGarden('farm', { name: 'T', lat: 45, lon: 0, source: 'default' })
     const w = createWorld(g, { seed: 1, startMs: START })
     const t0 = performance.now()
+    // measure CPU, not wall time: the wall clock inflates wildly when the rest of the suite is
+    // running in parallel (and this is a perf guard, not a schedule assertion)
+    const cpu0 = process.cpuUsage()
     run(w, 30 * 86400, 60)
+    const cpu = process.cpuUsage(cpu0)
     const ms = performance.now() - t0
-    process.stdout.write(`farm: ${w.plants.length} plants, ${w.containers.length} containers, 30 days in ${Math.round(ms)} ms\n`)
-    expect(ms).toBeLessThan(2000)
+    const cpuMs = (cpu.user + cpu.system) / 1000
+    process.stdout.write(`farm: ${w.plants.length} plants, ${w.containers.length} containers, 30 days in ${Math.round(ms)} ms wall, ${Math.round(cpuMs)} ms cpu\n`)
+    expect(cpuMs).toBeLessThan(2000)
     expect(w.steps).toBe(30 * 1440)
   })
 })

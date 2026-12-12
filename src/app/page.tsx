@@ -2,19 +2,21 @@ import { CircuitryIcon, DropIcon, PlantIcon, PlayIcon } from '@phosphor-icons/re
 import Link from 'next/link'
 import type { ComponentType } from 'react'
 import { Logo } from '@/components/logo'
+import { ResumeGarden } from '@/components/ResumeGarden'
 
 type Tile = {
   title: string
   hint: string
   color: string
+  href: string
   Icon: ComponentType<{ size?: number; weight?: 'duotone' }>
 }
 
 const tiles: Tile[] = [
-  { title: 'Plan', hint: 'Beds · Plants · 3D', color: 'var(--color-leaf)', Icon: PlantIcon },
-  { title: 'Water', hint: 'Schedule · Pipes', color: 'var(--color-water)', Icon: DropIcon },
-  { title: 'Wire', hint: 'Arduino · ESP32 · Pi', color: 'var(--color-sun)', Icon: CircuitryIcon },
-  { title: 'Play', hint: 'Watch it grow', color: 'var(--color-copper)', Icon: PlayIcon },
+  { title: 'Plan', hint: 'Beds · Plants · 3D', color: 'var(--color-leaf)', href: '/garden', Icon: PlantIcon },
+  { title: 'Water', hint: 'Schedule · Pipes', color: 'var(--color-water)', href: '/garden?tab=water', Icon: DropIcon },
+  { title: 'Wire', hint: 'Arduino · ESP32 · Pi', color: 'var(--color-sun)', href: '/garden?tab=smart', Icon: CircuitryIcon },
+  { title: 'Play', hint: 'Watch it grow', color: 'var(--color-copper)', href: '/garden?play=1', Icon: PlayIcon },
 ]
 
 export default function Home() {
@@ -35,10 +37,10 @@ export default function Home() {
         </section>
 
         <section className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-          {tiles.map(({ title, hint, color, Icon }) => (
+          {tiles.map(({ title, hint, color, href, Icon }) => (
             <Link
               key={title}
-              href="/garden"
+              href={href}
               className="flex aspect-square flex-col justify-between rounded-[var(--radius-tile)] border-2 border-[var(--edge)] p-4 text-left shadow-[var(--shadow-tile)] transition-transform hover:-translate-y-1"
               style={{ background: color }}
             >
@@ -50,6 +52,8 @@ export default function Home() {
             </Link>
           ))}
         </section>
+
+        <ResumeGarden />
 
         <Link
           href="/garden"

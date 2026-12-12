@@ -4,9 +4,10 @@
  * with their pins showing. Drag from pin to pin (or tap one, then the other) to make a wire.
  * Auto-wire does it for you, and the checks panel explains problems in plain words.
  */
-import { ArrowCounterClockwiseIcon, CornersOutIcon, MagicWandIcon, SquaresFourIcon, TrashIcon, XIcon } from '@phosphor-icons/react'
+import { ArrowCounterClockwiseIcon, CornersOutIcon, MagicWandIcon, PrinterIcon, SquaresFourIcon, TrashIcon, XIcon } from '@phosphor-icons/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getSmart } from '@/catalog/smart'
+import { useExportUi } from '@/lib/exportUi'
 import { applyKit } from '@/lib/kits'
 import { useGarden } from '@/lib/store'
 import { addWire, autowireGarden, clearWires } from '@/lib/wiring/apply'
@@ -440,6 +441,7 @@ function BenchInner({ boardId: initial }: { boardId: string }) {
           <MagicWandIcon size={18} weight="bold" /> Auto-wire
         </button>
         <IconBtn label="Undo" onClick={undo} icon={<ArrowCounterClockwiseIcon size={18} weight="bold" />} />
+        <IconBtn label="Parts, pins and wiring (print or save as PDF)" onClick={() => useExportUi.getState().show()} icon={<PrinterIcon size={18} weight="bold" />} />
         <IconBtn label="Tidy up the layout" onClick={arrangeAll} icon={<SquaresFourIcon size={18} weight="bold" />} />
         <IconBtn label="Fit to screen" onClick={fit} icon={<CornersOutIcon size={18} weight="bold" />} />
         <IconBtn label="Remove all wires" onClick={doClear} icon={<TrashIcon size={18} weight="bold" />} disabled={!wiredCount} />

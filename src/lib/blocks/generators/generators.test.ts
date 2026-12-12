@@ -68,7 +68,9 @@ uint32_t millis(); void delay(uint32_t); void delayMicroseconds(uint32_t); void 
   w('DHT.h', '#pragma once\n#define DHT22 22\nstruct DHT { DHT(uint8_t, uint8_t); void begin(); float readTemperature(); float readHumidity(); };\n')
   w('time.h', '#pragma once\n#include <stdint.h>\nstruct tm { int tm_sec, tm_min, tm_hour, tm_mday, tm_mon, tm_year, tm_wday, tm_yday; };\nbool getLocalTime(struct tm*, uint32_t); void configTzTime(const char*, const char*);\n')
   w('sketch.cpp', code)
-  execFileSync('g++', ['-fsyntax-only', '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-I', d, join(d, 'sketch.cpp')])
+  // clang (`g++` on macOS) warns about file-scope constants the sketch declares for the wiring map but a
+  // given rule set never reads; gcc does not, so keep the check strict but ignore that one difference.
+  execFileSync('g++', ['-fsyntax-only', '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-Wno-unused-const-variable', '-I', d, join(d, 'sketch.cpp')])
 }
 const dir = '__snapshots__'
 

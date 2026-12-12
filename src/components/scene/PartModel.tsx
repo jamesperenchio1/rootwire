@@ -378,9 +378,12 @@ function Buck() {
   )
 }
 
-function Enclosure({ w, d, h }: { w: number; d: number; h: number }) {
+function Enclosure({ w, d, h, see }: { w: number; d: number; h: number; see?: boolean }) {
   const t = 0.006
   const grey = '#A8AEB4'
+  // looking inside: the walls go see-through and the lid comes off, but the rim stays so it still reads as a box
+  const wallOpacity = see ? 0.28 : 0.38
+  const glands = w >= 0.2 ? [-w * 0.19, 0, w * 0.19] : [-w * 0.18, w * 0.18]
   return (
     <group>
       <Box p={[0, t / 2, 0]} s={[w, t, d]} color={grey} rough={0.5} />
@@ -395,27 +398,35 @@ function Enclosure({ w, d, h }: { w: number; d: number; h: number }) {
       ).map(([p, s], i) => (
         <mesh key={i} position={p} castShadow>
           <boxGeometry args={s} />
-          <meshPhysicalMaterial color="#B9C0C6" transparent opacity={0.38} roughness={0.25} depthWrite={false} />
+          <meshPhysicalMaterial color="#B9C0C6" transparent opacity={wallOpacity} roughness={0.25} depthWrite={false} />
         </mesh>
       ))}
+      {/* the floor inside: where the parts stand */}
       <Box p={[0, t + 0.0015, 0]} s={[w - 2 * t - 0.01, 0.003, d - 2 * t - 0.01]} color="#E4E0D6" rough={0.8} />
-      {/* clear lid */}
-      <mesh position={[0, h + 0.004, 0]}>
-        <boxGeometry args={[w + 0.004, 0.008, d + 0.004]} />
-        <meshPhysicalMaterial color="#DDEBF2" transparent opacity={0.1} roughness={0.05} depthWrite={false} />
-      </mesh>
+      {/* the rim around the opening */}
       <Box p={[0, h + 0.001, d / 2 + 0.002]} s={[w + 0.006, 0.006, 0.004]} color="#8E959B" />
       <Box p={[0, h + 0.001, -d / 2 - 0.002]} s={[w + 0.006, 0.006, 0.004]} color="#8E959B" />
-      {[
-        [-1, -1],
-        [1, -1],
-        [-1, 1],
-        [1, 1],
-      ].map(([sx, sz]) => (
-        <Cyl key={`${sx}${sz}`} p={[sx * (w / 2 - 0.011), h + 0.0095, sz * (d / 2 - 0.011)]} r={0.004} h={0.003} color="#C9CDD1" metal />
-      ))}
+      <Box p={[w / 2 + 0.002, h + 0.001, 0]} s={[0.004, 0.006, d + 0.008]} color="#8E959B" />
+      <Box p={[-w / 2 - 0.002, h + 0.001, 0]} s={[0.004, 0.006, d + 0.008]} color="#8E959B" />
+      {!see && (
+        <>
+          {/* clear lid */}
+          <mesh position={[0, h + 0.004, 0]}>
+            <boxGeometry args={[w + 0.004, 0.008, d + 0.004]} />
+            <meshPhysicalMaterial color="#DDEBF2" transparent opacity={0.1} roughness={0.05} depthWrite={false} />
+          </mesh>
+          {[
+            [-1, -1],
+            [1, -1],
+            [-1, 1],
+            [1, 1],
+          ].map(([sx, sz]) => (
+            <Cyl key={`${sx}${sz}`} p={[sx * (w / 2 - 0.011), h + 0.0095, sz * (d / 2 - 0.011)]} r={0.004} h={0.003} color="#C9CDD1" metal />
+          ))}
+        </>
+      )}
       {/* cable glands on the front */}
-      {[-0.06, 0, 0.06].map((x) => (
+      {glands.map((x) => (
         <Cyl key={x} p={[x, 0.03, d / 2 + 0.006]} r={0.009} h={0.016} rot={[Math.PI / 2, 0, 0]} color="#2A2D30" />
       ))}
       {/* feet */}
@@ -428,8 +439,11 @@ function Enclosure({ w, d, h }: { w: number; d: number; h: number }) {
 
 /* ------------------------------------------------------------------ picker */
 
-/** Renders a smart part at the origin, bottom on y = 0. `h` overrides the height of stake-mounted parts. */
-export function SmartModel({ smartId, h }: { smartId: string; h?: number }) {
+/**
+ * Renders a smart part at the origin, bottom on y = 0. `h` overrides the height of stake-mounted parts.
+ * `size` is the placed item's real size (a box can be resized); `see` opens a box up to show what is inside.
+ */
+export function SmartModel({ smartId, h, size, see }: { smartId: string; h?: number; size?: { w: number; d: number; h: number }; see?: boolean }) {
   const s = getSmart(smartId)
   if (!s) return null
   if (s.isBoard) return <BoardModel smartId={smartId} />
@@ -474,11 +488,11 @@ export function SmartModel({ smartId, h }: { smartId: string; h?: number }) {
     case 'buck-5v':
       return <Buck />
     case 'enclosure':
-      return <Enclosure w={s.size.w} d={s.size.d} h={s.size.h} />
+      return <Enclosure w={size?.w ?? s.size.w} d={size?.d ?? s.size.d} h={size?.h ?? s.size.h} see={see} />
   }
   return (
-    <mesh position={[0, s.size.h / 2, 0]}>
-      <boxGeometry args={[s.size.w, s.size.h, s.size.d]} />
+    <mesh position={[0, (size?.h ?? s.size.h) / 2, 0]}>
+      <boxGeometry args={[size?.w ?? s.size.w, size?.h ?? s.size.h, size?.d ?? s.size.d]} />
       <meshStandardMaterial color={s.color} />
     </mesh>
   )

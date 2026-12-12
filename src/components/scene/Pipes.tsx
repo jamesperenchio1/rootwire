@@ -4,10 +4,12 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { getPipeType, type PipeType } from '@/catalog/pipes'
 import { getThing } from '@/catalog/things'
+import { dripperLph, fittingOpen } from '@/lib/fittings'
 import { pickItem, pickPipe } from '@/lib/connect'
 import { plantSurface, sizeOf, worldPos } from '@/lib/layout'
 import { insertBend, isSource, isTarget, moveBend, pipePoints, setEnd, targetAt, worldPorts } from '@/lib/pipes'
 import { useHover } from '@/lib/input/ui'
+import { usePlay } from '@/lib/play'
 import { useGarden } from '@/lib/store'
 import type { Garden, Pipe } from '@/model/garden'
 import { create } from 'zustand'
@@ -15,6 +17,16 @@ import { create } from 'zustand'
 const AMBER = '#F2B33D'
 const LEAF = '#5DC47A'
 const Y = new THREE.Vector3(0, 1, 0)
+/** the grey a pipe takes when the last step pushed no water through it */
+const DRY_TO = new THREE.Color('#8f8a80')
+const DRY_CACHE = new Map<string, THREE.Color>()
+const dryOf = (hex: string) => {
+  const hit = DRY_CACHE.get(hex)
+  if (hit) return hit
+  const c = new THREE.Color(hex).lerp(DRY_TO, 0.7)
+  DRY_CACHE.set(hex, c)
+  return c
+}
 
 /** while a bend or end handle is being dragged: where it is now (committed on release) */
 export const usePipeDrag = create<{ drag?: { pipeId: string; which: number | 'from' | 'to'; x: number; z: number }; set: (d?: { pipeId: string; which: number | 'from' | 'to'; x: number; z: number }) => void }>((set) => ({
@@ -141,8 +153,24 @@ function PipeBody({ pipe, type, selected, glow, onClick }: { pipe: Pipe; type: P
   }, [dots, curve, r, type])
 
   const pulse = useRef<THREE.MeshStandardMaterial>(null)
+  const base = useMemo(() => new THREE.Color(type.color), [type.color])
+  // while the garden is playing: grey the pipe when the last step moved nothing through it, a damp
+  // sheen when it did. Read straight from the store in useFrame so no component re-renders per snap.
+  const seen = useRef('')
   useFrame(({ clock }) => {
-    if (pulse.current && glow) pulse.current.emissiveIntensity = 0.5 + 0.5 * Math.sin(clock.elapsedTime * 5)
+    const m = pulse.current
+    if (!m) return
+    const snap = usePlay.getState().snap
+    const q = snap ? (snap.flows[pipe.id] ?? 0) : undefined
+    const state = q === undefined ? 'off' : q > 0.005 ? 'flow' : 'dry'
+    const mark = `${state}|${glow}|${selected}`
+    if (mark !== seen.current) {
+      seen.current = mark
+      m.color.copy(state === 'dry' ? dryOf(type.color) : base)
+      m.emissive.set(state === 'flow' ? '#0b4a68' : glow ? AMBER : selected ? '#6b4a00' : type.kind === 'hose' ? '#1f7a33' : '#000000')
+      m.emissiveIntensity = state === 'flow' ? 0.35 : glow ? 0.8 : selected ? 0.5 : type.kind === 'hose' ? 0.35 : 0
+    }
+    if (glow && state === 'off') m.emissiveIntensity = 0.5 + 0.5 * Math.sin(clock.elapsedTime * 5)
   })
   const endPt = curve.getPointAt(1)
   const endTan = curve.getTangentAt(1).normalize()
@@ -227,29 +255,57 @@ function Fittings({ pipe, type }: { pipe: Pipe; type: PipeType }) {
               </mesh>
             </group>
           )
-        if (f.kind === 'valve')
+        if (f.kind === 'valve') {
+          // green and lying flat when open, red and stood up when shut: a glance tells you the state
+          const open = fittingOpen(pipe, f)
           return (
             <group key={f.id} position={p} quaternion={q} raycast={() => null}>
               <mesh>
                 <cylinderGeometry args={[r * 1.7, r * 1.7, 0.06, 10]} />
-                <meshStandardMaterial color="#B0B6BA" metalness={0.4} roughness={0.4} />
+                <meshStandardMaterial color={open ? '#5DC47A' : '#D9534F'} metalness={0.25} roughness={0.45} emissive={open ? '#0d3b1d' : '#4a0f0d'} emissiveIntensity={0.4} />
               </mesh>
-              <mesh position={[0, 0, 0]} rotation-z={Math.PI / 2}>
-                <cylinderGeometry args={[0.008, 0.008, 0.07, 6]} />
-                <meshStandardMaterial color="#D9534F" />
+              {/* the handle: along the pipe when open, across it when shut */}
+              <mesh rotation-z={open ? Math.PI / 2 : 0}>
+                <boxGeometry args={[0.075, 0.012, 0.012]} />
+                <meshStandardMaterial color={open ? '#2E7D4F' : '#B23A3A'} />
               </mesh>
-              <mesh position={[r * 2.2, 0, 0]}>
-                <sphereGeometry args={[0.018, 8, 6]} />
-                <meshStandardMaterial color="#D9534F" />
+              <mesh position={[0, 0.028, 0]}>
+                <cylinderGeometry args={[0.007, 0.007, 0.03, 6]} />
+                <meshStandardMaterial color="#8A8F93" metalness={0.5} roughness={0.4} />
               </mesh>
             </group>
           )
-        if (f.kind === 'dripper')
+        }
+        if (f.kind === 'dripper') {
+          // bigger and bluer the more it gives: 2 L/h is a dot, 16 L/h is a fat blue bead
+          const lph = dripperLph(pipe, f, type.emitterLph)
+          const size = Math.min(0.032, 0.009 + lph * 0.0014)
+          const glow = Math.min(1, 0.25 + lph / 14)
           return (
-            <mesh key={f.id} position={[p.x, Math.max(0.012, p.y - r - 0.012), p.z]} raycast={() => null}>
-              <cylinderGeometry args={[0.012, 0.007, 0.03, 8]} />
-              <meshStandardMaterial color="#4FC3F7" emissive="#1b6f95" emissiveIntensity={0.5} />
-            </mesh>
+            <group key={f.id} position={[p.x, Math.max(0.012, p.y - r), p.z]} raycast={() => null}>
+              <mesh position-y={-0.014}>
+                <cylinderGeometry args={[size * 0.75, size * 0.45, 0.028, 8]} />
+                <meshStandardMaterial color="#3AA6D0" emissive="#0b4a68" emissiveIntensity={glow} />
+              </mesh>
+              <mesh position-y={-0.032}>
+                <sphereGeometry args={[size, 10, 8]} />
+                <meshStandardMaterial color="#8ADCF5" emissive="#1b6f95" emissiveIntensity={glow} transparent opacity={0.9} />
+              </mesh>
+            </group>
+          )
+        }
+        if (f.kind === 'end-cap')
+          return (
+            <group key={f.id} position={p} quaternion={q} raycast={() => null}>
+              <mesh>
+                <cylinderGeometry args={[r * 1.9, r * 1.9, 0.022, 12]} />
+                <meshStandardMaterial color="#C9C4B8" roughness={0.5} />
+              </mesh>
+              <mesh position-y={0.012}>
+                <cylinderGeometry args={[r * 1.35, r * 1.35, 0.012, 12]} />
+                <meshStandardMaterial color="#8E887C" roughness={0.6} />
+              </mesh>
+            </group>
           )
         return (
           <mesh key={f.id} position={p} raycast={() => null}>

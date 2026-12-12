@@ -60,7 +60,8 @@ export function Onboarding() {
   const [searching, setSearching] = useState(false)
   const [kind, setKind] = useState<GardenKind>('backyard')
   const [size, setSize] = useState(KIND_INFO.backyard.size)
-  const [example, setExample] = useState(false)
+  // a brand-new visitor should land in a garden they can press Play on, not an empty plot
+  const [example, setExample] = useState(true)
   const asked = useRef(false)
 
   const find = () => {

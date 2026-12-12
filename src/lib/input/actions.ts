@@ -151,7 +151,7 @@ export function commitPlacing(placing: Placing & object, x: number, z: number, r
   const g = garden()
   if (!g) return false
   if (placing.kind === 'smart') {
-    const snapped = snapToSpot(g, placing.id, x, z)
+    const snapped = snapToSpot(g, placing.id, x, z, { rot })
     if (!snapped.ok) {
       s.say(snapped.reason, true)
       return false

@@ -60,6 +60,8 @@ export const Pipe = z.object({
   bends: z.array(z.object({ x: z.number(), z: z.number(), y: z.number().default(0) })).default([]),
   /** inline fittings along the run */
   fittings: z.array(z.object({ id: z.string(), kind: z.enum(['tee', 'valve', 'dripper', 'elbow', 'end-cap']), t: z.number().min(0).max(1) })).default([]),
+  /** the bore this run is actually laid in, mm (a hydro build sets it from its pipe size) */
+  params: z.record(z.string(), z.union([z.number(), z.string(), z.boolean()])).optional(),
 })
 
 /** An electrical connection between two pins (board ↔ part) */
@@ -80,6 +82,19 @@ export const Program = z.object({
   mode: z.enum(['simple', 'code']).default('simple'),
   /** board item id → hand-edited source, when the user edits generated code */
   source: z.record(z.string(), z.string()).default({}),
+})
+
+/** One picking: what came off one plant, when. Written by the Harvest button, never by the simulation. */
+export const Harvest = z.object({
+  id: z.string(),
+  /** the plant item the crop came off (it may be gone from `items` afterwards) */
+  itemId: z.string(),
+  /** the plant catalog entry */
+  plantId: z.string(),
+  /** fresh grams picked */
+  g: z.number().nonnegative(),
+  /** when it was picked, ISO */
+  at: z.string(),
 })
 
 export const Garden = z.object({
@@ -104,6 +119,8 @@ export const Garden = z.object({
     .optional(),
   /** tasks ticked off, by task key */
   done: z.record(z.string(), z.string()).default({}),
+  /** every picking so far (optional: gardens saved before harvesting existed have none) */
+  harvested: z.array(Harvest).optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 })
@@ -112,6 +129,7 @@ export type Place = z.infer<typeof Place>
 export type GardenKind = z.infer<typeof GardenKind>
 export type Item = z.infer<typeof Item>
 export type Garden = z.infer<typeof Garden>
+export type Harvest = z.infer<typeof Harvest>
 export type Pipe = z.infer<typeof Pipe>
 export type PipeEnd = z.infer<typeof PipeEnd>
 export type Wire = z.infer<typeof Wire>

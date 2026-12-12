@@ -4,6 +4,7 @@ import { produce } from 'immer'
 import { create } from 'zustand'
 import { Garden, type Item } from '@/model/garden'
 import { reattachPipes } from './pipes'
+import { pruneDone } from './schedule'
 import { pruneWiring } from './wiring/apply'
 
 const KEY = 'rootwire:garden'
@@ -38,6 +39,8 @@ interface State {
   /** show plants as they are today, or fully grown */
   growth: 'now' | 'grown'
   toast?: { text: string; at: number; bad?: boolean }
+  /** set when the browser refused to keep the garden (storage full, private mode) */
+  saveError?: string
   setGrowth: (g: 'now' | 'grown') => void
   /** the board whose wiring bench is open (an item id) */
   bench?: string
@@ -50,6 +53,8 @@ interface State {
 
   load: () => Promise<void>
   set: (g: Garden) => void
+  /** throw this garden away and start again from onboarding (also clears what is stored) */
+  startOver: () => void
   edit: (fn: (g: Garden) => void, opts?: { coalesce?: string }) => void
   undo: () => void
   redo: () => void
@@ -75,9 +80,25 @@ let lastCoalesce: { key: string; at: number } | undefined
 const COALESCE_MS = 700
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined
+/** only shout about a refused write once per session, not on every keystroke */
+let warned = false
 function save(g: Garden) {
   clearTimeout(saveTimer)
-  saveTimer = setTimeout(() => void idbSet(KEY, g).catch(() => {}), 300)
+  saveTimer = setTimeout(() => {
+    idbSet(KEY, g)
+      .then(() => {
+        if (!warned) return
+        warned = false
+        useGarden.setState({ saveError: undefined })
+      })
+      .catch(() => {
+        // the garden only exists in this browser, so a refused write is the one failure worth a toast
+        if (warned) return
+        warned = true
+        useGarden.setState({ saveError: 'This browser refused to store the garden. Your work is safe on screen — save a copy from Settings.' })
+        useGarden.getState().say('Couldn’t save — storage is full or blocked. Save a copy in Settings.', true)
+      })
+  }, 300)
 }
 
 export const useGarden = create<State>((set, get) => ({
@@ -98,7 +119,30 @@ export const useGarden = create<State>((set, get) => ({
   load: async () => {
     const raw = await idbGet(KEY).catch(() => undefined)
     const parsed = Garden.safeParse(raw)
-    set({ garden: parsed.success ? parsed.data : undefined, loaded: true })
+    if (parsed.success) return set({ garden: parsed.data, loaded: true })
+    if (raw === undefined) return set({ garden: undefined, loaded: true })
+    // a stored garden we cannot read is not the same as no garden: keep a copy so the next edit cannot erase it
+    void idbSet(`rootwire:garden:unreadable:${new Date().toISOString()}`, raw).catch(() => {})
+    set({
+      garden: undefined,
+      loaded: true,
+      saveError: 'The saved garden could not be read, so it was set aside instead of overwritten. Open a backup file from Settings if you have one.',
+    })
+  },
+  startOver: () => {
+    clearTimeout(saveTimer)
+    void idbSet(KEY, undefined).catch(() => {})
+    set({
+      garden: undefined,
+      past: [],
+      future: [],
+      selected: undefined,
+      selection: [],
+      selectedPipe: undefined,
+      placing: undefined,
+      toast: undefined,
+      saveError: undefined,
+    })
   },
   set: (g) => {
     save(g)
@@ -111,6 +155,7 @@ export const useGarden = create<State>((set, get) => ({
       fn(d)
       reattachPipes(d)
       pruneWiring(d)
+      pruneDone(d)
       d.updatedAt = new Date().toISOString()
     })
     if (next === g) return

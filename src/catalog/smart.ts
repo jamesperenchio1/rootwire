@@ -212,8 +212,8 @@ export const smartParts: SmartPart[] = [
   },
   {
     id: 'enclosure', catalogId: 'enclosure-ip65', name: 'Weatherproof box', group: 'power', size: { w: 0.32, d: 0.22, h: 0.13 },
-    mount: { kind: 'ground', none: 'The box goes on the ground.' }, role: 'box', color: '#9AA0A6',
-    does: 'A splash-proof box with a clear lid that keeps boards and relays dry.', measures: 'Holds boards, relays and power', hint: 'Keeps it dry',
+    mount: { kind: 'ground', none: 'The box goes on free ground.' }, role: 'box', color: '#9AA0A6',
+    does: 'A splash-proof box with a clear lid that keeps boards and modules dry.', measures: 'Holds any board or module that fits inside', hint: 'Anywhere · any board',
   },
 
   // ---------------- helpers (added by auto-wire, never listed in the sidebar) ----------------

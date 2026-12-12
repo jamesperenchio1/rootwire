@@ -6,7 +6,7 @@
  */
 import { Html, Line } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { getSmart } from '@/catalog/smart'
 import { getThing } from '@/catalog/things'
@@ -477,8 +477,10 @@ function RotateGizmo({ g }: { g: Garden }) {
   const size = useThree((s) => s.size)
   const controls = useThree((s) => s.controls) as Controls | null
   const knob = useRef<THREE.Mesh>(null)
-  const active = useRef<{ label: string } | undefined>(undefined)
-  const label = useRef<HTMLDivElement>(null)
+  // where the handle was grabbed: it stays put while you turn instead of orbiting with the selection
+  const held = useRef<{ x: number; z: number } | undefined>(undefined)
+  const [turning, setTurning] = useState(false)
+  const [label, setLabel] = useState('')
   const roots = useMemo(() => rootsOf(g, selection).filter((r) => !r.parent), [g, selection])
   const info = useMemo(() => {
     if (!roots.length) return undefined
@@ -493,30 +495,34 @@ function RotateGizmo({ g }: { g: Garden }) {
       z0 = Math.min(z0, f.z0)
       z1 = Math.max(z1, f.z1)
     }
-    const cx = (x0 + x1) / 2
-    const cz = (z0 + z1) / 2
-    const R = Math.max(0.32, Math.hypot(x1 - x0, z1 - z0) / 2 * 0.72 + 0.16)
-    return { cx, cz, R }
+    return { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2 }
   }, [g, roots])
-  const rot = roots.length === 1 ? (roots[0] as Item).rot : 0
+  const single = roots.length === 1
+  const rot = single ? (roots[0] as Item).rot : 0
   const at = useMemo(() => new THREE.Vector3(info?.cx ?? 0, 0, info?.cz ?? 0), [info])
   useFrame(() => {
     if (!knob.current || !info) return
     knob.current.scale.setScalar(pxWorld(camera, size.height, at, 11) / 0.1)
   })
   if (!info || dragging) return null
-  const ringW = pxWorld(camera, size.height, at, 1.6)
-  const kx = info.cx + Math.sin(rot) * info.R
-  const kz = info.cz + Math.cos(rot) * info.R
+  // the handle sits just past the corner of the selection (the amber outline already shows what is picked):
+  // a ring the size of the whole footprint used to cover the garden and swallow taps
+  const pad = Math.max(0.2, pxWorld(camera, size.height, at, 18))
+  const cos = Math.cos(rot)
+  const sin = Math.sin(rot)
+  const ox = (info.hx + pad) * cos + (info.hz + pad) * sin
+  const oz = -(info.hx + pad) * sin + (info.hz + pad) * cos
+  const kx = held.current?.x ?? info.cx + ox
+  const kz = held.current?.z ?? info.cz + oz
 
   const start = (e: { stopPropagation: () => void; nativeEvent: PointerEvent }) => {
     e.stopPropagation()
     const s = useGarden.getState()
     const ids = roots.map((r) => r.id)
     const base = new Map(roots.map((r) => [r.id, { x: r.x, z: r.z, rot: r.rot }]))
-    const single = roots.length === 1
     const a0 = Math.atan2(kx - info.cx, kz - info.cz)
-    active.current = { label: '' }
+    held.current = { x: kx, z: kz }
+    setTurning(true)
     trackDrag(
       e,
       controls,
@@ -525,8 +531,9 @@ function RotateGizmo({ g }: { g: Garden }) {
         let delta = a - a0
         const free = ev.ctrlKey || ev.metaKey
         if (single) {
-          const target = free ? normAngle((base.get(ids[0] as string) as { rot: number }).rot + delta) : snapAngle((base.get(ids[0] as string) as { rot: number }).rot + delta, ev.shiftKey ? 45 : 15)
-          delta = target - (base.get(ids[0] as string) as { rot: number }).rot
+          const from = (base.get(ids[0] as string) as { rot: number }).rot
+          const target = free ? normAngle(from + delta) : snapAngle(from + delta, ev.shiftKey ? 45 : 15)
+          delta = target - from
         } else if (!free) {
           delta = Math.round(delta / (Math.PI / 12)) * (Math.PI / 12)
         }
@@ -539,20 +546,21 @@ function RotateGizmo({ g }: { g: Garden }) {
           rotateItems(d, ids, delta)
         })
         useHover.getState().set({ handle: 'rot' })
-        if (label.current) label.current.textContent = single ? deg(normAngle((base.get(ids[0] as string) as { rot: number }).rot + delta)) : `${Math.round((delta * 180) / Math.PI)}°`
+        setLabel(
+          single
+            ? deg(normAngle((base.get(ids[0] as string) as { rot: number }).rot + delta))
+            : `${Math.round((delta * 180) / Math.PI)}°`,
+        )
       },
       () => {
-        active.current = undefined
+        held.current = undefined
+        setTurning(false)
       },
     )
   }
   return (
     <group>
-      <mesh rotation-x={-Math.PI / 2} position={[info.cx, 0.045, info.cz]} raycast={() => null} renderOrder={30}>
-        <ringGeometry args={[info.R - ringW, info.R + ringW, 96]} />
-        <meshBasicMaterial color={AMBER} transparent opacity={0.9} depthTest={false} side={THREE.DoubleSide} />
-      </mesh>
-      <mesh ref={knob} position={[kx, 0.06, kz]} renderOrder={31} onPointerDown={start} onPointerOver={() => useHover.getState().set({ handle: 'rot' })} onPointerOut={() => !active.current && useHover.getState().set({})}>
+      <mesh ref={knob} position={[kx, 0.06, kz]} renderOrder={31} onPointerDown={start} onPointerOver={() => useHover.getState().set({ handle: 'rot' })} onPointerOut={() => !turning && useHover.getState().set({})}>
         <sphereGeometry args={[0.1, 20, 14]} />
         <meshBasicMaterial color="#FFFFFF" depthTest={false} transparent />
       </mesh>
@@ -560,11 +568,13 @@ function RotateGizmo({ g }: { g: Garden }) {
         <sphereGeometry args={[0.1, 20, 14]} />
         <meshBasicMaterial color={AMBER} depthTest={false} transparent />
       </mesh>
-      <Html position={[kx, 0.06, kz]} center zIndexRange={[6, 0]} style={{ pointerEvents: 'none', transform: 'translate(0,-26px)' }}>
-        <div ref={label} className="rounded-full border-2 border-ink bg-paper px-1.5 py-0.5 font-mono text-[10px] font-bold text-ink">
-          {roots.length === 1 ? deg(rot) : `${roots.length}`}
-        </div>
-      </Html>
+      {turning && (
+        <Html position={[kx, 0.06, kz]} center zIndexRange={[6, 0]} style={{ pointerEvents: 'none', transform: 'translate(0,-26px)' }}>
+          <div className="rounded-full border-2 border-ink bg-paper px-1.5 py-0.5 font-mono text-[10px] font-bold whitespace-nowrap text-ink">
+            {label}
+          </div>
+        </Html>
+      )}
     </group>
   )
 }

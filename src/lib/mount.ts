@@ -33,6 +33,81 @@ const nameOf = (it: Item) => it.label ?? getThing(it.thing)?.name ?? getSmart(it
 const isRound = (it: Item) => !!getThing(it.thing)?.round
 const topLevel = (g: Garden, ids: string[], ignore?: string) => g.items.filter((i) => !i.parent && i.id !== ignore && ids.includes(i.thing))
 
+/* ------------------------------------------------------------------ boxes */
+
+/** a box's wall and base thickness (metres) */
+export const BOX_WALL = 0.012
+/** height of a box's inside floor above its base */
+export const BOX_FLOOR = 0.012
+
+/** a container you can put parts in (a weatherproof box) */
+export const isBoxItem = (it: Item) => getSmart(it.thing)?.role === 'box'
+
+/** what fits inside a box: its own size less the walls and the base */
+export function boxInterior(box: Item): { w: number; d: number; h: number } {
+  const s = sizeOf(box)
+  return { w: Math.max(0, s.w - 2 * BOX_WALL), d: Math.max(0, s.d - 2 * BOX_WALL), h: Math.max(0, s.h - BOX_WALL) }
+}
+
+/** does a part this big fit in that box at all? (it may be turned a quarter) */
+export function fitsInBox(box: Item, size: { w: number; d: number; h: number }): boolean {
+  const i = boxInterior(box)
+  const flat = (size.w <= i.w && size.d <= i.d) || (size.d <= i.w && size.w <= i.d)
+  return flat && size.h <= i.h
+}
+
+/** the smart parts inside a box */
+export const boxContents = (g: Garden, boxId: string): Item[] => g.items.filter((i) => i.parent === boxId && !!getSmart(i.thing))
+
+/** the cells on a box's inside floor that a part this big could occupy */
+function boxCells(box: Item, size: { w: number; d: number }) {
+  const i = boxInterior(box)
+  const sx = size.w + 0.012
+  const sz = size.d + 0.012
+  const cols = Math.floor(i.w / sx + 1e-6)
+  const rows = Math.floor(i.d / sz + 1e-6)
+  const out: { x: number; z: number; y: number }[] = []
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < cols; c++) out.push({ x: r3(-i.w / 2 + size.w / 2 + c * sx), z: r3(-i.d / 2 + size.d / 2 + r * sz), y: BOX_FLOOR })
+  return out
+}
+
+/** put a part inside a box (mutates a draft); returns its new id or a plain reason */
+export function addToBox(g: Garden, boxId: string, smartId: string): { id: string } | { reason: string } {
+  const box = g.items.find((i) => i.id === boxId)
+  const p = getSmart(smartId)
+  if (!box || !p) return { reason: 'I don’t know that part.' }
+  if (!isBoxItem(box)) return { reason: 'That isn’t a box.' }
+  if (p.role === 'box') return { reason: 'A box can’t go inside a box.' }
+  if (!fitsInBox(box, p.size)) return { reason: `A ${p.name.toLowerCase()} is too big for this box.` }
+  for (const cell of boxCells(box, p.size)) {
+    if (taken(g, box.id, cell.x, cell.z, cell.y, p.size)) continue
+    const it: Item = { id: uid('s'), thing: smartId, parent: box.id, x: cell.x, z: cell.z, y: cell.y, rot: 0 }
+    g.items.push(it)
+    return { id: it.id }
+  }
+  return { reason: `There’s no room left in the ${nameOf(box).toLowerCase()}. Take something out first.` }
+}
+
+/** stand a part on the free ground beside its box (mutates a draft); wires stay attached to the item */
+export function takeOutOfBox(g: Garden, childId: string): { x: number; z: number } | { reason: string } {
+  const it = g.items.find((i) => i.id === childId)
+  const box = it?.parent ? g.items.find((i) => i.id === it.parent) : undefined
+  if (!it || !box) return { reason: 'That isn’t inside anything.' }
+  const at = worldPos(g, box)
+  const spot = freeGroundNear(g, sizeOf(it), at.x, at.z, it.id)
+  if (!spot) return { reason: 'There’s no free ground beside the box for it.' }
+  it.parent = undefined
+  it.x = spot.x
+  it.z = spot.z
+  it.y = undefined
+  it.rot = at.rot
+  return spot
+}
+
+/** a part that goes exactly where you point instead of snapping to a spot (a box) */
+export const isFreePlaced = (smartId: string) => getSmart(smartId)?.mount.kind === 'ground'
+
 /** local → world, three.js rotation about +Y */
 function toWorld(px: number, pz: number, prot: number, x: number, z: number) {
   const c = Math.cos(prot)
@@ -347,22 +422,11 @@ function boxSpots(g: Garden, ignore?: string): Spot[] {
 function dryBox(g: Garden, p: SmartPart, _rule: Extract<MountRule, { kind: 'dry-box' }>, ignore?: string): Solved {
   const boxes = topLevel(g, ['enclosure'], ignore)
   const spots: Spot[] = []
-  for (const b of boxes) {
-    const bs = sizeOf(b)
-    const iw = bs.w - 0.04
-    const id = bs.d - 0.04
-    const sx = p.size.w + 0.012
-    const sz = p.size.d + 0.012
-    const cols = Math.floor(iw / sx + 1e-6)
-    const rows = Math.floor(id / sz + 1e-6)
-    for (let r = 0; r < rows; r++)
-      for (let c = 0; c < cols; c++) {
-        const x = -iw / 2 + p.size.w / 2 + c * sx
-        const z = -id / 2 + p.size.d / 2 + r * sz
-        if (taken(g, b.id, x, z, 0.012, p.size, ignore)) continue
-        spots.push({ parent: b.id, x: r3(x), z: r3(z), y: 0.012, rot: 0, label: `Inside ${nameOf(b)}` })
-      }
-  }
+  for (const b of boxes)
+    for (const cell of boxCells(b, p.size)) {
+      if (taken(g, b.id, cell.x, cell.z, cell.y, p.size, ignore)) continue
+      spots.push({ parent: b.id, x: cell.x, z: cell.z, y: cell.y, rot: 0, label: `Inside ${nameOf(b)}` })
+    }
   if (spots.length) return { spots, hosts: boxes.length }
   return { spots: boxSpots(g, ignore), hosts: boxes.length || 1 }
 }
@@ -432,17 +496,35 @@ export interface SnapOpts {
   maxDist?: number
   /** dragging: a free-standing part only goes exactly where you point */
   strict?: boolean
+  /** turn (radians) for a part that goes exactly where you point (R while placing) */
+  rot?: number
 }
 
 /** the nearest valid spot to a world point, or a reason in plain words */
 export function snapToSpot(g: Garden, smartId: string, x: number, z: number, opts: SnapOpts = {}): Snap {
   const p = getSmart(smartId)
   if (!p) return { ok: false, reason: 'I don’t know that part.' }
+
+  // a box goes exactly where you point: any free patch of ground, at any angle
+  if (p.mount.kind === 'ground') {
+    const rot = opts.rot ?? 0
+    const sx = snap(x, 0.05)
+    const sz = snap(z, 0.05)
+    const c = Math.abs(Math.cos(rot))
+    const s = Math.abs(Math.sin(rot))
+    const hw = (p.size.w * c + p.size.d * s) / 2
+    const hd = (p.size.w * s + p.size.d * c) / 2
+    if (!inPlot(g, sx, sz, hw, hd)) return { ok: false, reason: 'The box would stick out past the edge of the garden.' }
+    const hit = overlapping(g, { thing: 'smart', x: sx, z: sz, rot, w: p.size.w, d: p.size.d }, opts.ignore)
+    if (hit) return { ok: false, reason: `There’s something in the way there (the ${nameOf(hit).toLowerCase()}).` }
+    return { ok: true, spot: { x: sx, z: sz, y: 0, rot, label: 'Open ground' } }
+  }
+
   const s = solve(g, p, opts.ignore)
   if (!s.spots.length) return { ok: false, reason: whyNot(g, smartId, opts.ignore) }
 
   // free-standing parts go exactly where you tap, when that ground is fine
-  if (FREE_KINDS.has(p.mount.kind) && !(p.mount.kind === 'ground' && s.spots.some((q) => q.label !== 'Open ground'))) {
+  if (FREE_KINDS.has(p.mount.kind)) {
     const sx = snap(x, 0.05)
     const sz = snap(z, 0.05)
     const under = p.mount.kind === 'open-ground' ? g.items.filter((i) => !i.parent && (i.thing === 'greenhouse' || i.thing === 'tent')) : []
@@ -512,7 +594,7 @@ export function placeSmart(g: Garden, smartId: string, x: number, z: number, opt
 export function moveSmart(g: Garden, id: string, x: number, z: number): string | undefined {
   const it = g.items.find((i) => i.id === id)
   if (!it) return
-  const s = snapToSpot(g, it.thing, x, z, { ignore: id, maxDist: 1.6, strict: true })
+  const s = snapToSpot(g, it.thing, x, z, { ignore: id, maxDist: 1.6, strict: true, rot: it.rot })
   if (!s.ok) return s.reason
   const sp = s.spot
   if (sp.box) {

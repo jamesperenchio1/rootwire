@@ -67,6 +67,11 @@ export interface ItemState {
   /** plant: overall health 0..1, and the current stage name */
   health?: number
   stage?: string
+  /**
+   * plant: fresh grams standing on this plant right now, the mass you would pick. 0 at sowing and again when
+   * it dies, rising with growth and saturating at the catalogue yield, so a late harvest cannot keep doubling.
+   */
+  yieldG?: number
   dead?: boolean
   /** a short plain reason when something is wrong ("soil too dry", "too hot") */
   problem?: string
@@ -132,7 +137,17 @@ export interface Snapshot {
   gauges: Gauge[]
   /** plain-English problems with the setup right now (pump in an empty tank, pin cannot read analog...) */
   warnings: string[]
-  totals: { mainsL: number; rainL: number; runoffL: number; pumpedL: number; energyWh: number }
+  totals: {
+    mainsL: number
+    rainL: number
+    runoffL: number
+    pumpedL: number
+    energyWh: number
+    /** fresh grams standing on the plants that are ripe right now (what a harvest would pick) */
+    cropG: number
+    /** how many pickings are recorded in the garden this run was built from */
+    harvested: number
+  }
   /** frames/ticks computed so far (for debugging and tests) */
   steps: number
   /** text printed by emulated boards (real code mode) since the previous snapshot */
@@ -239,6 +254,8 @@ export interface PlantState {
   devDays: number
   biomassG: number
   maxBiomassG: number
+  /** fresh grams standing on one plant of this cohort; saturates at the catalogue yield */
+  harvestG: number
   stage: string
   stress: { temp: number; water: number; light: number; ec: number; ph: number; root: number }
   health: number

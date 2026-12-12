@@ -1,19 +1,22 @@
 'use client'
 import { LiveStats } from '@/components/play/LiveStats'
-import { useLive } from '@/lib/play'
-import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, CircuitryIcon, PuzzlePieceIcon, InfoIcon, LightningIcon, SparkleIcon, TrashIcon, XIcon } from '@phosphor-icons/react'
-import { useMemo } from 'react'
-import { getPlant, plants } from '@/catalog'
-import { getSmart } from '@/catalog/smart'
+import { useLive, usePlay } from '@/lib/play'
+import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, BasketIcon, CircuitryIcon, EyesIcon, PuzzlePieceIcon, InfoIcon, LightningIcon, PlusIcon, SparkleIcon, TrashIcon, XIcon } from '@phosphor-icons/react'
+import { useMemo, useState } from 'react'
+import { cycleDays, getPlant, plants, type Plant } from '@/catalog'
+import { getSmart, smartParts } from '@/catalog/smart'
 import { getThing } from '@/catalog/things'
 import { stageNow } from '@/lib/grow'
+import { frame } from '@/lib/input/actions'
 import { type KitId, kitsFor, applyKit } from '@/lib/kits'
 import { fillContainer, removeItem, sizeOf, snap, tankLitres } from '@/lib/layout'
+import { addToBox, boxContents, boxInterior, fitsInBox, takeOutOfBox } from '@/lib/mount'
 import { overlapping } from '@/lib/placement'
-import { waterPlan } from '@/lib/schedule'
+import { fmtGrams, pickPlant, waterPlan } from '@/lib/schedule'
 import { useGarden } from '@/lib/store'
 import { benchBoardFor } from '@/lib/wiring/circuit'
 import { useClimate } from '@/lib/useClimate'
+import type { Garden, Item } from '@/model/garden'
 import { ConnectWaterButton } from './PipeInspector'
 import { PlantPhoto, SmartPic, ThingPic } from './Sidebar'
 
@@ -25,6 +28,66 @@ const STAGE: Record<string, string> = {
   fruiting: 'Fruiting',
   maturation: 'Ripening',
   dormant: 'Resting',
+  'harvest-ready': 'Ready to pick',
+  dead: 'Dead',
+}
+
+/**
+ * One plant's progress and, when it is ripe, the pick itself. Its own component so the live readings can be narrow
+ * selectors instead of subscribing the whole inspector to the snapshot.
+ */
+function PlantHarvest({ it, p }: { it: Item; p: Plant }) {
+  const itemId = it.id
+  const live = useLive()
+  const stage = usePlay((s) => s.snap?.items[itemId]?.stage)
+  const grams = usePlay((s) => s.snap?.items[itemId]?.yieldG)
+  const edit = useGarden((s) => s.edit)
+  const say = useGarden((s) => s.say)
+  const st = stageNow(p.id, it.plantedAt)
+  const nowStage = (live && stage ? stage : st?.stage) ?? ''
+  // the engine calls a plant harvest-ready at the end of its cycle, so the countdown uses the same clock
+  const daysIn = st ? Math.max(0, cycleDays(p) - st.day) : 0
+  const ripe = live ? stage === 'harvest-ready' : daysIn === 0
+  // playing: the mass the crop model has built up. Not playing: the catalogue's yield for the crop, once it is ripe
+  const readyG = Math.round(live ? (grams ?? 0) : ripe ? p.yieldG : 0)
+  const harvest = () => {
+    let picked = 0
+    let perennial = false
+    edit((d) => {
+      const r = pickPlant(d, itemId, readyG)
+      if (r) {
+        picked = r.picked.g
+        perennial = r.perennial
+      }
+    })
+    const crop = p.common.toLowerCase()
+    say(picked > 0 ? `Picked ${fmtGrams(picked)} of ${crop}${perennial ? ' · it stays put and fruits again' : ' · the spot is free to sow again'}` : `Picked the ${crop}`)
+  }
+  return (
+    <div className="flex flex-col gap-1.5 rounded-xl border-2 border-ink bg-white p-2">
+      {st && (
+        <div className="text-sm">
+          {STAGE[nowStage] ?? nowStage} · day {st.day}
+          {!ripe && daysIn > 0 ? ` · ready in ~${daysIn} day${daysIn === 1 ? '' : 's'}` : ''}
+        </div>
+      )}
+      {readyG > 0 && (
+        <div className="font-mono text-xs opacity-70" data-testid="plant-grams">
+          {fmtGrams(readyG)} {ripe ? 'ready to pick' : 'on the plant so far'}
+        </div>
+      )}
+      {ripe && (
+        <button
+          type="button"
+          data-testid="inspector-harvest"
+          onClick={harvest}
+          className="flex min-h-10 items-center justify-center gap-1 rounded-full border-2 border-ink bg-sun px-3 py-1.5 text-sm font-bold shadow-[var(--shadow-tile)]"
+        >
+          <BasketIcon size={16} weight="bold" /> Harvest {readyG > 0 ? fmtGrams(readyG) : ''}
+        </button>
+      )}
+    </div>
+  )
 }
 
 /** the board a smart part is wired to (directly, or through a relay/driver), if any */
@@ -91,19 +154,14 @@ export function Inspector({ onInfo }: { onInfo: (id: string) => void }) {
   if (it.thing === 'plant') {
     const p = getPlant(it.plantId ?? '')
     if (!p) return null
-    const st = stageNow(p.id, it.plantedAt)
     return shell(
       <>
         <PlantPhoto plant={p} className="-mx-3 -mt-3 h-36 rounded-t-2xl" />
         <div>
           <h3 className="font-display text-2xl font-extrabold leading-tight">{p.common}</h3>
-          {st && (
-            <div className="text-sm">
-              {STAGE[st.stage]} · day {st.day}
-              {st.harvestIn > 0 ? ` · harvest in ~${st.harvestIn} days` : ' · ready to harvest'}
-            </div>
-          )}
+          <div className="font-mono text-xs opacity-60">{p.scientific}</div>
         </div>
+        <PlantHarvest it={it} p={p} />
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-semibold">Planted on</span>
           <input
@@ -157,11 +215,7 @@ export function Inspector({ onInfo }: { onInfo: (id: string) => void }) {
             </div>
           )}
         </div>
-        {sm.role === 'box' && (
-          <div className="text-sm opacity-80">
-            Holds: {g.items.filter((i) => i.parent === it.id).map((i) => getSmart(i.thing)?.name).join(', ') || 'nothing yet'}
-          </div>
-        )}
+        {sm.role === 'box' && <BoxInside g={g} box={it} />}
         <ConnectWaterButton itemId={it.id} />
         {(sm.isBoard || (sm.role === 'box' && g.items.some((i) => i.parent === it.id && getSmart(i.thing)?.isBoard))) && (
           <button
@@ -196,7 +250,13 @@ export function Inspector({ onInfo }: { onInfo: (id: string) => void }) {
         <button type="button" onClick={del} className="flex items-center justify-center gap-1 rounded-full border-2 border-ink bg-bloom/20 px-3 py-1.5 text-sm font-semibold">
           <TrashIcon size={16} /> Delete{sm.role === 'box' ? ' (and what is inside)' : ''}
         </button>
-        <p className="text-[11px] opacity-60">{free ? 'Drag it to move it. It snaps to the spots where it fits.' : 'Drag it to move it. It snaps to where it belongs.'}</p>
+        <p className="text-[11px] opacity-60">
+          {sm.role === 'box'
+            ? 'Drag it to move it: a box goes anywhere free. R turns it while placing.'
+            : free
+              ? 'Drag it to move it. It snaps to the spots where it fits.'
+              : 'Drag it to move it. It snaps to where it belongs.'}
+        </p>
       </>,
     )
   }
@@ -218,7 +278,15 @@ export function Inspector({ onInfo }: { onInfo: (id: string) => void }) {
     })
   }
   const inside = [...new Set(kids.map((k) => k.plantId))].map((pid) => getPlant(pid ?? '')).filter(Boolean)
-  const fillWith = inside[0]?.id
+  /** plant every free spot in this bed with one species */
+  const fill = (pid: string) => {
+    let n = 0
+    edit((d) => {
+      const c = d.items.find((i) => i.id === it.id)
+      if (c) n = fillContainer(d, c, pid, new Date().toISOString())
+    })
+    say(n ? `Planted ${n} ${getPlant(pid)?.common.toLowerCase()}` : 'No free spot for that one', !n)
+  }
   const maxSize = t.group === 'structures' ? 20 : t.id === 'row' ? 50 : 5
   return shell(
     <>
@@ -271,54 +339,33 @@ export function Inspector({ onInfo }: { onInfo: (id: string) => void }) {
       </div>
       {t.holdsPlants && (
         <div className="flex flex-col gap-1.5 rounded-xl border-2 border-ink bg-white p-2">
-          <span className="text-sm font-semibold">{kids.length ? `Growing: ${inside.map((p) => p?.common).join(', ')}` : 'Empty'}</span>
-          <div className="flex flex-wrap gap-1.5">
-            {fillWith && (
-              <button
-                type="button"
-                onClick={() => {
-                  let n = 0
-                  edit((d) => {
-                    const c = d.items.find((i) => i.id === it.id)
-                    if (c) n = fillContainer(d, c, fillWith, new Date().toISOString())
-                  })
-                  say(n ? `Added ${n} more ${getPlant(fillWith)?.common.toLowerCase()}` : 'It’s already full', !n)
-                }}
-                className="flex items-center gap-1 rounded-full border-2 border-ink bg-sprout/50 px-2.5 py-1 text-xs font-semibold"
-              >
-                <SparkleIcon size={14} /> Fill with {getPlant(fillWith)?.common.toLowerCase()}
-              </button>
-            )}
-            {!fillWith && (
-              <select
-                className="rounded-full border-2 border-ink bg-white px-2 py-1 text-xs font-semibold"
-                value=""
-                onChange={(e) => {
-                  const pid = e.target.value
-                  let n = 0
-                  edit((d) => {
-                    const c = d.items.find((i) => i.id === it.id)
-                    if (c) n = fillContainer(d, c, pid, new Date().toISOString())
-                  })
-                  say(n ? `Planted ${n} ${getPlant(pid)?.common.toLowerCase()}` : 'Doesn’t fit here', !n)
-                }}
-              >
-                <option value="">Fill with…</option>
-                {plants
-                  .filter((p) => !p.regulated && p.category !== 'tree' && p.category !== 'tree-fruit')
-                  .map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.common}
-                    </option>
-                  ))}
-              </select>
-            )}
-            {kids.length > 0 && (
-              <button type="button" onClick={() => edit((d) => void (d.items = d.items.filter((i) => i.parent !== it.id || i.thing !== 'plant')))} className="rounded-full border-2 border-ink px-2.5 py-1 text-xs font-semibold">
-                Clear plants
-              </button>
-            )}
+          <span className="text-sm font-semibold">{kids.length ? `Growing ${inside.map((p) => p?.common).join(', ')}` : 'Empty bed'}</span>
+          <span className="flex items-center gap-1 text-xs opacity-70">
+            <SparkleIcon size={13} /> Tap a plant to fill every free spot.
+          </span>
+          <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+            {plants
+              .filter((p) => !p.regulated && p.category !== 'tree' && p.category !== 'tree-fruit')
+              .sort((a, b) => Number(inside.some((i) => i?.id === b.id)) - Number(inside.some((i) => i?.id === a.id)))
+              .slice(0, 24)
+              .map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => fill(p.id)}
+                  title={`Fill every free spot with ${p.common}`}
+                  className="flex w-16 shrink-0 flex-col items-center gap-1 rounded-lg border-2 border-ink bg-paper p-1 text-center"
+                >
+                  <PlantPhoto plant={p} className="h-10 w-full rounded" />
+                  <span className="line-clamp-2 text-[10px] leading-tight font-semibold">{p.common}</span>
+                </button>
+              ))}
           </div>
+          {kids.length > 0 && (
+            <button type="button" onClick={() => edit((d) => void (d.items = d.items.filter((i) => i.parent !== it.id || i.thing !== 'plant')))} className="self-start rounded-full border-2 border-ink px-2.5 py-1 text-xs font-semibold">
+              Clear plants
+            </button>
+          )}
           {plan && (
             <div className="text-xs opacity-80">
               Uses about <b>{plan.dailyL} L</b> a day · holds {plan.capacityL} L of water in the soil
@@ -383,5 +430,116 @@ export function Inspector({ onInfo }: { onInfo: (id: string) => void }) {
       </button>
       <p className="text-[11px] opacity-60">Drag to move · R to turn · Delete to remove</p>
     </>,
+  )
+}
+
+/**
+ * The inside of a weatherproof box: what is in it and what can go in. Any board or module that
+ * physically fits the inside (its own size less the walls) can be added, whatever the board is.
+ */
+const BOX_GROUPS: { id: string; label: string }[] = [
+  { id: 'boards', label: 'boards' },
+  { id: 'power', label: 'power & switches' },
+  { id: 'water', label: 'water' },
+  { id: 'sensors', label: 'sensors' },
+  { id: 'lights', label: 'lights' },
+]
+
+function BoxInside({ g, box }: { g: Garden; box: Item }) {
+  const edit = useGarden((s) => s.edit)
+  const select = useGarden((s) => s.select)
+  const say = useGarden((s) => s.say)
+  const inside = boxContents(g, box.id)
+  const [adding, setAdding] = useState(inside.length === 0)
+  const room = boxInterior(box)
+  const options = smartParts.filter((p) => !p.helper && p.role !== 'box' && fitsInBox(box, p.size))
+  const board = inside.find((c) => getSmart(c.thing)?.isBoard) ?? inside[0]
+  const name = (box.label ?? getSmart(box.thing)?.name ?? 'box').toLowerCase()
+
+  const add = (smartId: string) => {
+    let r: ReturnType<typeof addToBox> | undefined
+    edit((d) => {
+      r = addToBox(d, box.id, smartId)
+    })
+    if (r && 'reason' in r) say(r.reason, true)
+    else say(`${getSmart(smartId)?.name} went inside the ${name}.`)
+  }
+  const take = (id: string) => {
+    let r: ReturnType<typeof takeOutOfBox> | undefined
+    edit((d) => {
+      r = takeOutOfBox(d, id)
+    })
+    if (r && 'reason' in r) say(r.reason, true)
+    else say(`Stood it on the ground beside the ${name}.`)
+  }
+
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border-2 border-ink bg-white p-2" data-testid="box-inside">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-sm font-semibold">What’s inside</span>
+        <span className="font-mono text-[10px] opacity-60">
+          fits {Math.floor(room.w * 100)} × {Math.floor(room.d * 100)} × {Math.floor(room.h * 100)} cm
+        </span>
+      </div>
+      {inside.length === 0 ? (
+        <p className="text-xs opacity-70">Empty. Add a board and whatever it drives.</p>
+      ) : (
+        <div className="flex flex-col gap-1">
+          {inside.map((c) => (
+            <div key={c.id} className="flex items-center gap-1.5">
+              <button key={c.id} type="button" onClick={() => select(c.id)} data-testid={`box-part-${c.thing}`} className="flex min-w-0 flex-1 items-center gap-1.5 rounded-full border-2 border-ink bg-sprout/40 py-0.5 pr-2 pl-0.5 text-left">
+                <SmartPic id={c.thing} className="h-7 w-7 shrink-0 overflow-hidden rounded-full border-2 border-ink" />
+                <span className="min-w-0 flex-1 truncate text-xs font-semibold">{c.label ?? getSmart(c.thing)?.name}</span>
+              </button>
+              <button type="button" data-testid={`take-out-${c.thing}`} onClick={() => take(c.id)} className="shrink-0 rounded-full border-2 border-ink bg-paper px-2 py-0.5 text-[11px] font-semibold">
+                Take out
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      {board && (
+        <button
+          type="button"
+          data-testid="see-inside"
+          onClick={() => {
+            select(board.id)
+            frame([board.id])
+          }}
+          className="flex items-center justify-center gap-1 rounded-full border-2 border-ink bg-sky-200 px-3 py-1.5 text-sm font-semibold"
+        >
+          <EyesIcon size={16} weight="bold" /> See inside
+        </button>
+      )}
+      <button type="button" data-testid="box-add-toggle" onClick={() => setAdding(!adding)} className="flex items-center justify-center gap-1 rounded-full border-2 border-ink bg-sprout/50 px-3 py-1.5 text-sm font-semibold">
+        <PlusIcon size={14} weight="bold" /> {adding ? 'Hide what fits' : 'Add a board or module'}
+      </button>
+      {adding && (
+        <div className="-mx-1 flex max-h-56 flex-col gap-2 overflow-y-auto px-1 pb-1">
+          {BOX_GROUPS.map((group) => {
+            const list = options.filter((p) => p.group === group.id)
+            if (!list.length) return null
+            return (
+              <div key={group.id} className="flex flex-col gap-1">
+                <span className="font-mono text-[10px] tracking-wide uppercase opacity-60">{group.label}</span>
+                <div className="flex flex-col gap-1">
+                  {list.map((p) => (
+                    <button key={p.id} type="button" data-testid={`box-add-${p.id}`} title={p.does} onClick={() => add(p.id)} className="flex min-w-0 items-center gap-1.5 rounded-full border-2 border-ink bg-paper py-0.5 pr-1.5 pl-0.5 text-left">
+                      <SmartPic id={p.id} className="h-6 w-6 shrink-0 overflow-hidden rounded-full border border-ink" />
+                      <span className="min-w-0 flex-1 truncate text-[11px] font-semibold">{p.name}</span>
+                      <span className="shrink-0 font-mono text-[9px] opacity-50">
+                        {Math.round(p.size.w * 100)}×{Math.round(p.size.d * 100)}
+                      </span>
+                      <PlusIcon size={11} weight="bold" className="shrink-0" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )
+          })}
+          {options.length === 0 && <p className="text-xs opacity-70">Nothing in the catalogue fits this box.</p>}
+        </div>
+      )}
+    </div>
   )
 }
