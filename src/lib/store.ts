@@ -37,6 +37,10 @@ interface State {
   /** the board whose wiring bench is open (an item id) */
   bench?: string
   openBench: (boardId?: string) => void
+  /** the puzzle-block brain editor: open for a board (or for the whole garden when it has no board) */
+  brain?: { board?: string }
+  openBrain: (boardId?: string) => void
+  closeBrain: () => void
   say: (text: string, bad?: boolean) => void
 
   load: () => Promise<void>
@@ -69,6 +73,8 @@ export const useGarden = create<State>((set, get) => ({
   setGrowth: (growth) => set({ growth }),
   say: (text, bad) => set({ toast: { text, bad, at: Date.now() } }),
   openBench: (bench) => set({ bench, placing: undefined, connecting: undefined }),
+  openBrain: (board) => set({ brain: { board }, placing: undefined, connecting: undefined }),
+  closeBrain: () => set({ brain: undefined }),
 
   load: async () => {
     const raw = await idbGet(KEY).catch(() => undefined)

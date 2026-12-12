@@ -25,6 +25,7 @@ const GardenCanvas = dynamic(() => import('@/components/scene/GardenCanvas'), {
   loading: () => <div className="flex h-full items-center justify-center font-mono text-sm opacity-60">Loading your garden…</div>,
 })
 
+const BrainEditor = dynamic(() => import('@/components/blocks/BrainEditor'), { ssr: false })
 const ThumbFactory = dynamic(() => import('@/components/scene/ThumbFactory'), { ssr: false })
 
 function Toast() {
@@ -67,6 +68,7 @@ function useKeys() {
       const el = e.target as HTMLElement
       if (el.closest('input, textarea, select')) return
       const s = useGarden.getState()
+      if (s.brain) return // the brain editor has its own keys
       if (s.bench && !(( e.metaKey || e.ctrlKey) && 'zy'.includes(e.key.toLowerCase()))) return // the wiring bench has its own keys
       const mod = e.metaKey || e.ctrlKey
       if (mod && e.key.toLowerCase() === 'z') {
@@ -128,6 +130,7 @@ export function GardenApp() {
       <ConnectBar />
       <PipeInspector />
       <PlayBar />
+      <BrainEditor />
       <Bench />
       <Toast />
       <ThumbFactory />

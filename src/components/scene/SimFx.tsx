@@ -95,6 +95,7 @@ function Flow({ pipe, curve, len, r }: { pipe: Pipe; curve: THREE.CatmullRomCurv
       const t = f - k
       dummy.position.set(lerp(pos[k * 3] as number, pos[k * 3 + 3] as number, t), lerp(pos[k * 3 + 1] as number, pos[k * 3 + 4] as number, t) + lift, lerp(pos[k * 3 + 2] as number, pos[k * 3 + 5] as number, t))
       dummy.quaternion.copy(quat[k] as THREE.Quaternion)
+      dummy.scale.setScalar(1)
       dummy.updateMatrix()
       m.setMatrixAt(i, dummy.matrix)
     }

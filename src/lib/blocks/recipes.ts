@@ -7,7 +7,7 @@ import { autoWaterRules, lightRules, type Rule, watchTankRules } from '@/engine/
 import { getSmart } from '@/catalog/smart'
 import { type KitId, kitsFor } from '@/lib/kits'
 import { type Garden, type Item, uid } from '@/model/garden'
-import { type ActuatorChoice, partsOf, type SensorChoice } from './parts'
+import { type ActuatorChoice, channelOf, partsOf, type SensorChoice } from './parts'
 import { boardsReached } from './validate'
 
 export interface RecipeKit {
@@ -151,3 +151,19 @@ export const RECIPES: Recipe[] = [
 ]
 
 export const getRecipe = (id: string) => RECIPES.find((r) => r.id === id)
+
+const sigOf = (g: Garden, r: Rule): string => {
+  const w = r.when
+  const trig = w.type === 'sensor' ? `sensor:${w.sensor.item}|${channelOf(g, w.sensor)?.id ?? w.sensor.channel ?? ''}` : w.type
+  const targets = r.do
+    .map((a) => (a.do === 'notify' ? 'notify' : a.target.item))
+    .sort()
+    .join(',')
+  return `${trig}>${targets}`
+}
+
+/** an existing rule that does the same job as `rule` (same trigger sensor/kind and same parts), if any: its index in `existing` */
+export function similarRule(g: Garden, existing: Rule[], rule: Rule): number {
+  const want = sigOf(g, rule)
+  return existing.findIndex((r) => sigOf(g, r) === want)
+}

@@ -1,5 +1,6 @@
 'use client'
 import { Environment, Html, OrbitControls, OrthographicCamera, PerspectiveCamera } from '@react-three/drei'
+import { ViewShift } from '@/components/blocks/ViewShift'
 import { Canvas, type ThreeEvent, useFrame, useThree } from '@react-three/fiber'
 import { memo, Suspense, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
@@ -662,6 +663,7 @@ export default function GardenCanvas() {
         <Scene />
       </Suspense>
       <CameraHold />
+      <ViewShift />
     </Canvas>
   )
 }

@@ -1,7 +1,7 @@
 'use client'
 import { LiveStats } from '@/components/play/LiveStats'
 import { useLive } from '@/lib/play'
-import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, CircuitryIcon, InfoIcon, LightningIcon, SparkleIcon, TrashIcon, XIcon } from '@phosphor-icons/react'
+import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, CircuitryIcon, PuzzlePieceIcon, InfoIcon, LightningIcon, SparkleIcon, TrashIcon, XIcon } from '@phosphor-icons/react'
 import { useMemo } from 'react'
 import { getPlant, plants } from '@/catalog'
 import { getSmart } from '@/catalog/smart'
@@ -55,6 +55,7 @@ export function Inspector({ onInfo }: { onInfo: (id: string) => void }) {
   const select = useGarden((s) => s.select)
   const say = useGarden((s) => s.say)
   const openBench = useGarden((s) => s.openBench)
+  const openBrain = useGarden((s) => s.openBrain)
   const wx = useClimate((s) => s.wx)
   const live = useLive()
   const it = g?.items.find((i) => i.id === id)
@@ -162,6 +163,16 @@ export function Inspector({ onInfo }: { onInfo: (id: string) => void }) {
           </div>
         )}
         <ConnectWaterButton itemId={it.id} />
+        {(sm.isBoard || (sm.role === 'box' && g.items.some((i) => i.parent === it.id && getSmart(i.thing)?.isBoard))) && (
+          <button
+            type="button"
+            data-testid="open-brain"
+            onClick={() => openBrain(sm.isBoard ? it.id : g.items.find((i) => i.parent === it.id && getSmart(i.thing)?.isBoard)?.id)}
+            className="flex items-center justify-center gap-1 rounded-full border-2 border-ink bg-sun px-3 py-1.5 text-sm font-semibold shadow-[var(--shadow-tile)]"
+          >
+            <PuzzlePieceIcon size={16} weight="bold" /> Make it smart (puzzle blocks)
+          </button>
+        )}
         {sm.role !== 'box' && (
           <button
             type="button"
@@ -328,7 +339,28 @@ export function Inspector({ onInfo }: { onInfo: (id: string) => void }) {
           </div>
         </div>
       )}
-      {kitsFor(it.thing).map((k) => (
+      {kitsFor(it.thing).map((k) => {
+        const done = g.intents?.find((x) => x.kind === k.id && x.target === it.id && x.items.some((i) => g.items.some((y) => y.id === i)))
+        if (!done) return null
+        const board = done.items.find((i) => getSmart(g.items.find((y) => y.id === i)?.thing ?? '')?.isBoard)
+        const what = k.id === 'auto-water' ? 'Auto-watering' : k.id === 'light' ? 'The light' : 'Tank watching'
+        return (
+          <div key={`${k.id}-done`} className="flex items-center gap-2 rounded-2xl border-2 border-ink bg-leaf/20 px-3 py-1.5 text-sm font-semibold" data-testid={`kit-done-${k.id}`}>
+            <span className="flex-1">✓ {what} is set up</span>
+            {board && (
+              <button type="button" data-testid={`brain-${k.id}`} onClick={() => openBrain(board)} className="flex items-center gap-1 rounded-full border-2 border-ink bg-sun px-2.5 py-0.5 text-xs font-bold">
+                <PuzzlePieceIcon size={14} weight="bold" /> Brain
+              </button>
+            )}
+            {board && (
+              <button type="button" onClick={() => openBench(board)} className="flex items-center gap-1 rounded-full border-2 border-ink bg-sprout/60 px-2.5 py-0.5 text-xs font-bold">
+                <CircuitryIcon size={14} /> Wire it
+              </button>
+            )}
+          </div>
+        )
+      })}
+      {kitsFor(it.thing).filter((k) => !g.intents?.some((x) => x.kind === k.id && x.target === it.id && x.items.some((i) => g.items.some((y) => y.id === i)))).map((k) => (
         <button
           key={k.id}
           type="button"

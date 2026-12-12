@@ -9,6 +9,7 @@ import {
   InfoIcon,
   MagnifyingGlassIcon,
   PlantIcon,
+  PuzzlePieceIcon,
   XIcon,
 } from '@phosphor-icons/react'
 import { useEffect, useMemo, useState } from 'react'
@@ -196,8 +197,15 @@ function SmartPanel() {
   const [group, setGroup] = useState<SmartGroup>('boards')
   const placing = useGarden((s) => s.placing)
   const place = usePick()
+  const board = useGarden((s) => s.garden?.items.find((i) => !!getSmart(i.thing)?.isBoard)?.id)
+  const openBrain = useGarden((s) => s.openBrain)
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
+      {board && (
+        <button type="button" data-testid="sidebar-brain" onClick={() => { openBrain(board); if (onPhone()) useGarden.setState({ tab: undefined }) }} className="flex items-center justify-center gap-1.5 rounded-full border-2 border-ink bg-sun px-3 py-1.5 text-sm font-bold shadow-[var(--shadow-tile)]">
+          <PuzzlePieceIcon size={16} weight="bold" /> Make it smart (puzzle blocks)
+        </button>
+      )}
       <div className="flex flex-wrap gap-1.5">
         {SMART_GROUPS.map((x) => (
           <button key={x.id} type="button" onClick={() => setGroup(x.id)} className={`rounded-full border-2 border-ink px-2.5 py-0.5 text-xs font-semibold ${group === x.id ? 'bg-ink text-paper' : 'bg-white'}`}>
