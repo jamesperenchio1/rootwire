@@ -167,8 +167,12 @@ export function ExportSheet() {
                 <ul className="flex flex-col gap-1">
                   {grp.rows.map((r) => (
                     <li key={r.key} className="flex items-center gap-2 text-sm">
-                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-dashed border-ink/20 bg-paper" title={r.thumb && !images[r.thumb] ? 'Picture is being drawn' : undefined}>
-                        {r.thumb && images[r.thumb] ? <img src={images[r.thumb]} alt="" className="h-8 w-8 object-contain" /> : null}
+                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-ink/15 bg-paper font-display text-sm font-extrabold text-ink/35" title={r.thumb && !images[r.thumb] ? 'Picture is being drawn' : undefined}>
+                        {r.thumb && images[r.thumb] ? (
+                          <img src={images[r.thumb]} alt="" className="h-8 w-8 object-contain" />
+                        ) : (
+                          <span aria-hidden>{r.name.slice(0, 1)}</span>
+                        )}
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-semibold">{r.name}</span>
