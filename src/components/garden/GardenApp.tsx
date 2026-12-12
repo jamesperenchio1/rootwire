@@ -5,11 +5,14 @@ import { useEffect, useState } from 'react'
 import { getPlant } from '@/catalog'
 import { getSmart } from '@/catalog/smart'
 import { getThing } from '@/catalog/things'
-import { removeItem } from '@/lib/layout'
-import { deletePipe } from '@/lib/pipes'
+import { removeItem, sizeOf, worldPos } from '@/lib/layout'
+import { portWorld, spotWorld, validSpots } from '@/lib/mount'
+import { deletePipe, pointAt } from '@/lib/pipes'
 import { useGarden } from '@/lib/store'
 import { templateGarden } from '@/lib/templates'
 import { useClimate } from '@/lib/useClimate'
+import { Bench } from '../bench/Bench'
+import { PlayBar } from '../play/PlayBar'
 import { Inspector } from './Inspector'
 import { Onboarding } from './Onboarding'
 import { ConnectBar, PipeInspector } from './PipeInspector'
@@ -35,7 +38,7 @@ function Toast() {
   }, [toast])
   if (!toast || !show) return null
   return (
-    <div className={`pointer-events-none fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-full border-2 border-ink px-4 py-2 text-sm font-semibold shadow-[var(--shadow-tile)] md:bottom-6 ${toast.bad ? 'bg-bloom text-paper' : 'bg-sprout'}`}>
+    <div className={`pointer-events-none fixed top-40 left-1/2 z-50 w-max max-w-[92vw] -translate-x-1/2 rounded-2xl border-2 border-ink px-4 py-2 text-center text-sm font-semibold shadow-[var(--shadow-tile)] md:top-auto md:bottom-6 ${toast.bad ? 'bg-bloom text-paper' : 'bg-sprout'}`}>
       {toast.text}
     </div>
   )
@@ -47,11 +50,11 @@ function PlacingBar() {
   if (!placing) return null
   const name = placing.kind === 'plant' ? getPlant(placing.id)?.common : placing.kind === 'smart' ? getSmart(placing.id)?.name : getThing(placing.id)?.name
   return (
-    <div className="pointer-events-auto fixed top-20 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full border-2 border-ink bg-ink py-1.5 pr-1.5 pl-4 text-sm font-semibold text-paper shadow-[var(--shadow-tile)]">
+    <div className="pointer-events-auto fixed top-20 left-1/2 z-30 flex w-max max-w-[94vw] -translate-x-1/2 items-center gap-2 rounded-3xl border-2 border-ink bg-ink py-1.5 pr-1.5 pl-4 text-sm font-semibold text-paper shadow-[var(--shadow-tile)]">
       <span>
         {placing.kind === 'smart' ? 'Tap a glowing spot for the' : `Tap the garden to ${placing.kind === 'plant' ? 'plant' : 'place'}`} <b className="text-sprout">{name}</b>
       </span>
-      <button type="button" onClick={() => place(undefined)} className="flex items-center gap-1 rounded-full bg-paper px-2.5 py-1 text-xs text-ink">
+      <button type="button" onClick={() => place(undefined)} className="flex min-h-10 shrink-0 items-center gap-1 rounded-full bg-paper px-3 py-1 text-xs text-ink md:min-h-0">
         <XIcon size={12} weight="bold" /> Done
       </button>
     </div>
@@ -64,6 +67,7 @@ function useKeys() {
       const el = e.target as HTMLElement
       if (el.closest('input, textarea, select')) return
       const s = useGarden.getState()
+      if (s.bench && !(( e.metaKey || e.ctrlKey) && 'zy'.includes(e.key.toLowerCase()))) return // the wiring bench has its own keys
       const mod = e.metaKey || e.ctrlKey
       if (mod && e.key.toLowerCase() === 'z') {
         e.preventDefault()
@@ -97,7 +101,7 @@ function useKeys() {
   }, [])
 }
 
-if (typeof window !== 'undefined') Object.assign(window, { __garden: useGarden, __template: templateGarden })
+if (typeof window !== 'undefined') Object.assign(window, { __garden: useGarden, __template: templateGarden, __lib: { worldPos, sizeOf, validSpots, spotWorld, portWorld, pointAt } })
 
 export function GardenApp() {
   const { garden, loaded, load } = useGarden()
@@ -123,6 +127,8 @@ export function GardenApp() {
       <PlacingBar />
       <ConnectBar />
       <PipeInspector />
+      <PlayBar />
+      <Bench />
       <Toast />
       <ThumbFactory />
       {info && <PlantCard id={info} onClose={() => setInfo(undefined)} />}

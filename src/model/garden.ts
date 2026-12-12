@@ -31,6 +31,8 @@ export const Item = z.object({
   /** height above the parent's base (or the ground), metres: smart parts in a tank, over a bed... */
   y: z.number().optional(),
   label: z.string().optional(),
+  /** settings of a smart part (e.g. i2cAddress), set by the wiring bench */
+  params: z.record(z.string(), z.union([z.number(), z.string(), z.boolean()])).optional(),
   plantId: z.string().optional(),
   plantedAt: z.string().optional(),
 })

@@ -14,6 +14,10 @@ import { useGarden, usePointer } from '@/lib/store'
 import { dayOfYear, sunPosition } from '@/lib/sun'
 import type { Garden, Item } from '@/model/garden'
 import { pickItem } from '@/lib/connect'
+import { useLive } from '@/lib/play'
+import { Cables } from './Cables'
+import { Gauges } from './Gauges'
+import { LivePlant, SimFx, SimSun, SmartLive, ThingFx } from './SimFx'
 import { Ground } from './Ground'
 import { preloadTextures } from './materials'
 import { Pipes } from './Pipes'
@@ -39,6 +43,32 @@ function plantScale(it: Item, mode: 'now' | 'grown') {
   return mode === 'grown' ? 1 : growthScale(growthOf(it.plantId, it.plantedAt))
 }
 
+/** a plant: sized by the Now/Grown switch while planning, by the simulation while it plays */
+function PlantNode({ it }: { it: Item }) {
+  const growth = useGarden((s) => s.growth)
+  const live = useLive()
+  if (live)
+    return (
+      <LivePlant id={it.id} plantId={it.plantId ?? ''}>
+        <PlantMesh plantId={it.plantId ?? ''} scale={1} />
+      </LivePlant>
+    )
+  return <PlantMesh plantId={it.plantId ?? ''} scale={plantScale(it, growth)} />
+}
+
+/** a smart part's model, with its lights and hum while the simulation plays */
+function SmartBody({ it, g }: { it: Item; g: Garden }) {
+  const live = useLive()
+  if (!live) return <SmartModel smartId={it.thing} h={it.h} />
+  // only the first few grow lights cast real light (each one costs a lot to draw)
+  const real = it.thing === 'light-bar' && g.items.filter((i) => i.thing === 'light-bar').slice(0, 4).some((i) => i.id === it.id)
+  return (
+    <SmartLive id={it.id} thing={it.thing} real={real}>
+      <SmartModel smartId={it.thing} h={it.h} />
+    </SmartLive>
+  )
+}
+
 /* ------------------------------------------------------------------ items */
 
 /** a smart part (and any smart parts inside it) at its place relative to its parent */
@@ -47,7 +77,7 @@ function SmartNode({ it, g, hidden }: { it: Item; g: Garden; hidden?: string }) 
   if (it.id === hidden) return null
   return (
     <group position={[it.x, it.y ?? 0, it.z]} rotation-y={it.rot} userData={{ itemId: it.id }}>
-      <SmartModel smartId={it.thing} h={it.h} />
+      <SmartBody it={it} g={g} />
       {kids.map((c) => (
         <SmartNode key={c.id} it={c} g={g} hidden={hidden} />
       ))}
@@ -56,7 +86,7 @@ function SmartNode({ it, g, hidden }: { it: Item; g: Garden; hidden?: string }) 
 }
 
 function ItemNode({ it, g, hidden }: { it: Item; g: Garden; hidden?: string }) {
-  const growth = useGarden((s) => s.growth)
+  const live = useLive()
   const selected = useGarden((s) => s.selected)
   const children = useMemo(() => g.items.filter((c) => c.parent === it.id), [g.items, it.id])
   const sz = sizeOf(it)
@@ -65,16 +95,19 @@ function ItemNode({ it, g, hidden }: { it: Item; g: Garden; hidden?: string }) {
   const smartKids = children.filter((c) => getSmart(c.thing))
   const plantKids = children.filter((c) => !getSmart(c.thing))
   // a tank that holds parts turns see-through while it (or something in it) is selected
-  const see = smartKids.length > 0 && (selected === it.id || smartKids.some((c) => c.id === selected))
+  // (while playing, tanks are see-through so you can watch the water level)
+  const water = live && (it.thing === 'tank' || it.thing === 'rain-barrel' || it.thing === 'dwc-bucket')
+  const see = water || (smartKids.length > 0 && (selected === it.id || smartKids.some((c) => c.id === selected)))
   return (
     <group position={[it.x, it.y ?? 0, it.z]} rotation-y={it.rot} userData={{ itemId: it.id }}>
       {it.thing === 'plant' ? (
-        <PlantMesh plantId={it.plantId ?? ''} scale={plantScale(it, growth)} />
+        <PlantNode it={it} />
       ) : smart ? (
-        <SmartModel smartId={it.thing} h={it.h} />
+        <SmartBody it={it} g={g} />
       ) : (
-        <ThingModel thing={it.thing} w={sz.w} d={sz.d} h={sz.h} look={it.look} see={see} />
+        <ThingModel thing={it.thing} w={sz.w} d={sz.d} h={sz.h} look={it.look} see={see} live={live} />
       )}
+      {live && !smart && it.thing !== 'plant' && <ThingFx it={it} w={sz.w} d={sz.d} h={sz.h} />}
       {smartKids.map((c) => (
         <SmartNode key={c.id} it={c} g={g} hidden={hidden} />
       ))}
@@ -83,7 +116,7 @@ function ItemNode({ it, g, hidden }: { it: Item; g: Garden; hidden?: string }) {
           {plantKids.map((c) =>
             c.id === hidden ? null : (
               <group key={c.id} position={[c.x, 0, c.z]} rotation-y={c.rot} userData={{ itemId: c.id }}>
-                <PlantMesh plantId={c.plantId ?? ''} scale={plantScale(c, growth)} />
+                <PlantNode it={c} />
               </group>
             ),
           )}
@@ -203,7 +236,7 @@ function SmartGhost({ g, smartId, x, z, ignore }: { g: Garden; smartId: string; 
       <group position={[x, 0, z]}>
         <Outline w={Math.max(0.15, part.size.w)} d={Math.max(0.15, part.size.d)} color="#FF6B5B" />
         <Html center position={[0, 0.2, 0]} zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}>
-          <div className="max-w-56 rounded-xl border-2 border-ink bg-[#FFE1DC] px-2 py-1 text-center text-[11px] font-bold text-ink">{snapped.reason}</div>
+          <div className="w-52 rounded-xl border-2 border-ink bg-[#FFE1DC] px-2 py-1 text-center text-[11px] leading-snug font-bold whitespace-normal text-ink">{snapped.reason}</div>
         </Html>
       </group>
     )
@@ -217,6 +250,75 @@ function SmartGhost({ g, smartId, x, z, ignore }: { g: Garden; smartId: string; 
       <Outline w={part.size.w} d={part.size.d} color="#7BD88F" y={0.015} />
     </group>
   )
+}
+
+/**
+ * Small parts (a pump, a sensor) have tiny glowing spots from the default view.
+ * When you start placing one, ease the camera toward the spots, only ever closer.
+ * Any touch, click or scroll on the garden stops the move.
+ */
+function ZoomToSpots() {
+  const key = useGarden((s) => (s.placing?.kind === 'smart' ? s.placing.id : undefined))
+  const view = useGarden((s) => s.view)
+  const camera = useThree((s) => s.camera)
+  const controls = useThree((s) => s.controls) as { target: THREE.Vector3; update: () => void } | null
+  const el = useThree((s) => s.gl.domElement)
+  const size = useThree((s) => s.size)
+  const anim = useRef<{ t: number; fromT: THREE.Vector3; toT: THREE.Vector3; fromP: THREE.Vector3; toP: THREE.Vector3 } | null>(null)
+
+  useEffect(() => {
+    anim.current = null
+    const g = useGarden.getState().garden
+    const part = key ? getSmart(key) : undefined
+    if (!g || !part || !controls || view !== '3d' || !(camera instanceof THREE.PerspectiveCamera)) return
+    const ws = validSpots(g, key as string).map((sp) => spotWorld(g, sp))
+    if (!ws.length) return
+    // the cluster of spots nearest to where the camera is looking
+    const tgt = controls.target
+    const first = ws.reduce((a, b) => (Math.hypot(a.x - tgt.x, a.z - tgt.z) < Math.hypot(b.x - tgt.x, b.z - tgt.z) ? a : b))
+    const near = ws.filter((w) => Math.hypot(w.x - first.x, w.z - first.z) < 2.5)
+    const x0 = Math.min(...near.map((w) => w.x))
+    const x1 = Math.max(...near.map((w) => w.x))
+    const z0 = Math.min(...near.map((w) => w.z))
+    const z1 = Math.max(...near.map((w) => w.z))
+    const y = near.reduce((a, w) => a + w.y, 0) / near.length
+    const center = new THREE.Vector3((x0 + x1) / 2, y, (z0 + z1) / 2)
+    const extent = Math.max(x1 - x0, z1 - z0, 0.3)
+    const r = Math.max(0.1, Math.min(0.25, Math.max(part.size.w, part.size.d) * 0.55 + 0.02))
+    const dir = camera.position.clone().sub(center)
+    const dist = dir.length()
+    const fov = (camera.fov * Math.PI) / 180
+    const px = (r / (2 * dist * Math.tan(fov / 2))) * size.height // on-screen radius of one spot now
+    if (px >= 16) return // big enough already
+    // close enough that the spots fill about a third of the screen, never farther than now
+    const want = Math.min(dist, Math.max(1.1, (extent * 2.2 + r * 8) / (2 * Math.tan(fov / 2))))
+    if (want > dist * 0.85) return
+    anim.current = { t: 0, fromT: tgt.clone(), toT: center, fromP: camera.position.clone(), toP: center.clone().add(dir.normalize().multiplyScalar(want)) }
+  }, [key, view, camera, controls, size.height])
+
+  useEffect(() => {
+    const stop = () => {
+      anim.current = null
+    }
+    el.addEventListener('pointerdown', stop)
+    el.addEventListener('wheel', stop, { passive: true })
+    return () => {
+      el.removeEventListener('pointerdown', stop)
+      el.removeEventListener('wheel', stop)
+    }
+  }, [el])
+
+  useFrame((_, dt) => {
+    const a = anim.current
+    if (!a || !controls) return
+    a.t = Math.min(1, a.t + dt / 0.9)
+    const k = 1 - (1 - a.t) ** 3
+    controls.target.lerpVectors(a.fromT, a.toT, k)
+    camera.position.lerpVectors(a.fromP, a.toP, k)
+    controls.update()
+    if (a.t >= 1) anim.current = null
+  })
+  return null
 }
 
 function PlaceSmart({ g }: { g: Garden }) {
@@ -399,6 +501,8 @@ function Scene() {
   const g = useGarden((s) => s.garden)
   const placing = useGarden((s) => s.placing)
   const dragging = useGarden((s) => s.dragging)
+  const view = useGarden((s) => s.view)
+  const live = useLive()
   const press = useRef<{ id: string; x: number; z: number; moved: boolean } | undefined>(undefined)
   if (!g) return null
 
@@ -499,8 +603,8 @@ function Scene() {
   return (
     <>
       <Cameras g={g} />
-      <Sun g={g} />
-      {g.kind !== 'indoor' && <fog attach="fog" args={['#d4dde2', Math.max(g.size.w, g.size.d) * 2 + 8, Math.max(g.size.w, g.size.d) * 7 + 40]} />}
+      {live ? <SimSun g={g} /> : <Sun g={g} />}
+      {g.kind !== 'indoor' && view === '3d' && <fog attach="fog" args={['#d4dde2', Math.max(g.size.w, g.size.d) * 2 + 8, Math.max(g.size.w, g.size.d) * 7 + 40]} />}
       <group onPointerMove={onMove} onPointerDown={onDown} onPointerUp={onUp} onClick={onClick} onPointerLeave={() => usePointer.getState().set(0, 0, false)}>
         <Ground kind={g.kind} w={g.size.w} d={g.size.d} />
         {top.map((it) => (
@@ -515,7 +619,15 @@ function Scene() {
       {g.kind === 'greenhouse' && <ThingModel thing="greenhouse" w={g.size.w + 0.2} d={g.size.d + 0.2} h={2.5} look="alu" />}
       <Selection g={g} />
       <Pipes g={g} />
+      <Cables />
+      {live && (
+        <>
+          <SimFx g={g} />
+          <Gauges g={g} />
+        </>
+      )}
       <group>{placing ? <Ghost g={g} /> : <DragGhost g={g} />}</group>
+      <ZoomToSpots />
       <PlaceSmart g={g} />
       <DragSmart g={g} />
     </>
@@ -525,6 +637,8 @@ function Scene() {
 let holdCamera: (on: boolean) => void = () => {}
 function CameraHold() {
   const controls = useThree((s) => s.controls) as { enabled: boolean } | null
+  const get = useThree((s) => s.get)
+  if (typeof window !== 'undefined') (window as unknown as { __three: unknown }).__three = get // dev/test helper
   holdCamera = (on) => {
     if (controls) controls.enabled = !on
   }

@@ -61,6 +61,8 @@ export interface SmartPart {
   /** colour of its picture placeholder */
   color: string
   isBoard?: boolean
+  /** a tiny helper (resistor, diode, fuse) the auto-wirer adds; never shown in the parts list */
+  helper?: boolean
   /** a controller or driver that sensors/actuators connect to */
   role?: 'controller' | 'driver' | 'power' | 'sensor' | 'actuator' | 'box'
 }
@@ -212,6 +214,28 @@ export const smartParts: SmartPart[] = [
     id: 'enclosure', catalogId: 'enclosure-ip65', name: 'Weatherproof box', group: 'power', size: { w: 0.32, d: 0.22, h: 0.13 },
     mount: { kind: 'ground', none: 'The box goes on the ground.' }, role: 'box', color: '#9AA0A6',
     does: 'A splash-proof box with a clear lid that keeps boards and relays dry.', measures: 'Holds boards, relays and power', hint: 'Keeps it dry',
+  },
+
+  // ---------------- helpers (added by auto-wire, never listed in the sidebar) ----------------
+  {
+    id: 'helper-pullup', catalogId: 'resistor-4k7', name: '4.7 kΩ pull-up resistor', group: 'power', size: { w: 0.012, d: 0.005, h: 0.004 }, helper: true,
+    mount: { kind: 'dry-box', none: 'Resistors stay dry in a box.' }, role: 'driver', color: '#D7C9A3',
+    does: 'A tiny resistor that keeps a sensor wire steady so the board reads it cleanly.', measures: 'Pull-up for a one-wire sensor', hint: 'Added for you',
+  },
+  {
+    id: 'helper-gate-resistor', catalogId: 'resistor-10k', name: '10 kΩ gate resistor', group: 'power', size: { w: 0.012, d: 0.005, h: 0.004 }, helper: true,
+    mount: { kind: 'dry-box', none: 'Resistors stay dry in a box.' }, role: 'driver', color: '#D7C9A3',
+    does: 'Keeps a MOSFET switch off while the board starts up.', measures: 'Keeps the switch off at boot', hint: 'Added for you',
+  },
+  {
+    id: 'helper-diode', catalogId: 'diode-1n4007', name: 'Flyback diode', group: 'power', size: { w: 0.01, d: 0.004, h: 0.004 }, helper: true,
+    mount: { kind: 'dry-box', none: 'Diodes stay dry in a box.' }, role: 'driver', color: '#1B1B1B',
+    does: 'Soaks up the voltage spike when a pump or valve switches off, so it cannot hurt your board.', measures: 'Protects against spikes', hint: 'Added for you',
+  },
+  {
+    id: 'helper-fuse', catalogId: 'fuse-12v-inline', name: '12 V fuse', group: 'power', size: { w: 0.03, d: 0.012, h: 0.012 }, helper: true,
+    mount: { kind: 'dry-box', none: 'Fuses stay dry in a box.' }, role: 'driver', color: '#D84315',
+    does: 'Cuts the power if something draws far too much current, so wires cannot overheat.', measures: 'Protects the 12 V wiring', hint: 'Added for you',
   },
 ]
 

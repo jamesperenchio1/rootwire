@@ -38,3 +38,22 @@ body {
     linear-gradient(to bottom, color-mix(in srgb, var(--on-surface) 6%, transparent) 1px, transparent 1px);
   background-size: 24px 24px;
 }
+
+/* phones: every button, slider and menu in the panels is at least 40px to hit with a thumb */
+@media (max-width: 767px) {
+  aside button,
+  aside select,
+  header button,
+  main > button {
+    min-height: 40px;
+    min-width: 40px;
+  }
+  aside input[type='range'],
+  header input[type='range'] {
+    min-height: 40px;
+  }
+  aside input[type='checkbox'] {
+    min-width: 24px;
+    min-height: 24px;
+  }
+}

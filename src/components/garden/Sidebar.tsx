@@ -21,6 +21,16 @@ import { type Tab, useGarden } from '@/lib/store'
 import { useThumbs } from '@/lib/thumbs'
 import { Today } from './Today'
 
+/** on phones the sheet covers the garden, so picking something folds it away to let you tap the garden */
+const onPhone = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches
+function usePick() {
+  const place = useGarden((s) => s.place)
+  return (p: Parameters<typeof place>[0]) => {
+    place(p)
+    if (p && onPhone()) useGarden.setState({ tab: undefined })
+  }
+}
+
 const TABS: { id: Tab; label: string; Icon: typeof PlantIcon }[] = [
   { id: 'plants', label: 'Plants', Icon: PlantIcon },
   { id: 'beds', label: 'Beds & pots', Icon: FlowerTulipIcon },
@@ -62,7 +72,7 @@ function PlantsPanel({ onInfo }: { onInfo: (id: string) => void }) {
   const [q, setQ] = useState('')
   const [f, setF] = useState('all')
   const placing = useGarden((s) => s.placing)
-  const place = useGarden((s) => s.place)
+  const place = usePick()
   const list = useMemo(() => {
     const t = FILTERS.find((x) => x.id === f) ?? FILTERS[0]
     const s = q.trim().toLowerCase()
@@ -89,14 +99,14 @@ function PlantsPanel({ onInfo }: { onInfo: (id: string) => void }) {
               <button type="button" className="block w-full text-left" onClick={() => place(on ? undefined : { kind: 'plant', id: p.id })}>
                 <PlantPhoto plant={p} className="aspect-square" />
                 <div className="p-1.5">
-                  <div className="truncate text-sm leading-tight font-semibold">{p.common}</div>
+                  <div className="line-clamp-2 min-h-[2.1em] text-sm leading-tight font-semibold">{p.common}</div>
                   <div className="font-mono text-[10px] opacity-60">
                     {p.category === 'tree' ? `${Math.round(p.heightCm / 100)} m tall` : `${daysToHarvest(p)} days · ${p.spacingCm} cm`}
                   </div>
                 </div>
               </button>
-              <button type="button" aria-label={`About ${p.common}`} onClick={() => onInfo(p.id)} className="absolute top-1.5 right-1.5 rounded-full border-2 border-ink bg-white/90 p-0.5">
-                <InfoIcon size={14} weight="bold" />
+              <button type="button" aria-label={`About ${p.common}`} onClick={() => onInfo(p.id)} className="absolute top-1 right-1 flex h-10 w-10 items-center justify-center rounded-full md:top-1.5 md:right-1.5 md:h-auto md:w-auto md:border-2 md:border-ink md:bg-white/90 md:p-0.5">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-ink bg-white/90 md:h-auto md:w-auto md:border-0 md:bg-transparent"><InfoIcon size={14} weight="bold" /></span>
               </button>
             </div>
           )
@@ -125,15 +135,18 @@ export function ThingPic({ id, className = '' }: { id: string; className?: strin
 
 function ThingsPanel({ group }: { group: ThingGroup }) {
   const placing = useGarden((s) => s.placing)
-  const place = useGarden((s) => s.place)
+  const place = usePick()
   const connecting = useGarden((s) => !!s.connecting)
   const connect = useGarden((s) => s.connect)
   return (
-    <div className="grid auto-rows-max grid-cols-2 gap-2 overflow-y-auto pb-4">
+    <div className="grid h-full auto-rows-max grid-cols-2 gap-2 overflow-y-auto pb-4">
       {group === 'water' && (
         <button
           type="button"
-          onClick={() => connect(connecting ? undefined : {})}
+          onClick={() => {
+            connect(connecting ? undefined : {})
+            if (!connecting && onPhone()) useGarden.setState({ tab: undefined })
+          }}
           className={`col-span-2 flex items-center justify-center gap-2 rounded-xl border-2 border-ink px-3 py-2.5 text-left font-semibold shadow-[var(--shadow-tile)] ${connecting ? 'bg-ink text-paper' : 'bg-sky-200'}`}
         >
           <DropIcon size={22} weight="fill" />
@@ -182,7 +195,7 @@ export function SmartPic({ id, className = '' }: { id: string; className?: strin
 function SmartPanel() {
   const [group, setGroup] = useState<SmartGroup>('boards')
   const placing = useGarden((s) => s.placing)
-  const place = useGarden((s) => s.place)
+  const place = usePick()
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
       <div className="flex flex-wrap gap-1.5">
@@ -195,7 +208,7 @@ function SmartPanel() {
       <p className="text-xs opacity-70">Tap a part, then tap the garden. It knows where it goes and glows the spots.</p>
       <div className="grid auto-rows-max grid-cols-2 gap-2 overflow-y-auto pb-4">
         {smartParts
-          .filter((p) => p.group === group)
+          .filter((p) => p.group === group && !p.helper)
           .map((p) => {
             const on = placing?.kind === 'smart' && placing.id === p.id
             return (
@@ -234,10 +247,10 @@ export function Sidebar({ onInfo }: { onInfo: (id: string) => void }) {
         ))}
       </nav>
       {tab && (
-        <aside className="pointer-events-auto fixed inset-x-0 bottom-14 z-20 flex h-[55dvh] flex-col gap-3 rounded-t-2xl border-2 border-ink bg-paper p-3 shadow-[var(--shadow-tile)] md:top-20 md:bottom-4 md:left-24 md:h-auto md:w-80 md:rounded-2xl">
+        <aside className="pointer-events-auto fixed inset-x-0 bottom-[4.1rem] z-20 flex h-[55dvh] flex-col gap-3 rounded-t-2xl border-2 border-ink bg-paper p-3 shadow-[var(--shadow-tile)] md:top-20 md:bottom-4 md:left-24 md:h-auto md:w-80 md:rounded-2xl">
           <div className="flex items-center justify-between">
             <h2 className="font-display text-xl font-extrabold">{label}</h2>
-            <button type="button" aria-label="Close" onClick={() => openTab(undefined)} className="rounded-full border-2 border-ink p-1 hover:bg-sprout/40">
+            <button type="button" aria-label="Close" onClick={() => openTab(undefined)} className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-ink hover:bg-sprout/40 md:h-7 md:w-7">
               <XIcon size={14} weight="bold" />
             </button>
           </div>

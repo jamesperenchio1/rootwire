@@ -36,7 +36,7 @@ function WeatherStrip() {
   const rain = wx.days[0]
   return (
     <div className="relative">
-      <button type="button" onClick={() => setOpen((o) => !o)} className="flex items-center gap-2 rounded-full border-2 border-ink bg-white px-2.5 py-1 text-sm font-semibold">
+      <button type="button" onClick={() => setOpen((o) => !o)} className="flex min-h-10 items-center gap-2 rounded-full border-2 border-ink bg-white px-2.5 py-1 text-sm font-semibold sm:min-h-0">
         <Icon size={18} weight="duotone" className="text-copper" />
         {Math.round(wx.now.tempC)}°
         <span className="hidden items-center gap-0.5 md:flex">
@@ -102,7 +102,7 @@ function Settings() {
   const max = KIND_INFO[g.kind].max
   return (
     <div className="relative">
-      <button type="button" aria-label="Garden settings" onClick={() => setOpen((o) => !o)} className="rounded-full border-2 border-ink bg-white p-1.5">
+      <button type="button" aria-label="Garden settings" onClick={() => setOpen((o) => !o)} className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-ink bg-white sm:h-auto sm:w-auto sm:p-1.5">
         <GearSixIcon size={18} />
       </button>
       {open && (
@@ -158,7 +158,7 @@ export function Topbar() {
   const g = useGarden((s) => s.garden)
   const { view, setView, growth, setGrowth, undo, redo, past, future } = useGarden()
   if (!g) return null
-  const seg = (on: boolean) => `px-2.5 py-1 text-xs font-bold ${on ? 'bg-ink text-paper' : 'bg-white'}`
+  const seg = (on: boolean) => `flex min-h-10 min-w-10 items-center justify-center px-2.5 text-xs font-bold sm:min-h-0 sm:min-w-0 sm:py-1 ${on ? 'bg-ink text-paper' : 'bg-white'}`
   return (
     <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-start justify-between gap-2 p-3">
       <div className="pointer-events-auto flex min-w-0 items-center gap-2 rounded-full border-2 border-ink bg-paper py-1 pr-3 pl-1 shadow-[var(--shadow-tile)]">
@@ -191,7 +191,7 @@ export function Topbar() {
             Grown
           </button>
         </div>
-        <button type="button" aria-label="Undo" disabled={!past.length} onClick={undo} className="rounded-full border-2 border-ink bg-white p-1.5 disabled:opacity-40">
+        <button type="button" aria-label="Undo" disabled={!past.length} onClick={undo} className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-ink bg-white disabled:opacity-40 sm:h-auto sm:w-auto sm:p-1.5">
           <ArrowArcLeftIcon size={18} />
         </button>
         <button type="button" aria-label="Redo" disabled={!future.length} onClick={redo} className="hidden rounded-full border-2 border-ink bg-white p-1.5 disabled:opacity-40 sm:block">

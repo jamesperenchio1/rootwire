@@ -69,6 +69,14 @@ function sampled(pipe: Pick<Pipe, 'from' | 'to' | 'bends'>, r: number, hose: boo
   return res
 }
 
+/** the centre line of a pipe as drawn (for the water particles in SimFx) */
+export function pipeCurve(pipe: Pipe, type: PipeType) {
+  const r = type.drawM / 2
+  const pts = sampled(pipe, r, type.kind === 'hose')
+  const curve = new THREE.CatmullRomCurve3(pts.length >= 2 ? pts : [new THREE.Vector3(), new THREE.Vector3(0.01, 0, 0)], false, 'centripetal')
+  return { curve, len: curve.getLength(), r }
+}
+
 function PipeBody({ pipe, type, selected, glow, onClick }: { pipe: Pipe; type: PipeType; selected: boolean; glow: boolean; onClick: (e: ThreeEvent<MouseEvent>) => void }) {
   const r = type.drawM / 2
   const hose = type.kind === 'hose'
@@ -79,7 +87,10 @@ function PipeBody({ pipe, type, selected, glow, onClick }: { pipe: Pipe; type: P
     return { curve: c, len: L, geo: new THREE.TubeGeometry(c, Math.max(8, Math.ceil(L / 0.06)), r, 8, false) }
   }, [pipe, r, hose])
   const halo = useMemo(() => (selected ? new THREE.TubeGeometry(curve, Math.max(8, Math.ceil(len / 0.06)), r * 1.5 + 0.008, 8, false) : undefined), [selected, curve, len, r])
+  // thin pipes are hard to hit with a finger or mouse: an invisible fatter tube takes the clicks
+  const hit = useMemo(() => new THREE.TubeGeometry(curve, Math.max(8, Math.ceil(len / 0.1)), Math.max(r * 1.5, 0.06), 6, false), [curve, len, r])
   useEffect(() => () => geo.dispose(), [geo])
+  useEffect(() => () => hit.dispose(), [hit])
   useEffect(() => () => halo?.dispose(), [halo])
 
   // arrows and emitter dots, along the curve
@@ -136,6 +147,9 @@ function PipeBody({ pipe, type, selected, glow, onClick }: { pipe: Pipe; type: P
   const endTan = curve.getTangentAt(1).normalize()
   return (
     <group>
+      <mesh geometry={hit} onClick={onClick}>
+        <meshBasicMaterial visible={false} />
+      </mesh>
       <mesh geometry={geo} castShadow onClick={onClick}>
         <meshStandardMaterial ref={pulse} color={type.color} roughness={type.kind === 'pipe' ? 0.35 : 0.7} metalness={0} emissive={glow ? AMBER : selected ? '#6b4a00' : type.kind === 'hose' ? '#1f7a33' : '#000000'} emissiveIntensity={glow ? 0.8 : selected ? 0.5 : type.kind === 'hose' ? 0.35 : 0} />
       </mesh>

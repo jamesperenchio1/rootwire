@@ -549,6 +549,21 @@ const fuse: PartInput = {
   art: { style: 'passive', w: 40, h: 10, color: '#212121', label: 'FUSE' },
 }
 
+const fuse12: PartInput = {
+  id: 'fuse-12v-inline',
+  name: 'Inline Blade Fuse Holder (12 V DC)',
+  maker: 'Generic',
+  model: 'ATC/ATO blade fuse holder',
+  generic: true,
+  category: 'protection',
+  pins: [
+    { name: '1', role: 'passive' },
+    { name: '2', role: 'passive' },
+  ],
+  physics: { ratingA: 5 },
+  art: { style: 'passive', w: 30, h: 12, color: '#D84315', label: 'FUSE' },
+}
+
 const rcd: PartInput = {
   id: 'rcd-30ma',
   name: '30 mA RCD / GFCI (2-pole)',
@@ -822,6 +837,7 @@ export const parts: PartInput[] = [
   lrs(4.5, 24, 100),
   buck,
   fuse,
+  fuse12,
   rcd,
   mainsInlet,
   resistor(4700, '4K7'),

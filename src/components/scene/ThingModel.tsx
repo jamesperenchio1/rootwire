@@ -108,7 +108,7 @@ function Row({ w, d, look }: { w: number; d: number; look?: string }) {
   return <mesh geometry={geo} material={mat} receiveShadow castShadow />
 }
 
-function Tank({ w, d, h, look, see }: { w: number; d: number; h: number; look?: string; see?: boolean }) {
+function Tank({ w, d, h, look, see, live }: { w: number; d: number; h: number; look?: string; see?: boolean; live?: boolean }) {
   const clear = look === 'clear' || !!see
   return (
     <group>
@@ -121,7 +121,7 @@ function Tank({ w, d, h, look, see }: { w: number; d: number; h: number; look?: 
           depthWrite={!clear}
         />
       </RoundedBox>
-      {clear && (
+      {clear && !live && (
         <mesh position={[0, h * 0.35, 0]}>
           <boxGeometry args={[w * 0.94, h * 0.7, d * 0.94]} />
           <meshStandardMaterial color="#3E8FC4" transparent opacity={0.4} roughness={0.1} />
@@ -135,7 +135,7 @@ function Tank({ w, d, h, look, see }: { w: number; d: number; h: number; look?: 
   )
 }
 
-function Barrel({ w, h, look, see }: { w: number; h: number; look?: string; see?: boolean }) {
+function Barrel({ w, h, look, see, live }: { w: number; h: number; look?: string; see?: boolean; live?: boolean }) {
   const oak = look === 'oak'
   const wood = usePbr('wood', [3, 1], { tint: '#A06C44' })
   const geo = useMemo(() => {
@@ -152,7 +152,7 @@ function Barrel({ w, h, look, see }: { w: number; h: number; look?: string; see?
       <mesh geometry={geo} castShadow={!see} receiveShadow material={oak && !see ? wood : undefined}>
         {see ? <meshStandardMaterial color="#CFE6EE" roughness={0.15} transparent opacity={0.32} depthWrite={false} side={D} /> : !oak && <meshStandardMaterial color="#3E6B3A" roughness={0.6} />}
       </mesh>
-      {see && (
+      {see && !live && (
         <mesh position={[0, h * 0.33, 0]}>
           <cylinderGeometry args={[w * 0.45, w * 0.45, h * 0.66, 24]} />
           <meshStandardMaterial color="#3E8FC4" transparent opacity={0.45} roughness={0.1} />
@@ -369,7 +369,7 @@ function Bench({ w, d, h, look }: { w: number; d: number; h: number; look?: stri
   )
 }
 
-function Bucket({ w, h, look, see }: { w: number; h: number; look?: string; see?: boolean }) {
+function Bucket({ w, h, look, see, live }: { w: number; h: number; look?: string; see?: boolean; live?: boolean }) {
   const c = see ? '#CFE6EE' : lookColor(look, '#1E1E1E')
   return (
     <group>
@@ -377,7 +377,7 @@ function Bucket({ w, h, look, see }: { w: number; h: number; look?: string; see?
         <cylinderGeometry args={[w / 2, w * 0.42, h, 28]} />
         <meshStandardMaterial color={c} roughness={see ? 0.15 : 0.5} transparent={see} opacity={see ? 0.32 : 1} depthWrite={!see} side={see ? D : THREE.FrontSide} />
       </mesh>
-      {see && (
+      {see && !live && (
         <mesh position={[0, h * 0.33, 0]}>
           <cylinderGeometry args={[w * 0.44, w * 0.4, h * 0.66, 24]} />
           <meshStandardMaterial color="#3E8FC4" transparent opacity={0.45} roughness={0.1} />
@@ -446,7 +446,8 @@ function Tower({ w, h }: { w: number; h: number }) {
 
 /** Renders a catalog thing at the origin, sitting on y=0 */
 /** `see`: show the inside of a tank or bucket (it holds smart parts and is selected) */
-export function ThingModel({ thing, w, d, h, look, see }: { thing: string; w: number; d: number; h: number; look?: string; see?: boolean }) {
+/** `live`: the simulation draws the water inside (the fixed blue block is left out) */
+export function ThingModel({ thing, w, d, h, look, see, live }: { thing: string; w: number; d: number; h: number; look?: string; see?: boolean; live?: boolean }) {
   switch (thing) {
     case 'pot-s':
     case 'pot-m':
@@ -460,15 +461,15 @@ export function ThingModel({ thing, w, d, h, look, see }: { thing: string; w: nu
     case 'row':
       return <Row w={w} d={d} look={look} />
     case 'dwc-bucket':
-      return <Bucket w={w} h={h} look={look} see={see} />
+      return <Bucket w={w} h={h} look={look} see={see} live={live} />
     case 'nft-channel':
       return <Nft w={w} d={d} h={h} />
     case 'tower':
       return <Tower w={w} h={h} />
     case 'tank':
-      return <Tank w={w} d={d} h={h} look={look} see={see} />
+      return <Tank w={w} d={d} h={h} look={look} see={see} live={live} />
     case 'rain-barrel':
-      return <Barrel w={w} h={h} look={look} see={see} />
+      return <Barrel w={w} h={h} look={look} see={see} live={live} />
     case 'tap':
       return <Tap h={h} />
     case 'watering-can':

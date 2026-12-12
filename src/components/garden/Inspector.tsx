@@ -1,5 +1,7 @@
 'use client'
-import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, InfoIcon, LightningIcon, SparkleIcon, TrashIcon, XIcon } from '@phosphor-icons/react'
+import { LiveStats } from '@/components/play/LiveStats'
+import { useLive } from '@/lib/play'
+import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, CircuitryIcon, InfoIcon, LightningIcon, SparkleIcon, TrashIcon, XIcon } from '@phosphor-icons/react'
 import { useMemo } from 'react'
 import { getPlant, plants } from '@/catalog'
 import { getSmart } from '@/catalog/smart'
@@ -10,6 +12,7 @@ import { fillContainer, removeItem, sizeOf, snap } from '@/lib/layout'
 import { overlapping } from '@/lib/placement'
 import { waterPlan } from '@/lib/schedule'
 import { useGarden } from '@/lib/store'
+import { benchBoardFor } from '@/lib/wiring/circuit'
 import { useClimate } from '@/lib/useClimate'
 import { ConnectWaterButton } from './PipeInspector'
 import { PlantPhoto, SmartPic, ThingPic } from './Sidebar'
@@ -51,7 +54,9 @@ export function Inspector({ onInfo }: { onInfo: (id: string) => void }) {
   const edit = useGarden((s) => s.edit)
   const select = useGarden((s) => s.select)
   const say = useGarden((s) => s.say)
+  const openBench = useGarden((s) => s.openBench)
   const wx = useClimate((s) => s.wx)
+  const live = useLive()
   const it = g?.items.find((i) => i.id === id)
   const kids = useMemo(() => (g && it ? g.items.filter((i) => i.parent === it.id && i.thing === 'plant') : []), [g, it])
   const smartKids = useMemo(() => (g && it ? g.items.filter((i) => i.parent === it.id && getSmart(i.thing)) : []), [g, it])
@@ -72,11 +77,13 @@ export function Inspector({ onInfo }: { onInfo: (id: string) => void }) {
     })
 
   const shell = (body: React.ReactNode) => (
-    <aside className="pointer-events-auto fixed inset-x-0 bottom-14 z-30 flex max-h-[55dvh] flex-col gap-3 overflow-y-auto rounded-t-2xl border-2 border-ink bg-paper p-3 shadow-[var(--shadow-tile)] md:top-20 md:right-3 md:bottom-auto md:left-auto md:max-h-[calc(100dvh-6rem)] md:w-72 md:rounded-2xl">
-      <button type="button" aria-label="Close" onClick={() => select(undefined)} className="absolute top-3 right-3 z-10 rounded-full border-2 border-ink bg-paper p-1">
+    <aside className="pointer-events-auto fixed inset-x-0 bottom-[4.1rem] z-30 flex max-h-[55dvh] flex-col gap-3 overflow-y-auto rounded-t-2xl border-2 border-ink bg-paper p-3 shadow-[var(--shadow-tile)] md:top-20 md:right-3 md:bottom-auto md:left-auto md:max-h-[calc(100dvh-6rem)] md:w-72 md:rounded-2xl">
+      <button type="button" aria-label="Close" onClick={() => select(undefined)} className="absolute top-2 right-2 z-10 flex h-10 w-10 items-center justify-center rounded-full border-2 border-ink bg-paper md:top-3 md:right-3 md:h-7 md:w-7">
         <XIcon size={12} weight="bold" />
       </button>
+      {live && it.thing !== 'plant' && <LiveStats id={it.id} />}
       {body}
+      {live && it.thing === 'plant' && <LiveStats id={it.id} />}
     </aside>
   )
 
@@ -155,6 +162,19 @@ export function Inspector({ onInfo }: { onInfo: (id: string) => void }) {
           </div>
         )}
         <ConnectWaterButton itemId={it.id} />
+        {sm.role !== 'box' && (
+          <button
+            type="button"
+            onClick={() => {
+              const b = benchBoardFor(g, it.id)
+              if (b) openBench(b)
+              else say('Add a brain board first, then you can wire this to it.', true)
+            }}
+            className="flex items-center justify-center gap-1 rounded-full border-2 border-ink bg-sprout/60 px-3 py-1.5 text-sm font-semibold"
+          >
+            <CircuitryIcon size={16} /> Wire it
+          </button>
+        )}
         {!parent && (
           <div className="flex gap-2">
             <button type="button" onClick={() => rotate(-Math.PI / 2)} className="flex flex-1 items-center justify-center gap-1 rounded-full border-2 border-ink bg-white px-2 py-1.5 text-sm font-semibold">

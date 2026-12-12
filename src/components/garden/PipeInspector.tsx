@@ -16,7 +16,7 @@ export function ConnectBar() {
   const connect = useGarden((s) => s.connect)
   if (!c) return null
   return (
-    <div className="pointer-events-auto fixed top-20 left-1/2 z-30 flex max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-full border-2 border-ink bg-ink py-1.5 pr-1.5 pl-4 text-sm font-semibold text-paper shadow-[var(--shadow-tile)]">
+    <div className="pointer-events-auto fixed top-20 left-1/2 z-30 flex w-max max-w-[94vw] -translate-x-1/2 items-center gap-2 rounded-3xl border-2 border-ink bg-ink py-1.5 pr-1.5 pl-4 text-sm font-semibold text-paper shadow-[var(--shadow-tile)]">
       <span>
         {c.from ? (
           <>
@@ -28,7 +28,7 @@ export function ConnectBar() {
           </>
         )}
       </span>
-      <button type="button" onClick={() => connect(undefined)} className="flex items-center gap-1 rounded-full bg-paper px-2.5 py-1 text-xs text-ink">
+      <button type="button" onClick={() => connect(undefined)} className="flex min-h-10 shrink-0 items-center gap-1 rounded-full bg-paper px-3 py-1 text-xs text-ink md:min-h-0">
         <XIcon size={12} weight="bold" /> {c.from ? 'Cancel' : 'Done'}
       </button>
     </div>
@@ -76,8 +76,8 @@ export function PipeInspector() {
   const waters = Object.entries(res?.delivers ?? {}).filter(([, v]) => v > 0.005)
 
   return (
-    <aside className="pointer-events-auto fixed inset-x-0 bottom-14 z-30 flex max-h-[55dvh] flex-col gap-3 overflow-y-auto rounded-t-2xl border-2 border-ink bg-paper p-3 shadow-[var(--shadow-tile)] md:top-20 md:right-3 md:bottom-auto md:left-auto md:max-h-[calc(100dvh-6rem)] md:w-72 md:rounded-2xl">
-      <button type="button" aria-label="Close" onClick={() => selectPipe(undefined)} className="absolute top-3 right-3 z-10 rounded-full border-2 border-ink bg-paper p-1">
+    <aside className="pointer-events-auto fixed inset-x-0 bottom-[4.1rem] z-30 flex max-h-[55dvh] flex-col gap-3 overflow-y-auto rounded-t-2xl border-2 border-ink bg-paper p-3 shadow-[var(--shadow-tile)] md:top-20 md:right-3 md:bottom-auto md:left-auto md:max-h-[calc(100dvh-6rem)] md:w-72 md:rounded-2xl">
+      <button type="button" aria-label="Close" onClick={() => selectPipe(undefined)} className="absolute top-2 right-2 z-10 flex h-10 w-10 items-center justify-center rounded-full border-2 border-ink bg-paper md:top-3 md:right-3 md:h-7 md:w-7">
         <XIcon size={12} weight="bold" />
       </button>
       <div className="pr-6">

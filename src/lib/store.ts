@@ -4,8 +4,10 @@ import { produce } from 'immer'
 import { create } from 'zustand'
 import { Garden, type Item } from '@/model/garden'
 import { reattachPipes } from './pipes'
+import { pruneWiring } from './wiring/apply'
 
 const KEY = 'rootwire:garden'
+const onPhone = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches
 const LIMIT = 100
 
 export type Tab = 'plants' | 'beds' | 'hydro' | 'water' | 'structures' | 'smart' | 'today'
@@ -32,6 +34,9 @@ interface State {
   growth: 'now' | 'grown'
   toast?: { text: string; at: number; bad?: boolean }
   setGrowth: (g: 'now' | 'grown') => void
+  /** the board whose wiring bench is open (an item id) */
+  bench?: string
+  openBench: (boardId?: string) => void
   say: (text: string, bad?: boolean) => void
 
   load: () => Promise<void>
@@ -63,6 +68,7 @@ export const useGarden = create<State>((set, get) => ({
   growth: 'grown',
   setGrowth: (growth) => set({ growth }),
   say: (text, bad) => set({ toast: { text, bad, at: Date.now() } }),
+  openBench: (bench) => set({ bench, placing: undefined, connecting: undefined }),
 
   load: async () => {
     const raw = await idbGet(KEY).catch(() => undefined)
@@ -79,6 +85,7 @@ export const useGarden = create<State>((set, get) => ({
     const next = produce(g, (d) => {
       fn(d)
       reattachPipes(d)
+      pruneWiring(d)
       d.updatedAt = new Date().toISOString()
     })
     if (next === g) return
@@ -99,11 +106,12 @@ export const useGarden = create<State>((set, get) => ({
     save(next)
     set({ garden: next, past: [...past, garden], future: future.slice(1) })
   },
-  select: (id) => set({ selected: id, selectedPipe: undefined, placing: id ? undefined : get().placing }),
-  selectPipe: (id) => set({ selectedPipe: id, selected: undefined, placing: undefined }),
+  // on phones the picker sheet and the inspector share the bottom of the screen: only one at a time
+  select: (id) => set({ selected: id, selectedPipe: undefined, placing: id ? undefined : get().placing, ...(id && onPhone() ? { tab: undefined } : {}) }),
+  selectPipe: (id) => set({ selectedPipe: id, selected: undefined, placing: undefined, ...(id && onPhone() ? { tab: undefined } : {}) }),
   connect: (c) => set({ connecting: c, placing: undefined, selected: c ? undefined : get().selected, selectedPipe: c ? undefined : get().selectedPipe }),
   place: (p) => set({ placing: p, selected: undefined, selectedPipe: undefined, connecting: undefined }),
-  openTab: (t) => set({ tab: get().tab === t ? undefined : t }),
+  openTab: (t) => set({ tab: get().tab === t ? undefined : t, ...(t && onPhone() ? { selected: undefined, selectedPipe: undefined } : {}) }),
   setView: (v) => set({ view: v }),
   setDragging: (id) => set({ dragging: id }),
 }))

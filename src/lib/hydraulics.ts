@@ -578,7 +578,7 @@ export function solveNetwork(g: Garden, state: WaterState): Solution {
     let cur = residual(H)
     let it = 0
     for (; it < 120 && cur.norm > 1e-10; it++) {
-      if (process.env.HDBG) process.stderr.write(`it ${it} norm ${cur.norm}\n`)
+      if (typeof process !== 'undefined' && process.env?.HDBG) process.stderr.write(`it ${it} norm ${cur.norm}\n`)
       const diag = new Array<number>(list.length).fill(1e-12)
       const adj = list.map(() => new Map<number, number>())
       edges.forEach((e, k) => {
