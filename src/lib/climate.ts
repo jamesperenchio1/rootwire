@@ -72,7 +72,7 @@ export function weather(lat: number, lon: number): Promise<Weather> {
       '&current=temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,weather_code,uv_index,is_day,soil_moisture_3_to_9cm' +
       '&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,et0_fao_evapotranspiration,uv_index_max,weather_code' +
       '&timezone=auto&forecast_days=7&past_days=3'
-    const r = await fetch(url)
+    const r = await fetch(url, { signal: AbortSignal.timeout(9000) })
     if (!r.ok) throw new Error(`weather ${r.status}`)
     const j = await r.json()
     const d = j.daily
@@ -111,7 +111,7 @@ export function air(lat: number, lon: number): Promise<Air> {
     const url =
       `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}` +
       '&current=us_aqi,pm2_5,pm10,ozone,alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,olive_pollen,ragweed_pollen&timezone=auto'
-    const r = await fetch(url)
+    const r = await fetch(url, { signal: AbortSignal.timeout(9000) })
     if (!r.ok) throw new Error(`air ${r.status}`)
     const c = (await r.json()).current ?? {}
     const pollen = ['alder', 'birch', 'grass', 'mugwort', 'olive', 'ragweed']
@@ -207,7 +207,7 @@ export function frost(lat: number, lon: number): Promise<Frost & { fetchedAt: nu
     const url =
       `https://archive-api.open-meteo.com/v1/archive?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}` +
       `&start_date=${y - 10}-01-01&end_date=${y - 1}-12-31&daily=temperature_2m_min&timezone=auto`
-    const r = await fetch(url)
+    const r = await fetch(url, { signal: AbortSignal.timeout(9000) })
     if (!r.ok) throw new Error(`history ${r.status}`)
     const j = await r.json()
     return { ...frostStats(j.daily.time, j.daily.temperature_2m_min, lat), fetchedAt: Date.now() }

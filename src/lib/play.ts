@@ -22,6 +22,9 @@ interface PlayUi {
   /** the virtual gardener (waters by hand when plants are very dry) */
   gardener: boolean
   setGardener: (on: boolean) => void
+  /** real code (M4): what the emulators are doing, in plain words, and whether a build is under way */
+  emuNotes: string[]
+  emuBusy: boolean
   /** leave play mode: the editor goes back to its normal look */
   clear: () => void
 }
@@ -31,6 +34,8 @@ export const usePlay = create<PlayUi>((set) => ({
   setFeed: (feedOpen) => set({ feedOpen }),
   flyTo: (id) => set((s) => ({ fly: { id, n: (s.fly?.n ?? 0) + 1 } })),
   gardener: true,
+  emuNotes: [],
+  emuBusy: false,
   setGardener: (gardener) => set({ gardener }),
   clear: () => set({ snap: undefined }),
 }))
@@ -59,13 +64,41 @@ export function loadOpts(startMs?: number): LoadOptions {
 let loaded: Garden | undefined
 export const loadedGarden = () => loaded
 
+/**
+ * Load the garden into the sim. A garden in code mode first gets its boards' programs ready (the Uno sketch is compiled in
+ * the browser); boards that cannot run real code are left to the rule runner and the notes say why.
+ */
+async function loadGarden(g: Garden, startMs?: number) {
+  const o = loadOpts(startMs)
+  if (g.program.mode === 'code') {
+    usePlay.setState({ emuBusy: true })
+    try {
+      const { prepareEmu } = await import('@/engine/emu/prepare')
+      const { browserCompile } = await import('@/engine/emu/browserCompile')
+      const p = await prepareEmu(g, { startMs: startMs ?? Date.now(), compile: browserCompile })
+      o.emuPrograms = p.programs
+      usePlay.setState({ emuNotes: p.notes })
+    } catch (e) {
+      usePlay.setState({ emuNotes: [`Real code could not start (${e instanceof Error ? e.message : 'unknown error'}); the rule runner is used.`] })
+    }
+    usePlay.setState({ emuBusy: false })
+  } else if (usePlay.getState().emuNotes.length) usePlay.setState({ emuNotes: [] })
+  if (loaded !== g) return false // stopped or edited while we were busy
+  useSim.getState().load(g, o)
+  return true
+}
+
 export function startSim(speed?: number, startMs?: number) {
   const g = useGarden.getState().garden
   if (!g) return
   const sim = useSim.getState()
   if (!sim.ready && !usePlay.getState().snap) {
     loaded = g
-    sim.load(g, loadOpts(startMs))
+    if (g.program.mode === 'code') {
+      void loadGarden(g, startMs).then((ok) => ok && useSim.getState().play(speed))
+      return
+    }
+    void loadGarden(g, startMs)
   }
   sim.play(speed)
 }
@@ -82,7 +115,15 @@ export function reloadSim() {
   const wasRunning = sim.running
   const speed = sim.speed
   loaded = g
-  sim.load(g, loadOpts(snap.time))
+  if (g.program.mode === 'code') {
+    void loadGarden(g, snap.time).then((ok) => {
+      if (!ok) return
+      if (wasRunning) useSim.getState().play(speed)
+      else useSim.getState().setSpeed(speed)
+    })
+    return
+  }
+  void loadGarden(g, snap.time)
   if (wasRunning) sim.play(speed)
   else sim.setSpeed(speed)
 }

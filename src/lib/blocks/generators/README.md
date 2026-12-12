@@ -1,13 +1,18 @@
-# Block generators (hook for M4)
+# Block generators
 
-One block program, several outputs. Today there is one generator, `../toRules.ts`, which turns the saved
-Blockly workspace JSON into the simulator's Rule IR. M4 adds the real-code ones next to it:
+One block program, several outputs. All of them read the same Rule IR (`src/engine/rules.ts`, the reference semantics):
 
 | Generator | Output | Runs in |
 |---|---|---|
-| `toRules` (done) | `Rule[]` (`src/engine/rules.ts`) | the simulator, beginners |
-| `arduino.ts` (M4) | Arduino C++ sketch | avr8js (Uno), exported `.ino` |
-| `micropython.ts` (M4) | MicroPython `main.py` | rp2040js (Pico), ESP32/Pico flash |
+| `../toRules.ts` | `Rule[]` | the simulator's rule runner (default, beginners) |
+| `arduino.ts` | Arduino C++ `.ino` (Uno, ESP32) | avr8js in Play for the Uno; exported `.ino` for both |
+| `micropython.ts` | MicroPython `main.py` (Pico, ESP32) | rp2040js in Play for the Pico; exported for both |
+
+`codeFor(garden, boardId, { lang })` is the one call the UI and the emulator use: it returns the user's hand-edited source
+(`program.source[key]`, see `sourceKey`) or the generated code, plus the resolved hardware (`hw.ts`: pins from the wiring
+bench, per-part sensor and relay details) and plain-English issues. Emulator side: `src/engine/emu/` (`prepare.ts` builds the
+programs for Play, `hub.ts` runs them inside the engine step). Snapshots of every kit and recipe are in `__snapshots__/`;
+`pnpm test -u` after an intentional generator change.
 
 ## Contract
 

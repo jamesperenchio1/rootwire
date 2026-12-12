@@ -135,6 +135,8 @@ export interface Snapshot {
   totals: { mainsL: number; rainL: number; runoffL: number; pumpedL: number; energyWh: number }
   /** frames/ticks computed so far (for debugging and tests) */
   steps: number
+  /** text printed by emulated boards (real code mode) since the previous snapshot */
+  serial?: { board: string; text: string }[]
 }
 
 /* =========================================================================================
@@ -414,6 +416,10 @@ export interface World {
   plantAcc: number
   /** run sessions for the "pump ran 12 s" events */
   sessions: Record<string, RunSession>
+  /** emulated boards (real code mode). Left out = the rule runner drives everything */
+  emu?: import('./emu/hub').EmuHub
+  /** serial output of emulated boards not yet sent in a snapshot */
+  serialOut: { board: string; text: string }[]
   /** events ring buffer */
   events: SimEvent[]
   seq: number
@@ -441,6 +447,10 @@ export interface World {
   /** amps drawn per supply in the last step */
   psuAmps: Record<string, number>
   /** a temporary weather override from poke('@weather') */
+  /** fleece over the outdoor plants until this time (ms) */
+  cover?: { until: number }
+  /** next time to look ahead for frost (ms) */
+  frostCheckT: number
   wxOverride?: { until: number; patch: Partial<import('./weather').Wx> }
   /** lights that are on (for on/off events) */
   lightOn: Record<string, boolean>

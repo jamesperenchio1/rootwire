@@ -15,8 +15,7 @@ async function open(opts = {}) {
     viewport: opts.viewport || DESKTOP,
     hasTouch: !!opts.touch,
     isMobile: !!opts.touch,
-    geolocation: { latitude: 51.5, longitude: -0.12 },
-    permissions: ['geolocation'],
+    ...(opts.noGeo ? {} : { geolocation: { latitude: 51.5, longitude: -0.12 }, permissions: ['geolocation'] }),
   })
   const page = await ctx.newPage()
   const errors = []

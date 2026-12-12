@@ -10,5 +10,12 @@
     "plastic": "https://ambientcg.com/a/Plastic010 (CC0)"
   },
   "sky": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky (CC0)",
-  "electronics-art": "@wokwi/elements (MIT): Arduino Uno, ESP32 DevKit and DHT22 top-side artwork, rendered onto the 3D boards"
+  "electronics-art": "@wokwi/elements (MIT): Arduino Uno, ESP32 DevKit and DHT22 top-side artwork, rendered onto the 3D boards",
+  "real-code": {
+    "avr8js": "https://github.com/wokwi/avr8js (MIT): runs the compiled Arduino Uno sketch",
+    "rp2040js": "https://github.com/wokwi/rp2040js (MIT): runs MicroPython on an emulated Raspberry Pi Pico",
+    "pico-bootrom": "https://github.com/raspberrypi/pico-bootrom (BSD-3-Clause): boot ROM image from the rp2040js demo",
+    "micropython": "https://micropython.org (MIT): the official Raspberry Pi Pico firmware image, downloaded at build time",
+    "avr-gcc-wasm": "@horang-corp/avr-gcc-wasm: AVR GCC and binutils built for WebAssembly, run in the browser to compile Uno sketches. The compiler tools are GPL-3.0-or-later (sources: https://gcc.gnu.org and https://sourceware.org/binutils, see public/avr/THIRD_PARTY_NOTICES.md); avr-libc is BSD-3-Clause. It is loaded only when you run an Uno in code mode and can be left out with ROOTWIRE_NO_AVR=1."
+  }
 }

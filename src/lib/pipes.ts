@@ -9,7 +9,7 @@
  * - `Pipe.auto` pipes are re-routed when one end moves. Dragging a bend turns that off.
  */
 import { getPipeType } from '@/catalog/pipes'
-import { type Port, portsFor, ringPoints, smartWater } from '@/catalog/ports'
+import { bedPath, type Port, portsFor, ringPoints, smartWater } from '@/catalog/ports'
 import { getSmart } from '@/catalog/smart'
 import { getThing } from '@/catalog/things'
 import { type Garden, type Item, type Pipe, type PipeEnd, uid } from '@/model/garden'
@@ -449,7 +449,7 @@ function tailPoints(g: Garden, it: Item, entry: Port | undefined): P3[] {
   const pin = ports.find((p) => p.name === 'in')
   if (!pin || !entry) return []
   if (t.round) return ringPoints(sizeOf(it).w, pin.y).slice(0, 7).map((p) => w(p, p.y))
-  return [w(pin, pin.y)]
+  return bedPath(sizeOf(it).w, sizeOf(it).d, pin.y).slice(0, -1).map((p) => w(p, p.y))
 }
 
 const EMITTER_KINDS = new Set(['drip', 'soaker'])

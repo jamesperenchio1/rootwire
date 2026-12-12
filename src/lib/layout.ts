@@ -18,6 +18,14 @@ export function sizeOf(it: Item): { w: number; d: number; h: number } {
   return { w: it.w ?? t?.size.w ?? 0.5, d: it.d ?? t?.size.d ?? 0.5, h: it.h ?? t?.size.h ?? 0.3 }
 }
 
+/** litres a tank or barrel holds (the catalogue figure, scaled by its size) */
+export function tankLitres(it: Item): number {
+  const t = getThing(it.thing)
+  if (!t?.capacityL) return 0
+  const sz = sizeOf(it)
+  return Math.round(t.capacityL * ((sz.w * sz.d * sz.h) / (t.size.w * t.size.d * t.size.h)))
+}
+
 /** world-space centre of an item (children are relative to their parent, rotated with it) */
 export function worldPos(g: Garden, it: Item): { x: number; z: number; rot: number } {
   if (!it.parent) return { x: it.x, z: it.z, rot: it.rot }

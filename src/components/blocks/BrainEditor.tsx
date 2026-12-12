@@ -8,6 +8,7 @@ import {
   ArrowArcRightIcon,
   BellRingingIcon,
   BookOpenTextIcon,
+  CodeIcon,
   CheckCircleIcon,
   DropIcon,
   FanIcon,
@@ -34,6 +35,7 @@ import { autoName, describeRules } from '@/lib/blocks/say'
 import { toRules } from '@/lib/blocks/toRules'
 import type { WorkspaceJson } from '@/lib/blocks/types'
 import { validate } from '@/lib/blocks/validate'
+import { CodeView } from '@/components/code/CodeView'
 import type { BlocklyApi } from './BlocklyView'
 import type { ToolboxMode } from './toolbox'
 
@@ -68,6 +70,9 @@ function Editor({ board }: { board?: string }) {
   const [recipes, setRecipes] = useState(false)
   const [reading, setReading] = useState(() => !onPhone())
   const [phone] = useState(onPhone)
+  /** the board whose code the Advanced view shows (a brain for the whole garden shows its first board) */
+  const codeBoard = board ?? garden?.items.find((i) => i.thing.startsWith('board-'))?.id
+  const [code, setCode] = useState(() => !!(codeBoard && garden && Object.keys(garden.program.source).some((k) => k === codeBoard || k.startsWith(`${codeBoard}:`))))
   const parts = useMemo(() => (garden ? partsOf(garden) : undefined), [garden])
   const [compiled, setCompiled] = useState(() => (garden && first.current ? toRules(first.current.workspace, { boardId: board }) : { rules: [], issues: [], hats: [] }))
   const [undoState, setUndo] = useState({ u: false, r: false })
@@ -169,7 +174,7 @@ function Editor({ board }: { board?: string }) {
       role="dialog"
       aria-label="Brain editor"
       data-testid="brain-editor"
-      className="fixed inset-0 z-40 flex flex-col border-ink bg-paper md:left-auto md:w-[min(840px,66vw)] md:border-l-2 md:shadow-[-6px_0_0_0_rgba(20,17,15,0.12)]"
+      className={`fixed inset-0 z-40 flex flex-col border-ink bg-paper md:left-auto ${code ? 'md:w-[min(1320px,94vw)]' : 'md:w-[min(840px,66vw)]'} md:border-l-2 md:shadow-[-6px_0_0_0_rgba(20,17,15,0.12)]`}
     >
       <header className="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b-2 border-ink bg-paper px-3 py-2">
         <div className="min-w-0 flex-1 basis-48">
@@ -189,6 +194,20 @@ function Editor({ board }: { board?: string }) {
         <button type="button" onClick={() => setRecipes((o) => !o)} aria-expanded={recipes} data-testid="recipes-toggle" className={`${pill} ${recipes ? 'bg-sun' : 'bg-white'}`}>
           <BookOpenTextIcon size={18} weight="bold" /> Recipes
         </button>
+        {codeBoard && (
+          <button
+            type="button"
+            onClick={() => {
+              flush()
+              setCode((o) => !o)
+            }}
+            aria-pressed={code}
+            data-testid="show-code"
+            className={`${pill} ${code ? 'bg-sun' : 'bg-white'}`}
+          >
+            <CodeIcon size={18} weight="bold" /> {phone ? (code ? 'Blocks' : 'Code') : 'Advanced: show code'}
+          </button>
+        )}
         <div className="flex gap-1">
           <button type="button" aria-label="Undo block change" disabled={!undoState.u} onClick={() => { api.current?.undo(); setUndo({ u: api.current?.canUndo() ?? false, r: api.current?.canRedo() ?? false }) }} className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-ink bg-white disabled:opacity-35 md:h-9 md:w-9">
             <ArrowArcLeftIcon size={18} weight="bold" />
@@ -206,7 +225,8 @@ function Editor({ board }: { board?: string }) {
         </button>
       </header>
 
-      <div className="relative min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+      <div className={`relative min-h-0 flex-1 ${phone && code ? 'hidden' : ''}`}>
         <BlocklyView initial={first.current.workspace} parts={parts} mode={mode} phone={phone} onChange={commit} apiRef={api} />
         {compiled.rules.length === 0 && compiled.issues.length === 0 && (
           <div className="pointer-events-none absolute right-4 bottom-4 left-24 z-10 rounded-2xl border-2 border-dashed border-ink/40 bg-paper/90 p-3 text-center text-sm font-semibold" data-testid="empty-hint">
@@ -272,6 +292,12 @@ function Editor({ board }: { board?: string }) {
             </div>
           </div>
         )}
+      </div>
+      {code && codeBoard && (
+        <div className="min-h-0 flex-1 border-t-2 border-ink md:max-w-[52%] md:min-w-[400px] md:border-t-0 md:border-l-2" data-testid="code-pane">
+          <CodeView board={codeBoard} />
+        </div>
+      )}
       </div>
 
       <section className="border-t-2 border-ink bg-[#FFFDF7]" aria-label="What this program does" data-testid="readback">

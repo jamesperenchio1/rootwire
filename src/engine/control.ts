@@ -31,6 +31,8 @@ export interface Poke {
   rhPct?: number
   cloud?: number
   hours?: number
+  /** `@cover`: protect outdoor plants ~3 C for `hours` (default 12); `cover: false` takes it off */
+  cover?: boolean
   gardener?: boolean
   noise?: number
   gardenerHour?: number
@@ -45,6 +47,14 @@ export function poke(w: World, id: string, p: Poke): void {
     if (p.cloud !== undefined) patch.cloud = p.cloud
     w.wxOverride = Object.keys(patch).length ? { until: w.t + (p.hours ?? 3) * 3_600_000, patch } : undefined
     w.nowUntil = 0
+    return
+  }
+  if (id === '@cover') {
+    if (p.cover === false) w.cover = undefined
+    else {
+      w.cover = { until: w.t + (p.hours ?? 12) * 3_600_000 }
+      emit(w, 'Fleece is over the plants. It keeps the frost off, about 3 °C warmer.', 'good')
+    }
     return
   }
   if (id === '@options') {

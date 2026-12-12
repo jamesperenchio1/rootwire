@@ -7,7 +7,9 @@
 import { getSmart } from '@/catalog/smart'
 import { getThing } from '@/catalog/things'
 import { type Garden, type Item, uid } from '@/model/garden'
-import { sizeOf, worldPos } from './layout'
+import { sizeOf, tankLitres, worldPos } from './layout'
+import type { Day } from './climate'
+import { areaM2, waterPlan } from './schedule'
 import { freeGroundNear, itemsFor, validSpots } from './mount'
 import { connectPipe } from './pipes'
 import { autowireGarden } from './wiring/apply'
@@ -38,6 +40,7 @@ export const KITS: KitInfo[] = [
 ]
 export const kitsFor = (thing: string) => KITS.filter((k) => k.applies(thing))
 
+const round3 = (n: number) => Math.round(n * 1000) / 1000
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z)
 
 /** put a smart part in a specific host (a spot whose parent is that host), if one is free */
@@ -64,15 +67,46 @@ function boxNear(g: Garden, x: number, z: number, added: string[]): Item | undef
   return box
 }
 
-function tankNear(g: Garden, x: number, z: number, added: string[], bedHalfD: number): Item | undefined {
+/** real tank sizes, litres */
+export const TANK_SIZES = [60, 120, 200, 500, 1000]
+/** a mild, ordinary growing day: how much water a bed loses */
+const TYPICAL_ET0_MM = 4.5
+/** the tank should last this many days with no refill */
+const TANK_DAYS = 7
+/** a new tank starts 70% full (the simulator default) */
+const TANK_FILL = 0.7
+
+/** litres a bed or pot uses on a typical day (FAO-56 plan when it has plants, else a guess for a half-planted bed) */
+export function dailyNeedL(g: Garden, bed: Item): number {
+  const day: Day = { date: new Date().toISOString().slice(0, 10), tMax: 24, tMin: 12, rainMm: 0, rainChance: 0, et0Mm: TYPICAL_ET0_MM, uvMax: 6, code: 0 }
+  try {
+    const plan = waterPlan(g, [day], new Date()).find((p) => p.itemId === bed.id)
+    if (plan && plan.dailyL > 0) return plan.dailyL
+  } catch {
+    /* a plant the catalogue does not know: use the guess below */
+  }
+  const pot = !!getThing(bed.thing)?.round || bed.thing === 'planter'
+  return TYPICAL_ET0_MM * 0.8 * areaM2(bed) * (pot ? 1.15 : 1)
+}
+
+/** the smallest real tank that lasts a week for this bed */
+export function tankSizeFor(g: Garden, bed: Item): number {
+  const need = (dailyNeedL(g, bed) * TANK_DAYS) / TANK_FILL
+  return TANK_SIZES.find((s) => s >= need) ?? (TANK_SIZES[TANK_SIZES.length - 1] as number)
+}
+
+function tankNear(g: Garden, x: number, z: number, added: string[], bedHalfD: number, litres = 60): Item | undefined {
   const near = g.items.filter((i) => !i.parent && (i.thing === 'tank' || i.thing === 'rain-barrel') && dist(i, { x, z }) < 3)
   const existing = near.sort((a, b) => dist(a, { x, z }) - dist(b, { x, z }))[0]
   if (existing) return existing
   const t = getThing('tank')
   if (!t) return undefined
-  const at = freeGroundNear(g, t.size, x, z + bedHalfD + 0.7)
+  // a bigger tank is the same shape, scaled up (volume grows with the cube)
+  const k = Math.cbrt(litres / (t.capacityL ?? 60))
+  const size = { w: t.size.w * k, d: t.size.d * k, h: t.size.h * k }
+  const at = freeGroundNear(g, size, x, z + bedHalfD + 0.5 + size.d / 2)
   if (!at) return undefined
-  const tank: Item = { id: uid('t'), thing: 'tank', x: at.x, z: at.z, rot: 0, look: 'clear' }
+  const tank: Item = { id: uid('t'), thing: 'tank', x: at.x, z: at.z, rot: 0, look: 'clear', ...(k === 1 ? {} : { w: round3(size.w), d: round3(size.d), h: round3(size.h) }) }
   g.items.push(tank)
   added.push(tank.id)
   return tank
@@ -99,7 +133,7 @@ const nameOf = (it: Item) => it.label ?? getThing(it.thing)?.name.toLowerCase() 
 function autoWater(g: Garden, bed: Item): KitResult {
   const added: string[] = []
   const w = worldPos(g, bed)
-  const tank = tankNear(g, w.x, w.z, added, sizeOf(bed).d / 2)
+  const tank = tankNear(g, w.x, w.z, added, sizeOf(bed).d / 2, tankSizeFor(g, bed))
   if (!tank) return { ok: false, say: 'There’s no room for a tank next to it. Make some space and try again.', added }
   const pump = g.items.find((i) => i.parent === tank.id && i.thing === 'pump-submersible') ?? putIn(g, 'pump-submersible', tank, added)
   if (!pump) return { ok: false, say: 'The tank is too small for a pump. Use a bigger tank.', added }
@@ -123,7 +157,8 @@ function autoWater(g: Garden, bed: Item): KitResult {
   g.watering = 'auto'
   const wired = boxed ? wireBoard(g, board, added) : ''
   record(g, 'auto-water', bed.id, added)
-  const bits = ['a tank with a pump at the bottom', 'a soil sensor', boxed ? 'a box with a brain board and a relay' : undefined, piped ? 'a pipe to the bed' : undefined].filter(Boolean)
+  const litres = tankLitres(tank)
+  const bits = [`a ${litres} litre tank with a pump at the bottom`, 'a soil sensor', boxed ? 'a box with a brain board and a relay' : undefined, piped ? 'a pipe to the bed' : undefined].filter(Boolean)
   return { ok: true, say: `Auto-watering ${nameOf(bed)}: added ${bits.join(', ')}${wired}.`, added }
 }
 

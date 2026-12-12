@@ -68,20 +68,36 @@ export function portsFor(thing: string, size: { w: number; d: number; h: number 
         { name: 'far', role: 'in', x: -R * Math.SQRT1_2, y: surfaceY, z: -R * Math.SQRT1_2, dir: 'up' },
       ]
     }
-    const lx = Math.max(0.05, (w - 0.1) / 2)
-    const lz = Math.max(0.05, (d - 0.1) / 2)
-    if (w >= d) {
-      return [
-        { name: 'in', role: 'in', x: -lx, y: surfaceY, z: 0, dir: 'up' },
-        { name: 'far', role: 'in', x: lx, y: surfaceY, z: 0, dir: 'up' },
-      ]
-    }
+    const path = bedPath(w, d, surfaceY)
+    const a = path[0] as { x: number; y: number; z: number }
+    const b = path[path.length - 1] as { x: number; y: number; z: number }
     return [
-      { name: 'in', role: 'in', x: 0, y: surfaceY, z: -lz, dir: 'up' },
-      { name: 'far', role: 'in', x: 0, y: surfaceY, z: lz, dir: 'up' },
+      { name: 'in', role: 'in', x: a.x, y: surfaceY, z: a.z, dir: 'up' },
+      { name: 'far', role: 'in', x: b.x, y: surfaceY, z: b.z, dir: 'up' },
     ]
   }
   return []
+}
+
+/** metres between neighbouring drip rows in a bed */
+const ROW_GAP = 0.4
+
+/**
+ * The drip line of a rectangular bed, local metres: it runs along the bed and back, one row every ~40 cm
+ * (a serpentine), from the feed point `in` to `far`. Narrow beds get one straight row.
+ */
+export function bedPath(w: number, d: number, y: number): { x: number; y: number; z: number }[] {
+  const lx = Math.max(0.05, ((w >= d ? w : d) - 0.1) / 2)
+  const lz = Math.max(0.05, ((w >= d ? d : w) - 0.1) / 2)
+  const rows = 1 + Math.floor((2 * lz) / ROW_GAP + 0.25)
+  const pts: { x: number; y: number; z: number }[] = []
+  for (let k = 0; k < rows; k++) {
+    const across = rows === 1 ? 0 : -lz + (k * 2 * lz) / (rows - 1)
+    const [from, to] = k % 2 === 0 ? [-lx, lx] : [lx, -lx]
+    pts.push({ x: from, y, z: across }, { x: to, y, z: across })
+  }
+  // swap the axes for a bed that is longer in z
+  return w >= d ? pts : pts.map((p) => ({ x: p.z, y, z: p.x }))
 }
 
 /** points of the drip tail for a round container (ring) in local metres, from `in` around to `far` */

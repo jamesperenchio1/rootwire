@@ -1,18 +1,15 @@
-import type { Garden } from '@/model/garden'
 import { toRules } from '../toRules'
-import type { Issue, WorkspaceJson } from '../types'
+import { arduinoGenerator } from './arduino'
+import { micropythonGenerator } from './micropython'
+import type { BlockGenerator } from './types'
 
-/** Something that turns a block program into runnable output for one board. See README.md. */
-export interface BlockGenerator<Out = string> {
-  id: string
-  /** what the user sees ("Arduino C++") */
-  label: string
-  /** file extension for export */
-  ext?: string
-  generate(ws: WorkspaceJson, garden: Garden, boardId: string): { output: Out; issues: Issue[] }
-}
+export type { BlockGenerator } from './types'
+export { arduinoGenerator, generateArduino, rulesForBoard, type CodeOptions, type Generated } from './arduino'
+export { generateMicroPython, micropythonGenerator } from './micropython'
+export { familyOf, LANGS, resolveHardware, type ActuatorHw, type BoardHw, type Family, type PinRef, type SensorHw } from './hw'
+export { codeFor, defaultLang, type Lang, type CodeResult, sourceKey } from './codeFor'
 
-/** the rule generator is the reference; M4 registers `arduino` and `micropython` here */
+/** the rule generator is the reference semantics; the real-code generators below must match it */
 export const ruleGenerator: BlockGenerator<ReturnType<typeof toRules>['rules']> = {
   id: 'rules',
   label: 'Simulator rules',
@@ -22,4 +19,4 @@ export const ruleGenerator: BlockGenerator<ReturnType<typeof toRules>['rules']> 
   },
 }
 
-export const GENERATORS: BlockGenerator<unknown>[] = [ruleGenerator as BlockGenerator<unknown>]
+export const GENERATORS: BlockGenerator<unknown>[] = [ruleGenerator as BlockGenerator<unknown>, arduinoGenerator as BlockGenerator<unknown>, micropythonGenerator as BlockGenerator<unknown>]

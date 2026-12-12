@@ -14,6 +14,7 @@
 import { create } from 'zustand'
 import type { Poke } from '@/engine/control'
 import type { Rule } from '@/engine/rules'
+import { buildHub } from '@/engine/emu/build'
 import { SimRunner } from '@/engine/runner'
 import type { SimEvent, Snapshot } from '@/engine/types'
 import type { FromWorker, ToWorker } from '@/engine/worker'
@@ -36,6 +37,8 @@ export interface SimStore {
   snap?: Snapshot
   /** everything that happened since load, newest last (capped) */
   log: SimEvent[]
+  /** what emulated boards printed (Serial monitor), whole lines, newest last (capped) */
+  serial: { board: string; line: string }[]
   error?: string
   mode: 'worker' | 'sync'
   load: (garden: Garden, opts?: LoadOptions) => void
@@ -58,6 +61,19 @@ export interface SimStore {
 }
 
 const LOG_MAX = 300
+const SERIAL_MAX = 400
+
+/** keep whole lines per board (a chunk can end mid-line) */
+const partial: Record<string, string> = {}
+function addSerial(prev: SimStore['serial'], chunks: { board: string; text: string }[]): SimStore['serial'] {
+  const out = [...prev]
+  for (const c of chunks) {
+    const all = ((partial[c.board] ?? '') + c.text).replace(/\r/g, '').split('\n')
+    partial[c.board] = all.pop() ?? ''
+    for (const line of all) if (line.length) out.push({ board: c.board, line })
+  }
+  return out.slice(-SERIAL_MAX)
+}
 
 export interface SimDriverOptions {
   /** run on the main thread instead of a Worker */
@@ -82,6 +98,7 @@ export function makeSim(o: SimDriverOptions = {}) {
         speed: snap.speed,
         ready: true,
         log: snap.events.length ? [...s.log, ...snap.events].slice(-LOG_MAX) : s.log,
+        serial: snap.serial?.length ? addSerial(s.serial, snap.serial) : s.serial,
       }))
 
     const ensureWorker = (): Worker | undefined => {
@@ -127,9 +144,10 @@ export function makeSim(o: SimDriverOptions = {}) {
       running: false,
       speed: 60,
       log: [],
+      serial: [],
       mode: wantSync() ? 'sync' : 'worker',
       load(garden, opts = {}) {
-        set({ log: [], error: undefined, snap: undefined, ready: false })
+        set({ log: [], serial: [], error: undefined, snap: undefined, ready: false })
         if (!wantSync() && ensureWorker()) {
           // structured clone drops nothing the engine needs; the garden is plain JSON
           send({ type: 'load', garden: JSON.parse(JSON.stringify(garden)), ...opts })
@@ -137,7 +155,16 @@ export function makeSim(o: SimDriverOptions = {}) {
         }
         runner ??= new SimRunner()
         set({ mode: 'sync' })
-        accept(runner.load(garden, opts))
+        const r = runner
+        const { emuPrograms, ...rest } = opts
+        if (emuPrograms?.length)
+          void buildHub(emuPrograms)
+            .then((emu) => accept(r.load(garden, { ...rest, emu })))
+            .catch((e) => {
+              set({ error: e instanceof Error ? e.message : String(e) })
+              accept(r.load(garden, rest))
+            })
+        else accept(r.load(garden, rest))
       },
       play(speed) {
         if (worker) send({ type: 'play', speed })
@@ -164,7 +191,7 @@ export function makeSim(o: SimDriverOptions = {}) {
         else if (runner) runner.setSpeed(speed)
       },
       reset() {
-        set({ log: [] })
+        set({ log: [], serial: [] })
         if (worker) send({ type: 'reset' })
         else if (runner) {
           const s = runner.reset()
@@ -195,7 +222,7 @@ export function makeSim(o: SimDriverOptions = {}) {
         worker?.terminate()
         worker = undefined
         runner = undefined
-        set({ running: false, ready: false, snap: undefined, log: [] })
+        set({ running: false, ready: false, snap: undefined, log: [], serial: [] })
       },
       tick(ms) {
         if (!runner) return

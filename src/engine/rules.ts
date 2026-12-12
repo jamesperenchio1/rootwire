@@ -36,8 +36,8 @@
  */
 import type { Garden, Item } from '@/model/garden'
 import { getSmart } from '@/catalog/smart'
-import { getThing } from '@/catalog/things'
-import { sizeOf } from '@/lib/layout'
+import { solveNetwork } from '@/lib/hydraulics'
+import { soilSpec } from './soil'
 import type { Controller, RuleRun } from './types'
 
 export type Cmp = '<' | '<=' | '>' | '>=' | '==' | '!='
@@ -427,7 +427,38 @@ export function watchTankRules(o: { id?: string; level?: string; float?: string;
  * Rules for a garden that has kits but no program yet, read from `garden.intents`:
  * auto-water, light and watch-tank kits turn into the rules above, so pressing play just works.
  */
-export function defaultRules(g: Garden, deliverLpm: (pump: Item, target: Item) => number = (pump) => ((getSmart(pump.thing)?.pump?.maxFlowLph ?? 300) / 60) * 0.6): Rule[] {
+/** litres per minute the pump puts into the target, from the real pipe network (falls back to the pump's rating) */
+export function pumpDeliveryLpm(g: Garden, pump: Item, target: Item): number {
+  try {
+    const d = solveNetwork(g, { on: { [pump.id]: true } }).deliveries[target.id]
+    if (d !== undefined && d > 0) return d
+  } catch {
+    /* fall through */
+  }
+  return ((getSmart(pump.thing)?.pump?.maxFlowLph ?? 300) / 60) * 0.6
+}
+
+/** one watering lifts the moisture reading by about this many points */
+export const LIFT_POINTS = 12
+/** a run never lasts longer than this (the pump safety cut-off is 30 min) */
+export const MAX_RUN_S = 25 * 60
+/** after a run, wait this long before checking again so the water can soak in */
+export const SOAK_S = 30 * 60
+
+/**
+ * How long to run the pump so one watering lifts the bed by ~12 moisture points.
+ * One point is 1/60 of the available water (the probe reads 10 at the wilting point and 100 when saturated:
+ * 90 points span 1.5 x the available water), so litres = awc x 1.5 x 12 / 90 = awc x 0.2.
+ */
+export function wateringRunS(g: Garden, target: Item, lpm: number): { runS: number; litres: number } {
+  const awc = soilSpec(g, target).awcL
+  const litres = Math.max(0.5, (awc * 1.5 * LIFT_POINTS) / 90)
+  const raw = Math.max(10, Math.min(MAX_RUN_S, (litres / Math.max(0.05, lpm)) * 60))
+  // whole minutes read better in the blocks ("23 minutes", not "1378 seconds")
+  return { litres, runS: raw >= 120 ? Math.round(raw / 60) * 60 : Math.round(raw) }
+}
+
+export function defaultRules(g: Garden, deliverLpm: (pump: Item, target: Item) => number = (pump, target) => pumpDeliveryLpm(g, pump, target)): Rule[] {
   const out: Rule[] = []
   const byId = new Map(g.items.map((i) => [i.id, i]))
   for (const k of g.intents ?? []) {
@@ -437,15 +468,12 @@ export function defaultRules(g: Garden, deliverLpm: (pump: Item, target: Item) =
       const pump = its.find(isPump) ?? g.items.find((i) => isPump(i) && g.pipes.some((p) => p.from.item === i.id && p.to.item === target.id))
       const sensor = its.find((i) => getSmart(i.thing)?.id === 'sensor-soil') ?? g.items.find((i) => i.parent === target.id && getSmart(i.thing)?.id === 'sensor-soil')
       if (pump) {
-        // size the run so one watering puts about 3 mm on the bed (litres = 3 x area), never under 10 s or over 10 minutes
-        const sz = sizeOf(target)
-        const area = getThing(target.thing)?.round ? Math.PI * (sz.w / 2) ** 2 : sz.w * sz.d
-        const litres = Math.max(1.5, Math.min(25, area * 3))
-        const runS = Math.round(Math.max(10, Math.min(600, (litres / Math.max(0.1, deliverLpm(pump, target))) * 60)))
-        if (sensor) out.push(...autoWaterRules({ sensor: sensor.id, pump: pump.id, runS, name: 'Water when dry' }))
+        // size the run from the bed's soil volume so one watering lifts the moisture reading ~12 points
+        const { runS } = wateringRunS(g, target, deliverLpm(pump, target))
+        if (sensor) out.push(...autoWaterRules({ sensor: sensor.id, pump: pump.id, runS, name: 'Water when dry', cooldownS: SOAK_S }))
         else
           // no soil sensor could be placed: water on a timer instead
-          out.push({ id: `auto-water:${pump.id}`, name: 'Water every morning', when: { type: 'time', at: '07:00' }, do: [{ do: 'run', target: { item: pump.id }, forS: runS * 2 }] })
+          out.push({ id: `auto-water:${pump.id}`, name: 'Water every morning', when: { type: 'time', at: '07:00' }, do: [{ do: 'run', target: { item: pump.id }, forS: runS }] })
       }
     } else if (k.kind === 'light') {
       const light = its.find((i) => getSmart(i.thing)?.id === 'light-bar')

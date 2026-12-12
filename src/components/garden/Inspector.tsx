@@ -8,7 +8,7 @@ import { getSmart } from '@/catalog/smart'
 import { getThing } from '@/catalog/things'
 import { stageNow } from '@/lib/grow'
 import { type KitId, kitsFor, applyKit } from '@/lib/kits'
-import { fillContainer, removeItem, sizeOf, snap } from '@/lib/layout'
+import { fillContainer, removeItem, sizeOf, snap, tankLitres } from '@/lib/layout'
 import { overlapping } from '@/lib/placement'
 import { waterPlan } from '@/lib/schedule'
 import { useGarden } from '@/lib/store'
@@ -232,7 +232,7 @@ export function Inspector({ onInfo }: { onInfo: (id: string) => void }) {
         />
         <div className="font-mono text-xs opacity-60">
           {t.round ? `${Math.round(sz.w * 100)} cm across` : `${sz.w.toFixed(2)} × ${sz.d.toFixed(2)} m`}
-          {t.capacityL ? ` · ${t.capacityL} L` : ''}
+          {t.capacityL ? ` · ${tankLitres(it)} L` : ''}
           {kids.length ? ` · ${kids.length} plant${kids.length > 1 ? 's' : ''}` : ''}
         </div>
       </div>

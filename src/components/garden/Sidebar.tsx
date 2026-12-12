@@ -18,6 +18,7 @@ import { getSmart, SMART_GROUPS, type SmartGroup, smartParts } from '@/catalog/s
 import { getThing, type ThingGroup, things } from '@/catalog/things'
 import { daysToHarvest } from '@/lib/grow'
 import { useWiki } from '@/lib/photos'
+import { SHORTCUTS, titled } from '@/lib/input/keymap'
 import { type Tab, useGarden } from '@/lib/store'
 import { useThumbs } from '@/lib/thumbs'
 import { Today } from './Today'
@@ -41,6 +42,8 @@ const TABS: { id: Tab; label: string; Icon: typeof PlantIcon }[] = [
   { id: 'smart', label: 'Smart parts', Icon: CircuitryIcon },
   { id: 'today', label: 'Today', Icon: CalendarCheckIcon },
 ]
+
+const TAB_HINT: Record<Tab, string> = { plants: 'tabPlants', beds: 'tabBeds', hydro: 'tabHydro', water: 'tabWater', structures: 'tabBuild', smart: 'tabSmart', today: 'tabToday' }
 
 const FILTERS: { id: string; label: string; test: (p: Plant) => boolean }[] = [
   { id: 'all', label: 'All', test: () => true },
@@ -247,10 +250,13 @@ export function Sidebar({ onInfo }: { onInfo: (id: string) => void }) {
             key={id}
             type="button"
             onClick={() => openTab(id)}
-            className={`flex flex-col items-center gap-0.5 rounded-xl px-2 py-1.5 text-[10px] font-semibold md:w-16 ${tab === id ? 'bg-ink text-paper' : 'hover:bg-sprout/40'}`}
+            title={titled(label, TAB_HINT[id])}
+            aria-keyshortcuts={SHORTCUTS.find((x) => x.id === TAB_HINT[id])?.keys[0]}
+            className={`relative flex flex-col items-center gap-0.5 rounded-xl px-2 py-1.5 text-[10px] font-semibold md:w-16 ${tab === id ? 'bg-ink text-paper' : 'hover:bg-sprout/40'}`}
           >
             <Icon size={22} weight={tab === id ? 'fill' : 'duotone'} />
             {label}
+            <kbd className="absolute top-0.5 right-1 hidden font-mono text-[9px] opacity-40 md:block">{SHORTCUTS.find((x) => x.id === TAB_HINT[id])?.keys[0]}</kbd>
           </button>
         ))}
       </nav>

@@ -8,9 +8,16 @@ import { getPlant } from '@/catalog'
 import { getSmart } from '@/catalog/smart'
 import { getThing } from '@/catalog/things'
 import { growthOf, growthScale } from '@/lib/grow'
-import { plantSurface, sizeOf, worldPos } from '@/lib/layout'
+import { plantSurface, sizeOf, snap, worldPos } from '@/lib/layout'
 import { itemsFor, moveSmart, snapToSpot, spotWorld, validSpots } from '@/lib/mount'
 import { moveTo, preview } from '@/lib/placement'
+import { commitPlacing } from '@/lib/input/actions'
+import { bus } from '@/lib/input/bus'
+import { copyItems, pasteClip, rootsOf, withDescendants } from '@/lib/input/clipboard'
+import { snapMove } from '@/lib/input/snapping'
+import { moveItems } from '@/lib/input/transform'
+import { useDragState, useHover } from '@/lib/input/ui'
+import { InputLayer } from './InputLayer'
 import { useGarden, usePointer } from '@/lib/store'
 import { dayOfYear, sunPosition } from '@/lib/sun'
 import type { Garden, Item } from '@/model/garden'
@@ -159,20 +166,35 @@ function Outline({ w, d, color, y = 0.02 }: { w: number; d: number; color: strin
   )
 }
 
-function Selection({ g }: { g: Garden }) {
-  const id = useGarden((s) => s.selected)
-  const dragging = useGarden((s) => s.dragging)
+function OneOutline({ g, id, color, soft }: { g: Garden; id: string; color: string; soft?: boolean }) {
   const it = g.items.find((i) => i.id === id)
-  if (!it || dragging) return null
+  if (!it) return null
   const w = worldPos(g, it)
   const sz = sizeOf(it)
   const parent = it.parent ? g.items.find((p) => p.id === it.parent) : undefined
-  const y = parent ? (getSmart(it.thing) ? (it.y ?? 0) : plantSurface(parent)) + 0.01 : (it.y ?? 0) + 0.02
+  const y = parent ? (getSmart(it.thing) ? (it.y ?? 0) : plantSurface(parent)) + 0.01 : (it.y ?? 0) + (soft ? 0.015 : 0.02)
   const s = it.thing === 'plant' ? Math.max(0.15, sz.w * 0.8) : 0
   return (
     <group position={[w.x, 0, w.z]} rotation-y={w.rot}>
-      <Outline w={s || sz.w} d={s || sz.d} color="#F2B33D" y={y} />
+      <Outline w={s || sz.w} d={s || sz.d} color={color} y={y} />
     </group>
+  )
+}
+
+function Selection({ g }: { g: Garden }) {
+  const selection = useGarden((s) => s.selection)
+  const dragging = useGarden((s) => s.dragging)
+  const hover = useHover((s) => s.id)
+  const placing = useGarden((s) => s.placing)
+  const connecting = useGarden((s) => s.connecting)
+  if (dragging) return null
+  return (
+    <>
+      {selection.map((id) => (
+        <OneOutline key={id} g={g} id={id} color="#F2B33D" />
+      ))}
+      {hover && !selection.includes(hover) && !placing && !connecting && <OneOutline g={g} id={hover} color="#FFFFFF" soft />}
+    </>
   )
 }
 
@@ -351,9 +373,10 @@ function DragSmart({ g }: { g: Garden }) {
 
 function Ghost({ g }: { g: Garden }) {
   const placing = useGarden((s) => s.placing)
+  const placeRot = useGarden((s) => s.placeRot)
   const { x, z, on } = usePointer()
   if (!placing || placing.kind === 'smart' || !on) return null
-  const pv = preview(g, placing, x, z)
+  const pv = preview(g, placing, x, z, undefined, placeRot)
   const color = pv.ok ? '#7BD88F' : '#FF6B5B'
   const top = pv.adds.find((a) => !a.parent) ?? pv.adds[0]
   if (!top) {
@@ -368,7 +391,7 @@ function Ghost({ g }: { g: Garden }) {
   const py = parent ? plantSurface(parent) : 0
   const child = pv.adds.find((a) => a.parent === top.id)
   return (
-    <group position={[pv.x, 0, pv.z]} rotation-y={parent ? worldPos(g, parent).rot : 0}>
+    <group position={[pv.x, 0, pv.z]} rotation-y={parent ? worldPos(g, parent).rot : top.rot}>
       <group position-y={py}>
         {top.thing === 'plant' ? (
           <PlantMesh plantId={top.plantId ?? ''} scale={1} />
@@ -391,19 +414,34 @@ function Ghost({ g }: { g: Garden }) {
 function DragGhost({ g }: { g: Garden }) {
   const id = useGarden((s) => s.dragging)
   const { x, z, on } = usePointer()
+  const ds = useDragState()
   const it = g.items.find((i) => i.id === id)
   if (!it || !on || getSmart(it.thing)) return null
   const sz = sizeOf(it)
   const parent = it.parent ? g.items.find((p) => p.id === it.parent) : undefined
+  const at = parent ? { x, z } : { x: ds.x, z: ds.z }
+  const others = parent ? [] : ds.ids.filter((o) => o !== it.id)
   return (
-    <group position={[x, parent ? plantSurface(parent) : 0, z]} rotation-y={it.rot}>
-      {it.thing === 'plant' ? (
-        <PlantMesh plantId={it.plantId ?? ''} scale={1} />
-      ) : (
-        <ThingModel thing={it.thing} w={sz.w} d={sz.d} h={sz.h} look={it.look} />
-      )}
-      <Outline w={it.thing === 'plant' ? Math.max(0.15, sz.w * 0.8) : sz.w} d={it.thing === 'plant' ? Math.max(0.15, sz.w * 0.8) : sz.d} color="#F2B33D" />
-    </group>
+    <>
+      <group position={[at.x, parent ? plantSurface(parent) : 0, at.z]} rotation-y={it.rot}>
+        {it.thing === 'plant' ? (
+          <PlantMesh plantId={it.plantId ?? ''} scale={1} />
+        ) : (
+          <ThingModel thing={it.thing} w={sz.w} d={sz.d} h={sz.h} look={it.look} />
+        )}
+        <Outline w={it.thing === 'plant' ? Math.max(0.15, sz.w * 0.8) : sz.w} d={it.thing === 'plant' ? Math.max(0.15, sz.w * 0.8) : sz.d} color={ds.copy ? '#7BD88F' : '#F2B33D'} />
+      </group>
+      {others.map((oid) => {
+        const o = g.items.find((i) => i.id === oid)
+        if (!o || o.parent) return null
+        const os = sizeOf(o)
+        return (
+          <group key={oid} position={[o.x + ds.dx, 0, o.z + ds.dz]} rotation-y={o.rot}>
+            <Outline w={o.thing === 'plant' ? Math.max(0.15, os.w * 0.8) : os.w} d={o.thing === 'plant' ? Math.max(0.15, os.w * 0.8) : os.d} color={ds.copy ? '#7BD88F' : '#F2B33D'} />
+          </group>
+        )
+      })}
+    </>
   )
 }
 
@@ -475,12 +513,24 @@ function Cameras({ g }: { g: Garden }) {
         maxDistance={span * 4 + 10}
         enableDamping
         dampingFactor={0.12}
+        zoomToCursor
+        mouseButtons={{ LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE }}
+        touches={{ ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }}
       />
     </>
   ) : (
     <>
       <OrthographicCamera makeDefault position={[0, 100, 0]} zoom={zoom} near={0.1} far={500} up={[0, 0, -1]} />
-      <OrbitControls makeDefault enabled={!dragging} enableRotate={false} target={[0, 0, 0]} screenSpacePanning />
+      <OrbitControls
+        makeDefault
+        enabled={!dragging}
+        enableRotate={false}
+        target={[0, 0, 0]}
+        screenSpacePanning
+        zoomToCursor
+        mouseButtons={{ LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN }}
+        touches={{ ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN }}
+      />
     </>
   )
 }
@@ -504,12 +554,45 @@ function Scene() {
   const dragging = useGarden((s) => s.dragging)
   const view = useGarden((s) => s.view)
   const live = useLive()
-  const press = useRef<{ id: string; x: number; z: number; moved: boolean } | undefined>(undefined)
+  const press = useRef<{ id: string; x: number; z: number; moved: boolean; off: { x: number; z: number }; start: { x: number; z: number }; ids: string[]; collapse: boolean } | undefined>(undefined)
+  const copyMode = useDragState((d) => d.copy)
+  const placeRot = useGarden((s) => s.placeRot)
+  useEffect(() => {
+    // Esc while holding something puts it back
+    bus.cancelDrag = () => {
+      const s = useGarden.getState()
+      if (!press.current && !s.dragging) return false
+      press.current = undefined
+      holdCamera(false)
+      s.setDragging(undefined)
+      useDragState.getState().reset()
+      return true
+    }
+    return () => {
+      bus.cancelDrag = () => false
+    }
+  }, [])
   if (!g) return null
 
   const groundPoint = (e: ThreeEvent<PointerEvent | MouseEvent>) => {
     const hit = e.ray.intersectPlane(groundPlane, tmp)
     return hit ? { x: hit.x, z: hit.z } : { x: e.point.x, z: e.point.z }
+  }
+  /** things on the ground move by their snapped middle; plants and parts go to the spot under the pointer */
+  const regular = (it?: Item) => !!it && !it.parent && !getSmart(it.thing)
+
+  const updateDrag = (e: ThreeEvent<PointerEvent>, pt: { x: number; z: number }) => {
+    const p = press.current
+    const garden = useGarden.getState().garden
+    const it = garden?.items.find((i) => i.id === p?.id)
+    if (!p || !garden || !regular(it)) return
+    const item = it as Item
+    const sz = sizeOf(item)
+    const cam = e.camera
+    const tol = cam instanceof THREE.OrthographicCamera ? 10 / cam.zoom : Math.min(0.4, Math.max(0.06, cam.position.distanceTo(tmp.set(pt.x, 0, pt.z)) * 0.014))
+    const ev = e.nativeEvent
+    const r = snapMove(garden, { x: pt.x + p.off.x, z: pt.z + p.off.z, rot: item.rot, w: sz.w, d: sz.d }, withDescendants(garden, p.ids), { off: ev.ctrlKey || ev.metaKey, tol })
+    useDragState.getState().set({ x: r.x, z: r.z, dx: r.x - p.start.x, dz: r.z - p.start.z, guides: r.guides, copy: ev.altKey })
   }
 
   const onMove = (e: ThreeEvent<PointerEvent>) => {
@@ -518,11 +601,16 @@ function Scene() {
     // when placing a plant, aim at the surface under the pointer (bed tops), else the ground
     const pt = (s.placing?.kind === 'plant' || s.placing?.kind === 'smart') && !s.dragging ? { x: e.point.x, z: e.point.z } : groundPoint(e)
     usePointer.getState().set(pt.x, pt.z, true)
+    const hid = itemIdOf(e.object)
+    const hv = useHover.getState()
+    if (hv.id !== hid || hv.pipe || hv.handle) hv.set({ id: hid })
     const p = press.current
     if (p && !p.moved && Math.hypot(pt.x - p.x, pt.z - p.z) > 0.08) {
       p.moved = true
+      useDragState.getState().set({ ids: p.ids, copy: e.nativeEvent.altKey })
       s.setDragging(p.id)
     }
+    if (p?.moved) updateDrag(e, pt)
   }
 
   const onDown = (e: ThreeEvent<PointerEvent>) => {
@@ -531,9 +619,14 @@ function Scene() {
     if (s.placing || s.connecting || e.button !== 0) return
     const id = itemIdOf(e.object)
     if (!id) return
+    // Shift+click adds to or removes from the selection
+    if (e.nativeEvent.shiftKey) return void s.toggleSelect(id)
     const pt = groundPoint(e)
-    press.current = { id, x: pt.x, z: pt.z, moved: false }
-    s.select(id)
+    const it = g.items.find((i) => i.id === id)
+    const inGroup = s.selection.length > 1 && s.selection.includes(id)
+    if (!inGroup) s.select(id)
+    const start = it && !it.parent ? { x: it.x, z: it.z } : pt
+    press.current = { id, x: pt.x, z: pt.z, moved: false, off: { x: start.x - pt.x, z: start.z - pt.z }, start, ids: inGroup ? s.selection : [id], collapse: inGroup }
     // stop the camera from orbiting while an item is held
     holdCamera(true)
   }
@@ -542,16 +635,38 @@ function Scene() {
     const p = press.current
     press.current = undefined
     holdCamera(false)
-    if (!p?.moved) return
-    e.stopPropagation()
+    if (!p) return
     const s = useGarden.getState()
+    if (!p.moved) {
+      if (p.collapse && !e.nativeEvent.shiftKey) s.select(p.id)
+      return
+    }
+    e.stopPropagation()
     const pt = usePointer.getState()
+    const ds = useDragState.getState()
+    const item = s.garden?.items.find((i) => i.id === p.id)
     let err: string | undefined
-    s.edit((d) => {
-      const moved = d.items.find((i) => i.id === p.id)
-      err = moved && getSmart(moved.thing) ? moveSmart(d, p.id, pt.x, pt.z) : moveTo(d, p.id, pt.x, pt.z)
-    })
+    if (regular(item)) {
+      let made: string[] | undefined
+      if (Math.abs(ds.dx) + Math.abs(ds.dz) > 1e-6)
+        s.edit((d) => {
+          if (ds.copy) {
+            const clip = copyItems(d, p.ids)
+            if (!clip) return
+            const r = pasteClip(d, clip, clip.origin.x + ds.dx, clip.origin.z + ds.dz)
+            made = r.roots
+            err = r.error
+          } else err = moveItems(d, p.ids, ds.dx, ds.dz).error
+        })
+      if (made?.length) s.selectMany(made)
+    } else {
+      s.edit((d) => {
+        const moved = d.items.find((i) => i.id === p.id)
+        err = moved && getSmart(moved.thing) ? moveSmart(d, p.id, pt.x, pt.z) : moveTo(d, p.id, pt.x, pt.z)
+      })
+    }
     s.setDragging(undefined)
+    ds.reset()
     if (err) s.say(err, true)
   }
 
@@ -559,54 +674,33 @@ function Scene() {
     e.stopPropagation()
     const s = useGarden.getState()
     if (e.delta > 6) return // was an orbit drag
+    if (performance.now() - bus.lastBoxAt < 350) return // the click that ended a box selection
     if (s.connecting) {
       const cid = itemIdOf(e.object)
       if (cid) pickItem(cid)
       return
     }
     if (s.placing?.kind === 'smart') {
-      const part = getSmart(s.placing.id)
-      const snapped = snapToSpot(s.garden as Garden, s.placing.id, e.point.x, e.point.z)
-      if (!snapped.ok) {
-        s.say(snapped.reason, true)
-        return
-      }
-      const adds = itemsFor(s.placing.id, snapped.spot)
-      s.edit((d) => {
-        d.items.push(...adds)
-      })
-      useGarden.setState({ placing: undefined, selected: adds[adds.length - 1]?.id })
-      s.say(`${part?.name}: ${snapped.spot.label.toLowerCase()}`)
+      commitPlacing(s.placing, e.point.x, e.point.z)
       return
     }
     if (s.placing) {
       const pt = usePointer.getState()
-      const pv = preview(s.garden as Garden, s.placing, pt.x, pt.z)
-      if (!pv.ok) {
-        s.say(pv.say ?? 'Can’t go there', true)
-        return
-      }
-      s.edit((d) => {
-        d.items.push(...pv.adds)
-      })
-      if (s.placing.kind === 'thing') {
-        const id = pv.adds[0]?.id
-        useGarden.setState({ placing: undefined, selected: id })
-      } else if (pv.say) s.say(`${getPlant(s.placing.id)?.common}: ${pv.say.toLowerCase()}`)
+      commitPlacing(s.placing, pt.x, pt.z, s.placeRot)
       return
     }
     const id = itemIdOf(e.object)
-    if (!id) s.select(undefined)
+    if (!id && !e.nativeEvent.shiftKey) s.select(undefined)
   }
 
-  const hidden = dragging
+  const hidden = copyMode ? undefined : dragging
   const top = g.items.filter((i) => !i.parent)
   return (
     <>
       <Cameras g={g} />
       {live ? <SimSun g={g} /> : <Sun g={g} />}
       {g.kind !== 'indoor' && view === '3d' && <fog attach="fog" args={['#d4dde2', Math.max(g.size.w, g.size.d) * 2 + 8, Math.max(g.size.w, g.size.d) * 7 + 40]} />}
-      <group onPointerMove={onMove} onPointerDown={onDown} onPointerUp={onUp} onClick={onClick} onPointerLeave={() => usePointer.getState().set(0, 0, false)}>
+      <group onPointerMove={onMove} onPointerDown={onDown} onPointerUp={onUp} onClick={onClick} onPointerLeave={() => (usePointer.getState().set(0, 0, false), useHover.getState().set({}))}>
         <Ground kind={g.kind} w={g.size.w} d={g.size.d} />
         {top.map((it) => (
           <ItemNode key={it.id} it={it} g={g} hidden={hidden} />
@@ -629,6 +723,7 @@ function Scene() {
       )}
       <group>{placing ? <Ghost g={g} /> : <DragGhost g={g} />}</group>
       <ZoomToSpots />
+      <InputLayer g={g} />
       <PlaceSmart g={g} />
       <DragSmart g={g} />
     </>
@@ -650,12 +745,15 @@ export default function GardenCanvas() {
   const kind = useGarden((s) => s.garden?.kind)
   const placing = useGarden((s) => s.placing)
   const connecting = useGarden((s) => !!s.connecting)
+  const dragging = useGarden((s) => !!s.dragging)
+  const hover = useHover()
+  const cursor = placing ? 'copy' : connecting ? 'crosshair' : dragging ? 'grabbing' : hover.handle === 'rot' ? 'grab' : hover.handle === 'ew' ? 'ew-resize' : hover.handle === 'ns' ? 'ns-resize' : hover.id ? 'grab' : hover.pipe ? 'pointer' : 'default'
   return (
     <Canvas
       shadows="soft"
       dpr={[1, 2]}
       gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.0 }}
-      style={{ cursor: placing ? 'copy' : connecting ? 'crosshair' : 'default', touchAction: 'none' }}
+      style={{ cursor, touchAction: 'none' }}
     >
       <Suspense fallback={null}>
         <Environment files="/hdri/sky.hdr" background={kind !== 'indoor'} environmentIntensity={0.7} />

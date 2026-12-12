@@ -139,6 +139,19 @@ export function step(w: World, dtSec: number): void {
   const levels = { ...res.levels }
   for (const [id, m] of Object.entries(w.manual)) if (m.on !== undefined && !w.circuit.actuators[id]) levels[id] = m.on ? (m.level ?? 1) : 0
 
+  /* ---- real code: emulated boards decide what their relay pins do (the rule runner keeps every other board) */
+  if (w.emu?.enabled && dt <= 5) {
+    const e = w.emu.tick(w, dt)
+    for (const [item, lv] of Object.entries(e.levels)) levels[item] = lv
+    for (const c of e.serial) {
+      w.serialOut.push(c)
+      for (const line of c.text.replace(/\r/g, '').split('\n')) {
+        const m = /^\[(info|good|warn|bad)\] (.+)$/.exec(line)
+        if (m) emit(w, m[2] as string, m[1] as 'info' | 'good' | 'warn' | 'bad', c.board)
+      }
+    }
+  }
+
   /* ---- electronics */
   const drive = driveCircuit(w, levels)
   w.duty = drive.duty
@@ -490,7 +503,36 @@ function moveWater(w: World, dt: number) {
 
 const trapezoid = (v: number, lo: number, hi: number, softLo: number, softHi: number) => (v < lo ? Math.max(0, 1 - (lo - v) / softLo) : v > hi ? Math.max(0, 1 - (v - hi) / softHi) : 1)
 
+/** degrees of frost protection a fleece cover gives */
+export const COVER_C = 3
+
+const plural = (name: string) => {
+  const n = name.replace(/\s*\(.*\)/, '').toLowerCase()
+  return /s$/.test(n) ? n : /(o|ch|sh|x)$/.test(n) ? `${n}es` : /[^aeiou]y$/.test(n) ? `${n.slice(0, -1)}ies` : `${n}s`
+}
+
+/** look a few hours ahead and warn (before any damage) when a frost is coming for tender plants outdoors */
+function frostWatch(w: World) {
+  if (w.t < w.frostCheckT) return
+  w.frostCheckT = w.t + 1800_000
+  const tender = w.plants.filter((p) => {
+    if (p.dead || p.future) return false
+    const pl = getCurvePlant(p.plantId)
+    return !!pl && pl.frostKillC >= -2 && w.zones[(w.containers[p.container] as Container).zone]?.env === 'outdoor'
+  })
+  if (!tender.length) return
+  let min = Infinity
+  for (let h = 0; h <= 14; h += 2) min = Math.min(min, w.wx.at(w.t + h * 3_600_000, w.offsetMin).tempC)
+  if (w.cover && w.t <= w.cover.until) min += COVER_C
+  const names = [...new Set(tender.filter((p) => (getCurvePlant(p.plantId)?.frostKillC ?? -9) + 3 >= min).map((p) => plural(p.name)))]
+  if (!names.length) return
+  const list = names.length === 1 ? (names[0] as string) : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+  const first = tender.find((p) => names.includes(plural(p.name)))
+  emitOnce(w, 'frost-watch', 10 * 3600, `Frost tonight (down to ${Math.round(min)}°C): ${list} are tender. Cover them or bring pots inside.`, 'warn', first?.itemId)
+}
+
 function updatePlants(w: World, dtP: number) {
+  frostWatch(w)
   for (const c of w.containers) {
     c.demandArea = 0
     c.cover = 0
@@ -509,7 +551,9 @@ function updatePlants(w: World, dtP: number) {
     const pl = getCurvePlant(ps.plantId)
     if (!pl) continue
     const z = w.zones[c.zone]
-    const temp = z?.tempC ?? w.now.tempC
+    // fleece or a cloche: about 3 degrees warmer for outdoor plants
+    const covered = !!w.cover && w.t <= w.cover.until && z?.env === 'outdoor'
+    const temp = (z?.tempC ?? w.now.tempC) + (covered ? COVER_C : 0)
     const night = c.ppfd < 5
     const tOpt: [number, number] = night ? [pl.tempNightC[0], Math.max(pl.tempNightC[1], pl.tempDayC[0])] : pl.tempDayC
     ps.stress.temp = trapezoid(temp, tOpt[0], tOpt[1], Math.max(2, tOpt[0] - pl.baseTempC), 10)

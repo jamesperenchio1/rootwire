@@ -19,6 +19,7 @@
  *   { type:'error', message }
  */
 import type { Garden } from '@/model/garden'
+import { buildHub } from './emu/build'
 import type { Poke } from './control'
 import type { Rule } from './rules'
 import { SimRunner } from './runner'
@@ -69,15 +70,28 @@ const send = () => {
   if (runner.world) post({ type: 'snapshot', snap: runner.snapshot() })
 }
 
+// messages are handled one at a time, in order (a load may have to fetch the MicroPython image first)
+let queue: Promise<void> = Promise.resolve()
 ctx.onmessage = (ev: MessageEvent<ToWorker>) => {
-  const m = ev.data
+  queue = queue.then(() => handle(ev.data)).catch((e) => post({ type: 'error', message: e instanceof Error ? e.message : String(e) }))
+}
+
+async function handle(m: ToWorker) {
   try {
     switch (m.type) {
       case 'load': {
-        const { type: _t, garden, ...opts } = m
+        const { type: _t, garden, emuPrograms, ...opts } = m
         void _t
         runner.pause()
-        runner.load(garden, opts)
+        let emu: LoadOptions['emu']
+        if (emuPrograms?.length) {
+          try {
+            emu = await buildHub(emuPrograms)
+          } catch (e) {
+            post({ type: 'error', message: e instanceof Error ? e.message : String(e) })
+          }
+        }
+        runner.load(garden, { ...opts, emu })
         send()
         break
       }

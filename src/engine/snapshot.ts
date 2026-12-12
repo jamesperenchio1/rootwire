@@ -111,6 +111,7 @@ export function makeSnapshot(w: World, o: { speed: number; running: boolean; sin
     warnings: w.warnings,
     totals: { mainsL: r1(w.totals.mainsL), rainL: r1(w.totals.rainL), runoffL: r1(w.totals.runoffL), pumpedL: r1(w.totals.pumpedL), energyWh: r1(w.totals.energyWh) },
     steps: w.steps,
+    ...(w.serialOut.length ? { serial: w.serialOut.splice(0) } : {}),
   }
 }
 

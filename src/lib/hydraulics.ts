@@ -411,6 +411,19 @@ function build(g: Garden, st: WaterState): Built {
     for (let i = 1; i < pts.length; i++) cum.push((cum[i - 1] as number) + Math.hypot((pts[i]!.x - pts[i - 1]!.x), pts[i]!.y - pts[i - 1]!.y, pts[i]!.z - pts[i - 1]!.z))
     const hose = type.kind === 'hose'
     const A = area(type.innerMm)
+    // a drip line that ends in a bed has a plain (hole-free) feed stretch until it reaches the bed
+    let entryS = 0
+    const target = p.to.item ? itemOf(g, p.to.item) : undefined
+    if (type.kind === 'drip' && type.emitterSpacingM && target && getThing(target.thing)?.holdsPlants && !g.pipes.some((q) => q.id === p.to.item)) {
+      entryS = total
+      for (let s = 0; s <= total; s += 0.05) {
+        const q = pointAt(p, s / total)
+        if (containerAt(g, q.x, q.z)?.id === target.id) {
+          entryS = Math.max(0, s - 0.05)
+          break
+        }
+      }
+    }
     let seq = 0
     for (let i = 1; i < splits.length; i++) {
       const a = idx[i - 1] as number
@@ -433,8 +446,8 @@ function build(g: Garden, st: WaterState): Built {
       // emitters along this stretch
       const mids = [0, 1, 2, 3, 4, 5].map((k) => pointAt(p, (s0 + ((k + 0.5) / 6) * len) / total))
       const credits = creditsFor(g, mids)
-      if (type.kind === 'drip' && type.emitterSpacingM && type.emitterLph) {
-        const count = len / type.emitterSpacingM
+      if (type.kind === 'drip' && type.emitterSpacingM && type.emitterLph && s1 - Math.max(s0, entryS) > 1e-3) {
+        const count = Math.max(0, s1 - Math.max(s0, entryS)) / type.emitterSpacingM
         const rated = count * type.emitterLph
         const d: Demand = { kind: 'pc', v: rated / 2, minM: PC_MIN_M, credits, pipeId: p.id, rated: rated / 2 }
         const d2: Demand = { ...d }

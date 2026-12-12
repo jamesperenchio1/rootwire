@@ -7,6 +7,7 @@ import { getThing } from '@/catalog/things'
 import { pickItem, pickPipe } from '@/lib/connect'
 import { plantSurface, sizeOf, worldPos } from '@/lib/layout'
 import { insertBend, isSource, isTarget, moveBend, pipePoints, setEnd, targetAt, worldPorts } from '@/lib/pipes'
+import { useHover } from '@/lib/input/ui'
 import { useGarden } from '@/lib/store'
 import type { Garden, Pipe } from '@/model/garden'
 import { create } from 'zustand'
@@ -440,7 +441,14 @@ const PipeNode = memo(function PipeNode({ pipe, selected, glow }: { pipe: Pipe; 
     } else s.selectPipe(pipe.id)
   }
   return (
-    <group>
+    <group
+      userData={{ pipeId: pipe.id }}
+      onPointerOver={(e) => {
+        e.stopPropagation()
+        useHover.getState().set({ pipe: pipe.id })
+      }}
+      onPointerOut={() => useHover.getState().set({})}
+    >
       <PipeBody pipe={pipe} type={type} selected={selected} glow={glow} onClick={click} />
       <Fittings pipe={pipe} type={type} />
     </group>

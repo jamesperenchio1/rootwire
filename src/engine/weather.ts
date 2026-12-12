@@ -174,8 +174,8 @@ export interface WeatherModel {
 
 const smooth = (a: number[], i: number, f: number) => (a[i] ?? a[a.length - 1] ?? 0) * (1 - f) + (a[i + 1] ?? a[i] ?? a[a.length - 1] ?? 0) * f
 
-function finish(lat: number, lon: number, ms: number, c: { tempC: number; rhPct: number; rainMmH: number; cloud: number; windKmh: number; et0MmH?: number }): Wx {
-  const sun = sunAt(lat, lon, ms)
+function finish(lat: number, lon: number, ms: number, c: { tempC: number; rhPct: number; rainMmH: number; cloud: number; windKmh: number; et0MmH?: number }, sunMs = ms): Wx {
+  const sun = sunAt(lat, lon, sunMs)
   const solar = solarWm2(sun.elevation, c.rainMmH > 0.1 ? Math.max(c.cloud, 0.85) : c.cloud)
   return {
     tempC: c.tempC,
@@ -191,12 +191,15 @@ function finish(lat: number, lon: number, ms: number, c: { tempC: number; rhPct:
   }
 }
 
-function typicalModel(lat: number, lon: number, seed: number): WeatherModel {
+/** the "mild temperate spring" day of the year used when there is no real place: mid June in the north, mid December in the south */
+const MILD_DOY = (lat: number) => (lat >= 0 ? 160 : 342)
+
+function typicalModel(lat: number, lon: number, seed: number, mild = false): WeatherModel {
   const cache = new Map<number, DayWx>()
   const day = (di: number, ms: number) => {
     let d = cache.get(di)
     if (!d) {
-      d = typicalDay(lat, di, doyOf(ms), seed)
+      d = typicalDay(lat, di, mild ? MILD_DOY(lat) : doyOf(ms), seed)
       if (cache.size > 40) cache.clear()
       cache.set(di, d)
     }
@@ -210,11 +213,14 @@ function typicalModel(lat: number, lon: number, seed: number): WeatherModel {
       const h = (local / 3_600_000) % 24
       const d = day(di, local)
       // diurnal curve: coldest ~05:00, warmest ~15:00
-      const tempC = d.tMean + (d.dtr / 2) * Math.cos(((h - 15) / 24) * 2 * Math.PI)
+      // mild: a gentle warm-up so tender crops (tomatoes like 16 C nights) are comfortable on a first run
+      const tempC = d.tMean + (mild ? 3 : 0) + (d.dtr / 2) * Math.cos(((h - 15) / 24) * 2 * Math.PI)
       const rainMmH = d.rainMm > 0 ? (d.rainMm / d.rainLenH) * overlap(Math.floor(h), d.rainStartH, d.rainStartH + d.rainLenH) : 0
       const raining = rainMmH > 0
       const rh = d.rhMean + 18 * Math.cos(((h - 5) / 24) * 2 * Math.PI) - (tempC - d.tMean) * 1.2
-      return finish(lat, lon, ms, { tempC, rhPct: raining ? 95 : rh, rainMmH, cloud: raining ? 0.95 : d.cloud, windKmh: d.wind })
+      // mild: the sun follows the same spring date as the temperatures (same time of day, shifted date)
+      const sunMs = mild ? ms + (MILD_DOY(lat) - doyOf(ms)) * 86_400_000 : ms
+      return finish(lat, lon, ms, { tempC, rhPct: raining ? 95 : rh, rainMmH, cloud: raining ? 0.95 : d.cloud, windKmh: d.wind }, sunMs)
     },
   }
 }
@@ -276,8 +282,12 @@ function dailyModel(lat: number, lon: number, days: DailyWeather[], fallback: We
   }
 }
 
-export function makeWeather(lat: number, lon: number, seed: number, input?: WeatherInput): WeatherModel {
-  const typ = typicalModel(lat, lon, seed)
+/**
+ * `mild`: with no real place and no forecast, use a mild temperate spring day instead of whatever the
+ * calendar says (a first impression in December should not be a frozen garden).
+ */
+export function makeWeather(lat: number, lon: number, seed: number, input?: WeatherInput, mild = false): WeatherModel {
+  const typ = typicalModel(lat, lon, seed, mild)
   const daily = input?.days?.length ? dailyModel(lat, lon, input.days, typ, seed) : typ
   return input?.hourly?.tempC.length ? hourlyModel(lat, lon, input.hourly, daily) : daily
 }

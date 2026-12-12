@@ -1,5 +1,5 @@
 'use client'
-import { ArrowCounterClockwiseIcon, CloudRainIcon, DropIcon, LightningIcon, MoonIcon, PauseIcon, PlayIcon, SunIcon, ThermometerHotIcon, UserIcon, XIcon } from '@phosphor-icons/react'
+import { ArrowCounterClockwiseIcon, CloudRainIcon, DropIcon, LightningIcon, MoonIcon, PauseIcon, PlayIcon, ShieldCheckIcon, SunIcon, ThermometerHotIcon, UserIcon, XIcon } from '@phosphor-icons/react'
 import { useEffect, useRef, useState } from 'react'
 import { SIM_SPEEDS, useSim } from '@/lib/sim'
 import { loadedGarden, reloadSim, resetSim, startSim, stopSim, useLive, usePlay } from '@/lib/play'
@@ -55,6 +55,11 @@ function WhatIf() {
           <button type="button" className={row} onClick={() => go(() => poke('@weather', { tempC: 38, rhPct: 25, cloud: 0, rainMmH: 0, hours: 48 }), 'Heatwave for two days')}>
             <ThermometerHotIcon size={18} className="text-bloom" /> Heatwave for 2 days
           </button>
+          {garden?.items.some((i) => i.plantId) && (
+            <button type="button" className={row} onClick={() => go(() => poke('@cover', { cover: true, hours: 12 }), 'Fleece on: the plants are about 3 °C warmer for 12 hours')}>
+              <ShieldCheckIcon size={18} className="text-leaf" /> Cover plants (fleece)
+            </button>
+          )}
           {tanks.length > 0 && (
             <button type="button" className={row} onClick={() => go(() => tanks.forEach((t) => poke(t.id, { fill: 1 })), 'Tanks refilled')}>
               <DropIcon size={18} className="text-water" /> Refill the tank{tanks.length > 1 ? 's' : ''}

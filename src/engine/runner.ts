@@ -7,6 +7,7 @@
  */
 import type { Garden } from '@/model/garden'
 import { fastForward, jumpTo, poke as pokeWorld, type Poke, replaceRules } from './control'
+import { EMU_MAX_SPEED } from './emu/types'
 import type { Rule } from './rules'
 import { makeSnapshot } from './snapshot'
 import { step } from './step'
@@ -31,6 +32,7 @@ export class SimRunner {
     this.garden = garden
     this.opts = opts
     this.world = createWorld(garden, opts)
+    this.syncEmu()
     this.carry = 0
     this.lastSeq = 0
     return this.snapshot()
@@ -40,18 +42,27 @@ export class SimRunner {
   reset(): Snapshot | undefined {
     if (!this.garden) return undefined
     this.running = false
+    this.opts.emu?.restart()
     return this.load(this.garden, this.opts)
   }
 
   play(speed?: number) {
     if (speed) this.speed = speed
     this.running = true
+    this.syncEmu()
   }
   pause() {
     this.running = false
   }
   setSpeed(speed: number) {
     this.speed = Math.max(0.1, speed)
+    this.syncEmu()
+  }
+
+  /** real code only runs when the world is slow enough for the emulators to follow; above that the rules take over */
+  private syncEmu() {
+    const emu = this.world?.emu
+    if (emu) emu.enabled = this.speed <= EMU_MAX_SPEED
   }
 
   /** advance by real time. `budgetMs` stops the loop early on a slow device (the sim then runs slower than asked). */
@@ -59,14 +70,15 @@ export class SimRunner {
     const w = this.world
     if (!w || !this.running) return 0
     this.carry += (Math.min(wallMs, 500) / 1000) * this.speed
-    const h = stepSizeFor(this.speed)
+    // emulated boards need small steps so their clocks stay smooth (and the worker stays responsive)
+    const h = w.emu?.enabled ? Math.min(0.05, stepSizeFor(this.speed)) : stepSizeFor(this.speed)
     const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now()
     let n = 0
     while (this.carry >= h) {
       step(w, h)
       this.carry -= h
       n++
-      if ((n & 15) === 0) {
+      if ((n & (w.emu?.enabled ? 0 : 15)) === 0) {
         const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now()
         if (t1 - t0 > budgetMs) {
           this.carry = Math.min(this.carry, h * 2)
@@ -86,6 +98,7 @@ export class SimRunner {
     if (!this.world) return false
     if (ms < this.world.t) {
       if (!this.garden) return false
+      this.opts.emu?.restart()
       this.load(this.garden, { ...this.opts, startMs: ms })
       return true
     }

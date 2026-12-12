@@ -26,7 +26,7 @@ export function browserPosition(timeoutMs = 9000): Promise<{ lat: number; lon: n
 export async function reverseGeocode(pos?: { lat: number; lon: number }): Promise<Place | undefined> {
   const q = pos ? `latitude=${pos.lat}&longitude=${pos.lon}&` : ''
   try {
-    const r = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?${q}localityLanguage=en`)
+    const r = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?${q}localityLanguage=en`, { signal: AbortSignal.timeout(7000) })
     if (!r.ok) throw new Error()
     const j = (await r.json()) as { latitude: number; longitude: number; city?: string; locality?: string; principalSubdivision?: string; countryName?: string; countryCode?: string }
     const country = j.countryName && j.countryName.length <= 14 ? j.countryName : j.countryCode

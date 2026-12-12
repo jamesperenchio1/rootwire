@@ -5,13 +5,19 @@ import { useEffect, useState } from 'react'
 import { getPlant } from '@/catalog'
 import { getSmart } from '@/catalog/smart'
 import { getThing } from '@/catalog/things'
-import { removeItem, sizeOf, worldPos } from '@/lib/layout'
+import { sizeOf, worldPos } from '@/lib/layout'
 import { portWorld, spotWorld, validSpots } from '@/lib/mount'
-import { deletePipe, pointAt } from '@/lib/pipes'
+import { pointAt } from '@/lib/pipes'
+import { useUi } from '@/lib/input/ui'
 import { useGarden } from '@/lib/store'
 import { templateGarden } from '@/lib/templates'
 import { useClimate } from '@/lib/useClimate'
 import { Bench } from '../bench/Bench'
+import { ContextMenu } from '../input/ContextMenu'
+import { useInputKeys } from '../input/Keys'
+import { BoxOverlay, MultiBar } from '../input/Overlays'
+import { QuickSearch } from '../input/QuickSearch'
+import { ShortcutsSheet } from '../input/ShortcutsSheet'
 import { PlayBar } from '../play/PlayBar'
 import { Inspector } from './Inspector'
 import { Onboarding } from './Onboarding'
@@ -55,6 +61,7 @@ function PlacingBar() {
       <span>
         {placing.kind === 'smart' ? 'Tap a glowing spot for the' : `Tap the garden to ${placing.kind === 'plant' ? 'plant' : 'place'}`} <b className="text-sprout">{name}</b>
       </span>
+      {placing.kind === 'thing' && <span className="hidden font-mono text-[11px] opacity-70 md:inline">R turns · Esc cancels</span>}
       <button type="button" onClick={() => place(undefined)} className="flex min-h-10 shrink-0 items-center gap-1 rounded-full bg-paper px-3 py-1 text-xs text-ink md:min-h-0">
         <XIcon size={12} weight="bold" /> Done
       </button>
@@ -62,54 +69,14 @@ function PlacingBar() {
   )
 }
 
-function useKeys() {
-  useEffect(() => {
-    const on = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement
-      if (el.closest('input, textarea, select')) return
-      const s = useGarden.getState()
-      if (s.brain) return // the brain editor has its own keys
-      if (s.bench && !(( e.metaKey || e.ctrlKey) && 'zy'.includes(e.key.toLowerCase()))) return // the wiring bench has its own keys
-      const mod = e.metaKey || e.ctrlKey
-      if (mod && e.key.toLowerCase() === 'z') {
-        e.preventDefault()
-        e.shiftKey ? s.redo() : s.undo()
-      } else if (mod && e.key.toLowerCase() === 'y') {
-        e.preventDefault()
-        s.redo()
-      } else if (e.key === 'Escape') {
-        if (s.connecting) s.connect(undefined)
-        else if (s.selectedPipe) s.selectPipe(undefined)
-        else if (s.placing) s.place(undefined)
-        else s.select(undefined)
-      } else if ((e.key === 'Delete' || e.key === 'Backspace') && s.selectedPipe) {
-        const id = s.selectedPipe
-        s.edit((d) => deletePipe(d, id))
-        s.selectPipe(undefined)
-      } else if ((e.key === 'Delete' || e.key === 'Backspace') && s.selected) {
-        const id = s.selected
-        s.edit((d) => removeItem(d, id))
-        s.select(undefined)
-      } else if (e.key.toLowerCase() === 'r' && s.selected) {
-        const id = s.selected
-        s.edit((d) => {
-          const it = d.items.find((i) => i.id === id)
-          if (it) it.rot = Math.round(((it.rot + (e.shiftKey ? -Math.PI / 2 : Math.PI / 2)) % (Math.PI * 2)) * 1000) / 1000
-        })
-      }
-    }
-    window.addEventListener('keydown', on)
-    return () => window.removeEventListener('keydown', on)
-  }, [])
-}
-
 if (typeof window !== 'undefined') Object.assign(window, { __garden: useGarden, __template: templateGarden, __lib: { worldPos, sizeOf, validSpots, spotWorld, portWorld, pointAt } })
 
 export function GardenApp() {
   const { garden, loaded, load } = useGarden()
   const loadClimate = useClimate((s) => s.load)
-  const [info, setInfo] = useState<string>()
-  useKeys()
+  const info = useUi((s) => s.info)
+  const setInfo = useUi((s) => s.setInfo)
+  useInputKeys()
   useEffect(() => {
     void load()
   }, [load])
@@ -132,6 +99,11 @@ export function GardenApp() {
       <PlayBar />
       <BrainEditor />
       <Bench />
+      <MultiBar />
+      <BoxOverlay />
+      <ContextMenu />
+      <QuickSearch />
+      <ShortcutsSheet />
       <Toast />
       <ThumbFactory />
       {info && <PlantCard id={info} onClose={() => setInfo(undefined)} />}

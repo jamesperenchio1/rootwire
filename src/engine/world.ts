@@ -36,6 +36,10 @@ export interface LoadOptions {
   rules?: Rule[]
   /** starting fill of each tank, 0..1 (default 0.7) */
   levels?: Record<string, number>
+  /** emulated boards for real code mode (built by the worker from `EmuProgram`s) */
+  emu?: import('./emu/hub').EmuHub
+  /** the programs to emulate; the worker (or `useSim.load`) turns them into `emu` before the world is built */
+  emuPrograms?: import('./emu/types').EmuProgram[]
 }
 
 export const DEFAULT_TANK_LEVEL = 0.7
@@ -108,7 +112,9 @@ export function createWorld(g: Garden, lo: LoadOptions = {}): World {
   const lon = g.place?.lon ?? 0
   const tz = g.place?.timezone
   const options: SimOptions = { ...DEFAULT_OPTIONS, ...lo.options }
-  const wx = makeWeather(lat, lon, seed, lo.weather)
+  // no place chosen and no weather loaded: a mild spring day (a real place keeps the real season)
+  const mild = !lo.weather?.hourly?.tempC.length && !lo.weather?.days?.length && (!g.place || g.place.source === 'default')
+  const wx = makeWeather(lat, lon, seed, lo.weather, mild)
   const offsetMin = tzOffsetMin(tz, startT)
   const names = nameItems(g)
   const byId = new Map(g.items.map((i) => [i.id, i]))
@@ -453,7 +459,10 @@ export function createWorld(g: Garden, lo: LoadOptions = {}): World {
     flows: {},
     itemFlow: {},
     plantAcc: 0,
+    frostCheckT: 0,
     sessions: {},
+    emu: lo.emu,
+    serialOut: [],
     events: [],
     seq: 0,
     seen: {},

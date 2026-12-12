@@ -76,15 +76,15 @@ describe('solveNetwork', () => {
   it('drip emitters: count x rate matches the bed delivery', () => {
     const g = base()
     const p = connectPipe(g, { item: 'tap', x: 0, z: 0 }, { item: 'bed', x: 0, z: 0 }, 'drip-16')
-    // the line runs the length of the bed: 1.1 m of line at one emitter per 0.3 m
+    // the line runs along the bed and back (two rows, 1.1 m each) at one emitter per 0.3 m
     const s = solveNetwork(g, allOn(g))
     expect(s.converged).toBe(true)
     const inBed = s.deliveries.bed!
     expect(inBed).toBeGreaterThan(0.05)
     const per = 2 / 60 // L/min per emitter
     const emitters = inBed / per
-    expect(emitters).toBeGreaterThan(2.5)
-    expect(emitters).toBeLessThan(5)
+    expect(emitters).toBeGreaterThan(5)
+    expect(emitters).toBeLessThan(12)
     // the rest (the run to the bed) is a plain stretch with emitters that drip onto the ground
     expect(s.pipes[p.id]!.emittedLpm).toBeCloseTo(inBed + s.wasted, 2)
   })
@@ -140,6 +140,8 @@ describe('solveNetwork', () => {
       { x: 5.5, z: 3.9, y: 0 },
     ]
     p.auto = false
+    // loose end on the ground, so every emitter along the run counts
+    p.to = { x: 5.5, z: 3.9, y: 0 }
     const s = solveNetwork(g, allOn(g))
     expect(s.converged).toBe(true)
     expect(s.pipes[p.id]!.evenness).toBeLessThan(0.8)

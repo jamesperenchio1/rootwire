@@ -10,6 +10,7 @@ import {
   CloudSunIcon,
   DropIcon,
   GearSixIcon,
+  KeyboardIcon,
   MapPinIcon,
   SunIcon,
   WindIcon,
@@ -18,6 +19,8 @@ import Link from 'next/link'
 import { useState } from 'react'
 import { Logo } from '@/components/logo'
 import { aqiWord, sky } from '@/lib/climate'
+import { titled } from '@/lib/input/keymap'
+import { useUi } from '@/lib/input/ui'
 import { useGarden } from '@/lib/store'
 import { useClimate } from '@/lib/useClimate'
 import { KIND_INFO } from '@/model/garden'
@@ -28,8 +31,14 @@ const TONE = { good: 'bg-leaf/25', ok: 'bg-sun/40', bad: 'bg-copper/40', awful: 
 
 function WeatherStrip() {
   const { wx, air, error } = useClimate()
+  const hasPlace = useGarden((s) => !!s.garden?.place)
   const [open, setOpen] = useState(false)
-  if (!wx) return <span className="hidden font-mono text-xs opacity-60 sm:inline">{error ?? 'Loading weather…'}</span>
+  if (!wx)
+    return (
+      <span data-testid="weather-note" title="No live weather here, so the garden uses a typical mild day" className="hidden font-mono text-xs opacity-60 sm:inline">
+        {!hasPlace || error ? 'Typical weather' : 'Loading weather…'}
+      </span>
+    )
   const s = sky(wx.now.code)
   const Icon = SKY[s.icon]
   const a = aqiWord(air?.usAqi)
@@ -142,6 +151,16 @@ function Settings() {
           <button
             type="button"
             onClick={() => {
+              setOpen(false)
+              useUi.getState().setHelp(true)
+            }}
+            className="flex items-center justify-center gap-1.5 rounded-full border-2 border-ink bg-white px-3 py-1 text-xs font-semibold"
+          >
+            <KeyboardIcon size={14} /> Keyboard shortcuts <kbd className="font-mono opacity-60">?</kbd>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
               if (confirm('Start a new garden? This one will be cleared.')) useGarden.setState({ garden: undefined, past: [], future: [], selected: undefined })
             }}
             className="rounded-full border-2 border-ink bg-bloom/20 px-3 py-1 text-xs font-semibold"
@@ -176,26 +195,29 @@ export function Topbar() {
       <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5">
         <WeatherStrip />
         <div className="flex overflow-hidden rounded-full border-2 border-ink">
-          <button type="button" className={seg(view === '3d')} onClick={() => setView('3d')}>
+          <button type="button" title={titled('Switch view', 'toggleView')} className={seg(view === '3d')} onClick={() => setView('3d')}>
             3D
           </button>
-          <button type="button" className={seg(view === '2d')} onClick={() => setView('2d')}>
+          <button type="button" title={titled('Switch view', 'toggleView')} className={seg(view === '2d')} onClick={() => setView('2d')}>
             2D
           </button>
         </div>
         <div className="hidden overflow-hidden rounded-full border-2 border-ink sm:flex">
-          <button type="button" className={seg(growth === 'now')} onClick={() => setGrowth('now')} title="Plants as they are today">
+          <button type="button" className={seg(growth === 'now')} onClick={() => setGrowth('now')} title={titled('Plants as they are today', 'toggleGrowth')}>
             Now
           </button>
-          <button type="button" className={seg(growth === 'grown')} onClick={() => setGrowth('grown')} title="Plants fully grown">
+          <button type="button" className={seg(growth === 'grown')} onClick={() => setGrowth('grown')} title={titled('Plants fully grown', 'toggleGrowth')}>
             Grown
           </button>
         </div>
-        <button type="button" aria-label="Undo" disabled={!past.length} onClick={undo} className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-ink bg-white disabled:opacity-40 sm:h-auto sm:w-auto sm:p-1.5">
+        <button type="button" aria-label="Undo" title={titled('Undo', 'undo')} disabled={!past.length} onClick={undo} className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-ink bg-white disabled:opacity-40 sm:h-auto sm:w-auto sm:p-1.5">
           <ArrowArcLeftIcon size={18} />
         </button>
-        <button type="button" aria-label="Redo" disabled={!future.length} onClick={redo} className="hidden rounded-full border-2 border-ink bg-white p-1.5 disabled:opacity-40 sm:block">
+        <button type="button" aria-label="Redo" title={titled('Redo', 'redo')} disabled={!future.length} onClick={redo} className="hidden rounded-full border-2 border-ink bg-white p-1.5 disabled:opacity-40 sm:block">
           <ArrowArcRightIcon size={18} />
+        </button>
+        <button type="button" aria-label="Keyboard shortcuts" title={titled('Keyboard shortcuts', 'help')} onClick={() => useUi.getState().setHelp(true)} className="hidden rounded-full border-2 border-ink bg-white p-1.5 md:block">
+          <KeyboardIcon size={18} />
         </button>
         <Settings />
       </div>
