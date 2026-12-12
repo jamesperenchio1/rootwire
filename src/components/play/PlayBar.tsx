@@ -43,12 +43,12 @@ function WhatIf() {
   }
   return (
     <div className="relative">
-      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex min-h-10 items-center gap-1 rounded-full border-2 border-ink bg-white px-2.5 py-1 text-xs font-bold sm:min-h-0">
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label="What if" className="flex min-h-10 min-w-10 items-center justify-center gap-1 rounded-full border-2 border-ink bg-white px-2.5 py-1 text-xs font-bold sm:min-h-0">
         <LightningIcon size={14} weight="fill" className="text-copper" />
-        What if…
+        <span className="hidden sm:inline">What if…</span>
       </button>
       {open && (
-        <div className="absolute right-0 bottom-12 z-40 w-64 rounded-2xl border-2 border-ink bg-paper p-1.5 shadow-[var(--shadow-tile)]">
+        <div className="absolute right-0 top-12 z-40 w-64 md:top-auto md:bottom-12 rounded-2xl border-2 border-ink bg-paper p-1.5 shadow-[var(--shadow-tile)]">
           <button type="button" className={row} onClick={() => go(() => poke('@weather', { rainMmH: 8, cloud: 1, hours: 2 }), 'Heavy rain for the next 2 hours')}>
             <CloudRainIcon size={18} className="text-water" /> Make it rain
           </button>
@@ -132,7 +132,7 @@ export function PlayBar() {
             </div>
             <div className="flex items-baseline gap-1.5 leading-tight whitespace-nowrap" data-testid="play-clock">
               <span className="font-mono text-lg font-bold tabular-nums">{snap?.clock ?? '--:--'}</span>
-              <span className="text-xs">{snap ? dateLabel(snap.date) : ''}</span>
+              <span className="hidden text-xs sm:inline">{snap ? dateLabel(snap.date) : ''}</span>
               <span className="rounded-full bg-sprout px-1.5 text-[11px] font-bold">Day {snap ? snap.day + 1 : 1}</span>
             </div>
             <WeatherChip />
