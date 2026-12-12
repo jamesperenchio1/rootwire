@@ -1,0 +1,466 @@
+/**
+ * Shared types of the world engine: the state (`World`), what the UI gets (`Snapshot`) and events.
+ * Everything the UI/worker exchange is plain JSON (no Maps, no class instances).
+ */
+import type { Solution } from '@/lib/hydraulics'
+import type { Garden, Item } from '@/model/garden'
+import type { Wx, WeatherModel } from './weather'
+
+/* =========================================================================================
+ *  PUBLIC: what the UI receives
+ * ========================================================================================= */
+
+export type EventTone = 'info' | 'good' | 'warn' | 'bad'
+
+/** One plain-English line in the activity log */
+export interface SimEvent {
+  /** increasing id, so the UI can ask "events after n" */
+  seq: number
+  /** sim time, UTC ms */
+  t: number
+  /** local wall-clock label "07:00" */
+  clock: string
+  /** "Day 3" style label: whole sim days since the start */
+  day: number
+  text: string
+  tone: EventTone
+  /** the item this is about, so the UI can zoom to it */
+  item?: string
+}
+
+/** A reading shown floating over a sensor or part */
+export interface Gauge {
+  item: string
+  label: string
+  value: number | string
+  unit?: string
+  /** 0..1 for a bar/needle when it makes sense */
+  frac?: number
+  tone: 'ok' | 'low' | 'high' | 'bad'
+}
+
+/** Per-item live state. Only the fields that apply to the item are present. */
+export interface ItemState {
+  /** soil bed/pot: moisture as a probe would report it, 0..100 (about 10 = wilting point, 70 = field capacity) */
+  moisture?: number
+  /** soil bed/pot: litres of water held, and the most it holds before draining */
+  waterL?: number
+  /** tank/barrel/bucket: how full, 0..1 */
+  level?: number
+  /** tank/barrel/bucket/NFT supply: litres */
+  volumeL?: number
+  /** nutrient strength mS/cm and acidity */
+  ec?: number
+  ph?: number
+  /** water or air temperature, deg C */
+  tempC?: number
+  /** pump/valve/light/air pump/relay: energised right now (any part of this step) */
+  on?: boolean
+  /** share of the last step it was on, 0..1 (below 1 only at fast speeds) */
+  duty?: number
+  /** pump/valve: current flow L/min */
+  flowLpm?: number
+  /** plant: 0 = fine, 1 = fully wilted */
+  wilt?: number
+  /** plant: 0..1 along the way to harvest (same scale as `growthOf` in grow.ts) */
+  growth?: number
+  /** plant: overall health 0..1, and the current stage name */
+  health?: number
+  stage?: string
+  dead?: boolean
+  /** a short plain reason when something is wrong ("soil too dry", "too hot") */
+  problem?: string
+  /** light: PPFD reaching the plants, umol/m2/s. Containers: PPFD at the canopy */
+  ppfd?: number
+  /** sensor: what the board would read, in `unit` (undefined when it can't be read) */
+  value?: number
+  unit?: string
+  /** sensor: a second reading for two-channel sensors (humidity) */
+  value2?: number
+  unit2?: string
+  /** sensor: 'ok' or why there's no reading ("not wired", "no power") */
+  status?: string
+  /** sensor fault being simulated */
+  fault?: SensorFault
+  /** container: PPFD, sun cover etc are not exposed; puddle: litres lying on the ground near it (overflow) */
+  puddleL?: number
+  /** board: powered, and the pins it is driving (name -> 0/1) */
+  powered?: boolean
+  pins?: Record<string, number>
+  /** psu: amps drawn and the most it gives */
+  amps?: number
+  maxAmps?: number
+  /** a part that burnt out (wrong voltage) */
+  burnt?: boolean
+  /** hydro / tank: a short note */
+  note?: string
+}
+
+export type SensorFault = 'stuck' | 'dead' | 'drift' | 'noisy'
+
+export interface Snapshot {
+  v: 1
+  /** sim time, UTC ms */
+  time: number
+  /** local clock "HH:MM" and "YYYY-MM-DD" in the garden's time zone */
+  clock: string
+  date: string
+  /** whole days since the start of this run */
+  day: number
+  /** seconds of sim time per second of real time, and whether it is running */
+  speed: number
+  running: boolean
+  weather: {
+    tempC: number
+    rhPct: number
+    rainMmH: number
+    cloud: number
+    windKmh: number
+    solarWm2: number
+    et0MmH: number
+    isDay: boolean
+    sunElevation: number
+    sunAzimuth: number
+    source: 'real' | 'forecast' | 'typical'
+  }
+  items: Record<string, ItemState>
+  /** L/min entering each pipe (averaged over the last step), for the water particles */
+  flows: Record<string, number>
+  /** events since the previous snapshot (the store keeps the history) */
+  events: SimEvent[]
+  /** floating labels over sensors and parts */
+  gauges: Gauge[]
+  /** plain-English problems with the setup right now (pump in an empty tank, pin cannot read analog...) */
+  warnings: string[]
+  totals: { mainsL: number; rainL: number; runoffL: number; pumpedL: number; energyWh: number }
+  /** frames/ticks computed so far (for debugging and tests) */
+  steps: number
+}
+
+/* =========================================================================================
+ *  INTERNAL: the world
+ * ========================================================================================= */
+
+export interface Zone {
+  id: string
+  /** 'outdoor' | 'covered' (greenhouse) | 'indoor' (tent or room) */
+  env: 'outdoor' | 'covered' | 'indoor'
+  /** item that makes the zone (tent / greenhouse) */
+  item?: string
+  areaM2: number
+  volumeM3: number
+  /** W/K to the outside */
+  ua: number
+  tempC: number
+  rhPct: number
+  /** extra heat from lights this step, W */
+  heatW: number
+}
+
+export interface Container {
+  id: string
+  name: string
+  kind: 'soil' | 'hydro'
+  /** hydro: 'bucket' holds its own solution, 'nft' is fed by a reservoir */
+  hydro?: 'bucket' | 'nft'
+  zone: number
+  areaM2: number
+  /** soil bucket, litres of water in the root zone (0 = bone dry) */
+  waterL: number
+  wiltL: number
+  fcL: number
+  satL: number
+  /** standing water above field capacity drains slowly */
+  /** solution volume (hydro bucket) or reservoir link (nft) */
+  capacityL: number
+  volumeL: number
+  ec: number
+  ph: number
+  tempC: number
+  doMgL: number
+  /** NFT: the tank that feeds it (when plumbed) */
+  supply?: string
+  /** sim seconds since water last flowed into it (recirculating hydro) */
+  sinceFlowS: number
+  /** rain falls on it (open and outdoors) */
+  rainFed: boolean
+  /** summed kc x cover x plant area (m2) of the plants in it, for water use */
+  demandArea: number
+  /** bare-soil fraction share for evaporation */
+  cover: number
+  ppfd: number
+  dliToday: number
+  dliYesterday: number
+  /** share of water stress seen by the plants, 0..1 (1 = fine) */
+  stressW: number
+  /** a virtual gardener waters it (no automatic supply) */
+  handWatered: boolean
+  /** a pot/bed with no plant items of its own, or lone trees */
+  virtual?: boolean
+  plants: number[]
+  /** lamp PPF landing on it this step, umol/s */
+  lampPpf: number
+  puddleL: number
+}
+
+export interface Tank {
+  id: string
+  name: string
+  capacityL: number
+  volumeL: number
+  /** gets rain */
+  catchM2: number
+  areaM2: number
+  ec: number
+  ph: number
+  tempC: number
+  doMgL: number
+  zone: number
+  low: boolean
+  empty: boolean
+  full: boolean
+  hydro?: boolean
+  puddleL: number
+}
+
+export interface PlantState {
+  id: string
+  /** the first plant item of this cohort (plants of one kind, planted together, in one bed share one state) */
+  itemId: string
+  /** every plant item in the cohort, and how many */
+  items: string[]
+  count: number
+  plantId: string
+  container: number
+  name: string
+  /** physiological age, days */
+  devDays: number
+  biomassG: number
+  maxBiomassG: number
+  stage: string
+  stress: { temp: number; water: number; light: number; ec: number; ph: number; root: number }
+  health: number
+  droughtS: number
+  wilt: number
+  dead: boolean
+  /** problem state for event edges */
+  wilting: boolean
+  problem?: string
+  harvestAnnounced: boolean
+  /** days to harvest on the same scale as grow.ts */
+  harvestDays: number
+  spacingM2: number
+  /** plant not yet in the ground (plantedAt in the future) */
+  future: boolean
+  /** UTC ms it goes in the ground */
+  plantedMs: number
+}
+
+export interface Light {
+  id: string
+  name: string
+  container?: number
+  zone: number
+  watts: number
+  ppf: number
+  /** area it lights, m2 */
+  coverM2: number
+  /** containers it lights */
+  targets: number[]
+}
+
+/** How a sensor is hooked up (computed once from the wires) */
+export interface SensorBind {
+  item: string
+  smartId: string
+  catalogId: string
+  /** channel name -> binding */
+  ch: Record<string, { ok: boolean; board?: string; pin?: string; why?: string }>
+  /** the sensor has power and ground */
+  powered: boolean
+  boardId?: string
+  logical: boolean
+  /** plain-English problems found while wiring up */
+  issues: string[]
+  burnt?: boolean
+}
+
+export interface ActuatorBind {
+  item: string
+  smartId: string
+  catalogId: string
+  kind: 'pump' | 'valve' | 'light' | 'fan' | 'airpump' | 'other'
+  /** which board pin drives it (through a relay/MOSFET), or 'logical' for kit links */
+  boardId?: string
+  pin?: string
+  /** the switching part in between */
+  via?: string
+  activeLow: boolean
+  /** goes through a supply (psu item) */
+  psu?: string
+  /** always connected to power (no switch in the way) */
+  alwaysOn: boolean
+  /** powered at all (a supply is connected correctly) */
+  powered: boolean
+  loadAmps: number
+  loadV: number
+  /** 0..1 how much of its rated voltage it gets */
+  voltRatio: number
+  logical: boolean
+  issues: string[]
+}
+
+export interface BoardBind {
+  item: string
+  smartId: string
+  catalogId: string
+  name: string
+  logicV: number
+  powered: boolean
+  /** current GPIO outputs, 0..1 duty */
+  pins: Record<string, number>
+}
+
+export interface Circuit {
+  boards: Record<string, BoardBind>
+  sensors: Record<string, SensorBind>
+  actuators: Record<string, ActuatorBind>
+  /** psu item -> { volts, amps } */
+  psus: Record<string, { volts: number; amps: number }>
+  /** relay-like parts and their coil state (duty) */
+  switches: Record<string, { on: boolean; duty: number }>
+  warnings: string[]
+  wired: boolean
+}
+
+export type ActuatorKey = string
+
+export interface RuleRun {
+  /** seconds left on a timed run per action index */
+  left: Record<number, number>
+  /** next time (sim s) this rule can fire again */
+  readyAt: number
+  /** hold/band state */
+  holding: boolean
+  /** fired already (start triggers) */
+  done: boolean
+  /** every-N / time-of-day bookkeeping */
+  lastSlot: number
+}
+
+export interface Controller {
+  rules: Record<string, RuleRun>
+  /** latched on/off from on/off actions: item -> level */
+  latched: Record<string, number>
+  /** how long an actuator has been continuously on, s (for the max-run safety) */
+  onFor: Record<string, number>
+  tripped: Record<string, boolean>
+}
+
+export interface RunSession {
+  startT: number
+  seconds: number
+  litres: number
+  /** soil moisture at the start, per container */
+  before: Record<string, number>
+  /** litres put into each container */
+  gain: Record<string, number>
+}
+
+export interface World {
+  seed: number
+  garden: Garden
+  names: Record<string, string>
+  /** sim time, UTC ms */
+  t: number
+  startT: number
+  steps: number
+  lat: number
+  lon: number
+  timezone?: string
+  offsetMin: number
+  offsetCheckT: number
+  wx: WeatherModel
+  now: Wx
+  nowUntil: number
+  zones: Zone[]
+  containers: Container[]
+  cIndex: Record<string, number>
+  tanks: Record<string, Tank>
+  plants: PlantState[]
+  /** plant item id -> index in `plants` */
+  plantOf: Record<string, number>
+  lights: Record<string, Light>
+  circuit: Circuit
+  ctrl: Controller
+  rules: import('./rules').Rule[]
+  /** actuator duty this step 0..1 (after power and safety), by item */
+  duty: Record<string, number>
+  /** manual overrides from poke() */
+  manual: Record<string, { on?: boolean; level?: number }>
+  /** sensor faults and last-known values (for 'stuck') */
+  faults: Record<string, SensorFault>
+  held: Record<string, number>
+  /** latest readings the board sees (noise included) */
+  readings: Record<string, { value: number; value2?: number; ok: boolean }>
+  /** hydraulics: last solution, cached by the switch/level signature */
+  sol?: Solution
+  solKey?: string
+  /** flows averaged over the last step, per pipe */
+  flows: Record<string, number>
+  /** pump/valve flow in the last step, L/min, per item */
+  itemFlow: Record<string, number>
+  /** plant update accumulator, seconds */
+  plantAcc: number
+  /** run sessions for the "pump ran 12 s" events */
+  sessions: Record<string, RunSession>
+  /** events ring buffer */
+  events: SimEvent[]
+  seq: number
+  /** last time an event key fired (cooldowns) */
+  seen: Record<string, number>
+  totals: { mainsL: number; rainL: number; runoffL: number; pumpedL: number; energyWh: number }
+  warnings: string[]
+  options: SimOptions
+  /** gardener bookkeeping: last day watered */
+  gardenerDay: number
+  /** tap item ids */
+  taps: string[]
+  /** tanks that feed taps etc */
+  tapOpen: Record<string, boolean>
+  /** pipe-end items that mark a container as automatically watered */
+  autoWatered: Set<string>
+  /** per-step scratch: container -> litres received */
+  gained: Record<string, number>
+  /** rain bookkeeping for the "it rained" events */
+  rain: { on: boolean; mm: number; startVol: Record<string, number> }
+  /** containers that are currently wilting (for event edges) */
+  wiltFlag: Record<string, boolean>
+  /** bucket id -> air pumps beside it */
+  aerators: Record<string, string[]>
+  /** amps drawn per supply in the last step */
+  psuAmps: Record<string, number>
+  /** a temporary weather override from poke('@weather') */
+  wxOverride?: { until: number; patch: Partial<import('./weather').Wx> }
+  /** lights that are on (for on/off events) */
+  lightOn: Record<string, boolean>
+  /** item lookup */
+  byId: Map<string, Item>
+  /** item -> zone index */
+  zoneOf: Record<string, number>
+  /** parts that burnt out */
+  burnt: Record<string, boolean>
+  /** when a sensor fault started (sim ms) */
+  faultAt: Record<string, number>
+}
+
+export interface SimOptions {
+  /** a virtual gardener who waters/refills things that have no automatic supply */
+  gardener: boolean
+  /** hour of day (local) the gardener does the rounds */
+  gardenerHour: number
+  /** noise on sensor readings (1 = typical) */
+  noise: number
+}
+
+export const DEFAULT_OPTIONS: SimOptions = { gardener: true, gardenerHour: 7, noise: 1 }
