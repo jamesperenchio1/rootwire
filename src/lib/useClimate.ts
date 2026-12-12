@@ -1,6 +1,6 @@
 'use client'
 import { create } from 'zustand'
-import { type Air, air, type Frost, frost, type Weather, weather } from './climate'
+import { type Air, air, type Frost, frost, frostGuess, type Weather, weather } from './climate'
 
 interface S {
   at?: string
@@ -23,6 +23,7 @@ export const useClimate = create<S>((set, get) => ({
     air(lat, lon)
       .then((a) => get().at === at && set({ air: a }))
       .catch(() => {})
+    set({ frost: frostGuess(lat) })
     frost(lat, lon)
       .then((f) => get().at === at && set({ frost: f }))
       .catch(() => {})

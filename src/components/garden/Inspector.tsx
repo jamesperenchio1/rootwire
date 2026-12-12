@@ -100,9 +100,13 @@ export function Inspector({ onInfo }: { onInfo: (id: string) => void }) {
     const next = { ...sz, [k]: v }
     const hit = overlapping(g, { thing: it.thing, x: it.x, z: it.z, rot: it.rot, w: next.w, d: next.d }, it.id)
     if (hit) return say('No room to make it that big here.', true)
-    upd((x) => {
+    edit((d) => {
+      const x = d.items.find((i) => i.id === it.id)
+      if (!x) return
       x[k] = snap(v)
-      // keep plants inside
+      // plants that no longer fit inside the smaller bed are taken out
+      const half = (k === 'w' ? x.w ?? sz.w : x.d ?? sz.d) / 2
+      d.items = d.items.filter((c) => c.parent !== x.id || Math.abs(k === 'w' ? c.x : c.z) <= half)
     })
   }
   const inside = [...new Set(kids.map((k) => k.plantId))].map((pid) => getPlant(pid ?? '')).filter(Boolean)

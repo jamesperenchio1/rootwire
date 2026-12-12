@@ -143,8 +143,10 @@ export function waterPlan(g: Garden, days: Day[], now = new Date()): WaterPlan[]
     const depthCm = (t.soilDepth ?? 0.3) * 100
     const soil = pot ? 'potting-mix' : g.soil
     const capacityL = SOIL_AWC[soil] * depthCm * area
-    const raw = capacityL * (pot ? 0.35 : 0.5)
-    const effArea = area * Math.max(0.3, cover)
+    const raised = bed.thing.startsWith('raised-bed')
+    const raw = capacityL * (pot ? 0.35 : raised ? 0.4 : 0.5)
+    // bare soil between plants still loses water, so count at least 60% of the bed
+    const effArea = area * Math.max(0.6, cover)
     let used = raw * 0.6 // assume watered a couple of days ago
     const events: WaterPlan['events'] = []
     const skipped: WaterPlan['skipped'] = []

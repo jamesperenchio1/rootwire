@@ -224,8 +224,9 @@ function Cameras({ g }: { g: Garden }) {
   const view = useGarden((s) => s.view)
   const dragging = useGarden((s) => s.dragging)
   const span = Math.max(g.size.w, g.size.d)
-  const dist = span * 1.05 + 2.2
   const { size } = useThree()
+  // portrait screens need to stand further back to see the whole plot
+  const dist = (span * 1.05 + 2.2) * Math.max(1, 1.1 / (size.width / size.height))
   const zoom = Math.min(size.width / (g.size.w * 1.25), size.height / (g.size.d * 1.25))
   return view === '3d' ? (
     <>

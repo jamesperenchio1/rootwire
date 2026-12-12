@@ -46,6 +46,8 @@ export interface Frost {
   extremeMinC: number
   zone: string
   hemisphere: 'N' | 'S'
+  /** a latitude guess, not 10 years of local weather */
+  estimated?: boolean
 }
 
 const key = (kind: string, lat: number, lon: number) => `rootwire:${kind}:${lat.toFixed(2)},${lon.toFixed(2)}`
@@ -229,4 +231,20 @@ export function aqiWord(aqi?: number): { text: string; tone: 'good' | 'ok' | 'ba
   if (aqi <= 100) return { text: 'Moderate', tone: 'ok' }
   if (aqi <= 150) return { text: 'Unhealthy for some', tone: 'bad' }
   return { text: 'Unhealthy', tone: 'awful' }
+}
+
+/**
+ * Rough frost dates from latitude alone, used only until (or if) the real history
+ * can't be loaded. Marked as an estimate in the UI.
+ */
+export function frostGuess(lat: number): Frost {
+  const a = Math.abs(lat)
+  const hemisphere = lat >= 0 ? 'N' : 'S'
+  if (a < 28) return { freeDays: 365, frostYears: 0, extremeMinC: 5, zone: '11a', hemisphere, estimated: true }
+  const shift = Math.round((a - 28) * 4.2)
+  const base = hemisphere === 'N' ? Date.UTC(2001, 1, 1) : Date.UTC(2001, 7, 1)
+  const last = new Date(base + shift * 86_400_000)
+  const first = new Date(base + (300 - shift * 1.6) * 86_400_000)
+  const minC = 10 - (a - 28) * 1.1
+  return { lastSpring: md(last), firstAutumn: md(first), freeDays: Math.max(60, Math.round(270 - shift * 2.6)), frostYears: 10, extremeMinC: Math.round(minC), zone: hardinessZone(minC), hemisphere, estimated: true }
 }

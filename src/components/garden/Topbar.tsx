@@ -185,7 +185,7 @@ export function Topbar() {
         </div>
         <div className="hidden overflow-hidden rounded-full border-2 border-ink sm:flex">
           <button type="button" className={seg(growth === 'now')} onClick={() => setGrowth('now')} title="Plants as they are today">
-            Today
+            Now
           </button>
           <button type="button" className={seg(growth === 'grown')} onClick={() => setGrowth('grown')} title="Plants fully grown">
             Grown

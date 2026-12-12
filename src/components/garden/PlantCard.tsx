@@ -126,7 +126,7 @@ export function PlantCard({ id, onClose }: { id: string; onClose: () => void }) 
             <Year p={p} frost={frost} />
             <p className="text-xs opacity-70">
               {frost?.lastSpring
-                ? `Last frost around ${new Date(`2001-${frost.lastSpring}`).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}, first frost around ${new Date(`2001-${frost.firstAutumn}`).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })} (10 years of local weather) · zone ${frost.zone}.`
+                ? `Last frost around ${new Date(`2001-${frost.lastSpring}`).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}, first frost around ${new Date(`2001-${frost.firstAutumn}`).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })} ${frost.estimated ? '(a rough guess from your latitude while local history loads)' : '(10 years of local weather)'} · zone ${frost.zone}.`
                 : frost
                   ? `Frost is rare here (zone ${frost.zone}), so you can grow ${season(p) === 'cool' ? 'it in the cooler months' : 'it most of the year'}.`
                   : 'Loading your frost dates…'}
