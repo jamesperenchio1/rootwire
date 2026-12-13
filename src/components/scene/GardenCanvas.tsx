@@ -25,6 +25,7 @@ import type { Garden, Item } from '@/model/garden'
 import { pickItem } from '@/lib/connect'
 import { useLive } from '@/lib/play'
 import { Cables } from './Cables'
+import { SmoothZoom } from './SmoothZoom'
 import { Gauges } from './Gauges'
 import { PopIn, Puffs, useJustPlaced } from './Pop'
 import { LivePlant, SimFx, SimSun, SmartLive, ThingFx } from './SimFx'
@@ -589,9 +590,8 @@ function Cameras({ g }: { g: Garden }) {
         minDistance={0.25}
         maxDistance={span * 4 + 10}
         enableDamping
-        dampingFactor={0.12}
+        dampingFactor={0.18}
         screenSpacePanning
-        zoomToCursor
         mouseButtons={{ LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN }}
         touches={{ ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }}
       />
@@ -605,7 +605,6 @@ function Cameras({ g }: { g: Garden }) {
         enableRotate={false}
         target={[0, 0, 0]}
         screenSpacePanning
-        zoomToCursor
         mouseButtons={{ LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN }}
         touches={{ ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN }}
       />
@@ -820,6 +819,7 @@ function Scene() {
       )}
       <group>{!walking && (placing ? <Ghost g={g} /> : <DragGhost g={g} />)}</group>
       <ZoomToSpots />
+      <SmoothZoom />
       <InputLayer g={g} />
       {!walking && <PlaceSmart g={g} />}
       {!walking && <DragSmart g={g} />}
