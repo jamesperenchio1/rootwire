@@ -4,10 +4,11 @@
  * the pin table, the schematic wiring diagram, and the sketch download. Everything it shows comes
  * from the garden already on screen, so it works with no server and no network.
  */
-import { ClipboardIcon, DownloadSimpleIcon, FileCodeIcon, PrinterIcon, XIcon } from '@phosphor-icons/react'
+import { ClipboardIcon, DownloadSimpleIcon, FileCodeIcon, PrinterIcon, UsbIcon, XIcon } from '@phosphor-icons/react'
 import { useEffect, useMemo, useState } from 'react'
 import { bomFor } from '@/lib/bom'
 import { useExportUi } from '@/lib/exportUi'
+import { useFlashUi } from '@/lib/flashUi'
 import { downloadBlob } from '@/lib/gardenFile'
 import { sketchSummary, sketchesFor } from '@/lib/sketch'
 import { useThumbs } from '@/lib/thumbs'
@@ -124,6 +125,17 @@ export function ExportSheet() {
               <button type="button" onClick={downloadSketch} className={sketch?.empty ? btn : primary} data-testid="export-sketch" disabled={!sketch}>
                 <DownloadSimpleIcon size={16} weight="bold" />
                 {sketch?.files.length === 1 ? sketch.files[0]?.filename : sketch?.files.length ? `Download ${sketch.files.length} files` : 'Download sketch'}
+              </button>
+              <button
+                type="button"
+                onClick={() => useFlashUi.getState().show(sketch?.files[0]?.boardId)}
+                className={btn}
+                data-testid="export-flash"
+                title="Compile the program and upload it to the real board over USB"
+              >
+                <UsbIcon size={16} weight="bold" />
+                <span className="hidden sm:inline">Send to my board</span>
+                <span className="sm:hidden">Upload</span>
               </button>
             </div>
             {sketch?.empty ? (
