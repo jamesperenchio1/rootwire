@@ -42,7 +42,7 @@ async function sheetClearsRail(page) {
     await page.waitForTimeout(500)
     await report('tab-' + name)
   }
-  await page.locator('nav').getByRole('button', { name: /Today/ }).click() // close
+  await page.locator('nav').getByRole('button', { name: /Space/ }).click() // close
   // inspector for a bed
   const g = await L.garden(page)
   const bed = g.items.find((i) => i.thing === 'raised-bed-xl' && !i.parent)

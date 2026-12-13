@@ -26,93 +26,15 @@ import { SystemCheck } from './SystemCheck'
 import { useRef, useState } from 'react'
 import { Logo } from '@/components/logo'
 import { useQuality } from '@/lib/quality'
-import { aqiWord, sky } from '@/lib/climate'
 import { useExportUi } from '@/lib/exportUi'
 import { downloadBlob, gardenFileBlob, gardenFileName, readGardenFile } from '@/lib/gardenFile'
 import { titled } from '@/lib/input/keymap'
 import { useUi } from '@/lib/input/ui'
 import { useGarden } from '@/lib/store'
-import { useClimate } from '@/lib/useClimate'
 import { useWalk } from '@/lib/walk'
 import { KIND_INFO } from '@/model/garden'
 import { PlaceSearch } from './Onboarding'
 import { SyncButton } from './SyncPanel'
-
-const SKY = { sun: SunIcon, 'cloud-sun': CloudSunIcon, cloud: CloudIcon, fog: CloudFogIcon, rain: CloudRainIcon, snow: CloudSnowIcon, storm: CloudLightningIcon }
-const TONE = { good: 'bg-leaf/25', ok: 'bg-sun/40', bad: 'bg-copper/40', awful: 'bg-bloom/40' }
-
-function WeatherStrip() {
-  const { wx, air, error } = useClimate()
-  const hasPlace = useGarden((s) => !!s.garden?.place)
-  const [open, setOpen] = useState(false)
-  if (!wx)
-    return (
-      <span data-testid="weather-note" title="No live weather here, so the garden uses a typical mild day" className="hidden font-mono text-xs opacity-60 sm:inline">
-        {!hasPlace || error ? 'Typical weather' : 'Loading weather…'}
-      </span>
-    )
-  const s = sky(wx.now.code)
-  const Icon = SKY[s.icon]
-  const a = aqiWord(air?.usAqi)
-  const rain = wx.days[0]
-  return (
-    <div className="relative">
-      <button type="button" onClick={() => setOpen((o) => !o)} className="flex min-h-10 items-center gap-2 rounded-full border-2 border-ink bg-white px-2.5 py-1 text-sm font-semibold sm:min-h-0">
-        <Icon size={18} weight="duotone" className="text-copper" />
-        {Math.round(wx.now.tempC)}°
-        <span className="hidden items-center gap-0.5 md:flex">
-          <DropIcon size={14} className="text-water" />
-          {Math.round(wx.now.rhPct)}%
-        </span>
-        <span className="hidden items-center gap-0.5 lg:flex">
-          <CloudRainIcon size={14} className="text-water" />
-          {rain ? `${rain.rainMm.toFixed(rain.rainMm < 10 ? 1 : 0)} mm` : '—'}
-        </span>
-        <span className="hidden items-center gap-0.5 lg:flex">
-          <WindIcon size={14} />
-          {Math.round(wx.now.windKmh)}
-        </span>
-        {air?.usAqi != null && <span className={`rounded-full px-1.5 text-xs ${TONE[a.tone]}`}>AQI {Math.round(air.usAqi)}</span>}
-      </button>
-      {open && (
-        <div className="absolute top-11 right-0 z-40 w-80 rounded-2xl border-2 border-ink bg-paper p-3 text-sm shadow-[var(--shadow-tile)]">
-          <div className="mb-2 grid grid-cols-3 gap-2">
-            {[
-              ['Now', `${Math.round(wx.now.tempC)}°C ${s.text.toLowerCase()}`],
-              ['Humidity', `${Math.round(wx.now.rhPct)}%`],
-              ['Wind', `${Math.round(wx.now.windKmh)} km/h`],
-              ['UV', `${Math.round(wx.now.uv)} now · ${Math.round(rain?.uvMax ?? 0)} max`],
-              ['Evaporation', `${(rain?.et0Mm ?? 0).toFixed(1)} mm today`],
-              ['Air', air?.usAqi != null ? `${a.text}${air.pm25 != null ? ` · PM2.5 ${Math.round(air.pm25)}` : ''}` : '—'],
-            ].map(([k, v]) => (
-              <div key={k} className="rounded-lg border border-ink/30 bg-white p-1.5">
-                <div className="text-[10px] font-semibold uppercase opacity-60">{k}</div>
-                <div className="text-xs font-semibold">{v}</div>
-              </div>
-            ))}
-          </div>
-          {wx.now.soilMoisture != null && <div className="mb-2 text-xs">Soil moisture near you (model): {Math.round(wx.now.soilMoisture * 100)}%</div>}
-          {air?.pollen && air.pollen.length > 0 && <div className="mb-2 text-xs">Pollen: {air.pollen.map((p) => `${p.name} ${Math.round(p.level)}`).join(', ')} grains/m³</div>}
-          <div className="grid grid-cols-7 gap-1 text-center font-mono text-[10px]">
-            {wx.days.map((d) => {
-              const DI = SKY[sky(d.code).icon]
-              return (
-                <div key={d.date} className="rounded-lg border border-ink/20 bg-white py-1">
-                  <div className="font-semibold">{new Date(`${d.date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'narrow' })}</div>
-                  <DI size={16} className="mx-auto" />
-                  <div>{Math.round(d.tMax)}°</div>
-                  <div className="opacity-60">{Math.round(d.tMin)}°</div>
-                  <div className="text-water">{d.rainMm >= 0.5 ? `${Math.round(d.rainMm)}mm` : ''}</div>
-                </div>
-              )
-            })}
-          </div>
-          <div className="mt-2 text-[10px] opacity-60">Weather and air quality by Open-Meteo.com (CC BY 4.0)</div>
-        </div>
-      )}
-    </div>
-  )
-}
 
 function Settings() {
   const g = useGarden((s) => s.garden)
@@ -246,9 +168,10 @@ function Settings() {
 }
 
 
+
 export function Topbar() {
   const g = useGarden((s) => s.garden)
-  const { view, setView, growth, setGrowth, undo, redo, past, future } = useGarden()
+  const { view, setView, undo, redo, past, future } = useGarden()
   const walking = useWalk((s) => s.on)
   if (!g) return null
   const seg = (on: boolean) => `flex min-h-10 min-w-10 items-center justify-center px-2.5 text-xs font-bold sm:min-h-0 sm:min-w-0 sm:py-1 ${on ? 'bg-ink text-paper' : 'bg-white'}`
@@ -285,6 +208,20 @@ export function Topbar() {
             2D
           </button>
         </div>
+        {view === '3d' && (
+          <button
+            type="button"
+            data-testid="walk"
+            aria-pressed={walking}
+            aria-label="First person"
+            title="First person at eye level: WASD to move, E to inspect a part up close, Esc to leave"
+            onClick={walk}
+            className={`flex min-h-10 items-center gap-1.5 rounded-full border-2 border-ink px-2.5 text-xs font-bold sm:min-h-0 sm:px-3 sm:py-1 ${walking ? 'bg-leaf text-paper' : 'bg-white'}`}
+          >
+            <PersonSimpleWalkIcon size={16} weight={walking ? 'bold' : 'regular'} />
+            <span className="hidden sm:inline">First person</span>
+          </button>
+        )}
         <button
           type="button"
           data-testid="open-export"

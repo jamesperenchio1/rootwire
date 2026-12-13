@@ -6,7 +6,6 @@
  */
 import { TentIcon, XIcon } from '@phosphor-icons/react'
 import { useMemo, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { type TentConfig, TENT_METHODS, buildTent, tentDefaults, tentFit, tentGarden, tentSpot } from '@/lib/tent'
 import { useBuilder } from '@/lib/builder'
 import { useGarden } from '@/lib/store'

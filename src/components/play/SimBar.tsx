@@ -1,5 +1,5 @@
 'use client'
-import { ArrowCounterClockwiseIcon, PauseIcon, PlayIcon } from '@phosphor-icons/react'
+import { ArrowCounterClockwiseIcon, PauseIcon, PlayIcon, XIcon } from '@phosphor-icons/react'
 import { useEffect, useRef } from 'react'
 import { SIM_SPEEDS, useSim } from '@/lib/sim'
 import { loadedGarden, reloadSim, resetSim, sameWorld, startSim, stopSim, useLive, usePlay } from '@/lib/play'
@@ -72,6 +72,9 @@ export function SimBar() {
             </div>
             <button type="button" aria-label="Restart" title="Restart from the beginning" onClick={resetSim} className="flex h-9 w-9 items-center justify-center rounded-full border-2 border-ink bg-white">
               <ArrowCounterClockwiseIcon size={16} weight="bold" />
+            </button>
+            <button type="button" aria-label="Stop and go back to planning" title="Stop and go back to planning" data-testid="play-stop" onClick={stopSim} className="flex h-9 w-9 items-center justify-center rounded-full border-2 border-ink bg-white">
+              <XIcon size={16} weight="bold" />
             </button>
           </>
         )}

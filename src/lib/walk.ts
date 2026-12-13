@@ -504,7 +504,7 @@ export const useWalk = create<WalkStore>((set, get) => ({
   angle: 'angle',
   setAngle: (angle) => set({ angle }),
   focusOn: (id) => {
-    // inspecting a part opens its flat close-up panel; the orbit camera below is kept only for the 3D walk rig
+    // inspecting a part opens its flat close-up panel (the old orbit close-up is retired; its leftover `focus` branches are dead)
     useCloseUp.getState().open(id)
   },
 }))

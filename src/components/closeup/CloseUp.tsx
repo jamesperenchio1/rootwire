@@ -2,7 +2,8 @@
 import { ArrowLeftIcon, DropIcon, FlaskIcon, PlayIcon, PowerIcon } from '@phosphor-icons/react'
 import { useEffect } from 'react'
 import type { ItemState } from '@/engine/types'
-import { RESERVOIR_THINGS, useCloseUp } from '@/lib/closeup'
+import { getSmart, RESERVOIRS } from '@/catalog/smart'
+import { useCloseUp } from '@/lib/closeup'
 import { startSim, useLive, usePlay } from '@/lib/play'
 import { useSim } from '@/lib/sim'
 import { useGarden } from '@/lib/store'
@@ -203,7 +204,7 @@ export function CloseUp() {
     if (id && !item) close()
   }, [id, item, close])
   if (!id || !item) return null
-  const kind = RESERVOIR_THINGS.includes(item.thing) ? 'reservoir' : st?.on !== undefined ? 'device' : 'other'
+  const kind = RESERVOIRS.includes(item.thing) ? 'reservoir' : st?.on !== undefined || getSmart(item.thing)?.role === 'actuator' ? 'device' : 'other'
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-[#0f1b26] text-white" data-testid="closeup" role="dialog" aria-label={`${labelFor(item)} close-up`}>
       <div className="flex items-center gap-3 border-b border-white/15 px-5 py-3">
@@ -220,7 +221,14 @@ export function CloseUp() {
       ) : (
         <div className="p-6">
           <ReadingList rows={readingsFor(item, st)} />
-          {!st && <p className="text-sm opacity-60">Run the system to see live numbers for this part.</p>}
+          {!st && (
+            <div className="flex flex-col items-start gap-3">
+              <p className="text-sm opacity-60">Run the system to see live numbers for this part.</p>
+              <button type="button" className={`${btn} bg-[#7CFFB2] text-black hover:bg-[#7CFFB2]`} onClick={() => startSim()}>
+                <PlayIcon size={18} weight="fill" /> Run the system
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

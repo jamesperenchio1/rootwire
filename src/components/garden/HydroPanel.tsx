@@ -8,7 +8,6 @@
  */
 import { CubeIcon, DropIcon, FishIcon, FlowerTulipIcon, MinusIcon, PlantIcon, PlusIcon, WindIcon, XIcon } from '@phosphor-icons/react'
 import { useMemo, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { getMedium, growingMedia, growingMethods } from '@/catalog'
 import { getHydroSystem, type HydroField } from '@/catalog/hydroSystems'
 import { PUMP_MODELS } from '@/catalog/ports'

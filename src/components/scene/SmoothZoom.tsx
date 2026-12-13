@@ -6,7 +6,7 @@ import * as THREE from 'three'
 /**
  * Wheel and trackpad zoom that feels direct: the amount follows how far the wheel actually turned (so a mouse notch and a
  * trackpad swipe both feel right), it glides in over a few frames instead of crawling, and the point under the cursor
- * stays under the cursor. OrbitControls' own wheel zoom is swallowed; its touch pinch is left alone.
+ * stays under the cursor. The garden's OrbitControls have zoom switched off; this component is the only zoom.
  */
 type Ctl = THREE.EventDispatcher & { target: THREE.Vector3; minDistance: number; maxDistance: number; update: () => boolean }
 
@@ -25,10 +25,9 @@ export function SmoothZoom() {
     const el = gl.domElement
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
-      e.stopImmediatePropagation()
       const unit = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1
       // a pinch on a trackpad arrives as ctrl + wheel with small deltas: boost it
-      const px = Math.max(-300, Math.min(300, e.deltaY * unit)) * (e.ctrlKey ? 4 : 1)
+      const px = THREE.MathUtils.clamp(e.deltaY * unit, -300, 300) * (e.ctrlKey ? 4 : 1)
       const r = el.getBoundingClientRect()
       st.current.ndcX = ((e.clientX - r.left) / r.width) * 2 - 1
       st.current.ndcY = -(((e.clientY - r.top) / r.height) * 2 - 1)
@@ -39,7 +38,7 @@ export function SmoothZoom() {
   }, [gl])
 
   const ray = useRef(new THREE.Raycaster())
-  const v = useRef({ pivot: new THREE.Vector3(), tmp: new THREE.Vector3() })
+  const v = useRef({ pivot: new THREE.Vector3(), tmp: new THREE.Vector3(), ndc: new THREE.Vector2() })
   useFrame((_, dt) => {
     const s = st.current
     const { camera: cam, controls: c } = live.current
@@ -50,7 +49,7 @@ export function SmoothZoom() {
     const take = s.pending * (1 - Math.exp(-RATE * Math.min(dt, 0.05)))
     s.pending -= take
     const f = Math.exp(take) // > 1 zooms in
-    const { pivot, tmp } = v.current
+    const { pivot, tmp, ndc } = v.current
     if (cam instanceof THREE.OrthographicCamera) {
       const z = THREE.MathUtils.clamp(cam.zoom * f, 4, 600)
       const k = z / cam.zoom
@@ -64,7 +63,7 @@ export function SmoothZoom() {
         p.z = pivot.z + (p.z - pivot.z) / k
       }
     } else {
-      ray.current.setFromCamera(new THREE.Vector2(s.ndcX, s.ndcY), cam)
+      ray.current.setFromCamera(ndc.set(s.ndcX, s.ndcY), cam)
       if (!ray.current.ray.intersectPlane(ground, pivot)) pivot.copy(c.target)
       const dist = cam.position.distanceTo(c.target)
       const nd = THREE.MathUtils.clamp(dist / f, c.minDistance || 0.25, c.maxDistance || 500)
