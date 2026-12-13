@@ -9,6 +9,7 @@ import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { type TentConfig, TENT_METHODS, buildTent, tentDefaults, tentFit, tentGarden, tentSpot } from '@/lib/tent'
 import { useGarden } from '@/lib/store'
+import { setBlueprint } from '@/lib/blueprint'
 import { NumberField } from './HydroPanel'
 import { GardenPreview3D } from './HydroPreview3D'
 
@@ -26,20 +27,37 @@ export function TentPanel({ onClose, start }: { onClose: () => void; start?: Par
   const patch = (p: Partial<TentConfig>) => setC((x) => ({ ...x, ...p }))
   const preview = useMemo(() => tentGarden(c), [c])
   const warnings = useMemo(() => tentFit(c), [c])
+  /** the panel closes and a ghost of the tent follows the pointer until you click where it should go */
   const place = () => {
     const s = useGarden.getState()
-    const g = s.garden
-    if (!g) return
-    const at = tentSpot(g, c)
-    if (!at) return s.say('No room for that tent in this garden. Try a smaller tent or fewer plants.', true)
-    let res: ReturnType<typeof buildTent> | undefined
-    s.edit((d) => {
-      res = buildTent(d, c, at)
+    if (!s.garden) return
+    const half = c.size / 2 + 0.2
+    setBlueprint({
+      id: 'tent',
+      name: 'Grow tent',
+      w: half * 2,
+      d: half * 2,
+      check: (g, x, z) => {
+        if (Math.abs(x) + half > g.size.w / 2 + 1e-6 || Math.abs(z) + half > g.size.d / 2 + 1e-6) return 'The tent would stick out of your garden.'
+        const dry = buildTent({ ...g, items: [...g.items], pipes: [...g.pipes] }, c, { x, z })
+        return dry.ok ? undefined : (dry.reason ?? 'That does not fit here.')
+      },
+      commit: (x, z) => {
+        const s2 = useGarden.getState()
+        let res: ReturnType<typeof buildTent> | undefined
+        s2.edit((d) => {
+          res = buildTent(d, c, { x, z })
+        })
+        if (res?.ok) {
+          s2.say(`Grow tent built with ${c.plants} plants.${res.notes.length ? ` ${res.notes[0]}` : ''}`)
+          return true
+        }
+        s2.say(res?.reason ?? 'That does not fit here.', true)
+        return false
+      },
     })
-    if (res?.ok) {
-      s.say(`Grow tent built with ${c.plants} plants.${res.notes.length ? ` ${res.notes[0]}` : ''}`)
-      onClose()
-    } else s.say(res?.reason ?? 'That does not fit here.', true)
+    s.place({ kind: 'build', id: 'tent' })
+    onClose()
   }
   return (
     <div data-testid="tent-panel" className="pointer-events-auto fixed inset-x-0 bottom-[4.1rem] z-40 flex max-h-[calc(100dvh-8rem)] flex-col gap-2 overflow-y-auto rounded-t-2xl border-2 border-ink bg-paper p-3 shadow-[var(--shadow-tile)] md:top-16 md:right-3 md:bottom-3 md:left-auto md:max-h-none md:w-[26rem] md:rounded-2xl">
@@ -76,7 +94,7 @@ export function TentPanel({ onClose, start }: { onClose: () => void; start?: Par
       <Toggle id="tent-water" label="Water level sensor" on={c.waterSensor} onChange={(v) => patch({ waterSensor: v })} />
       <Toggle id="tent-trellis" label="Trellis net" on={c.trellis} onChange={(v) => patch({ trellis: v })} />
       <button type="button" data-testid="tent-place" disabled={!preview} onClick={place} className="sticky bottom-0 flex items-center justify-center gap-2 rounded-full border-2 border-ink bg-leaf px-4 py-2.5 font-display text-base font-extrabold shadow-[var(--shadow-tile)] disabled:opacity-40">
-        <TentIcon size={18} weight="bold" /> Place in garden
+        <TentIcon size={18} weight="bold" /> Choose where to put it
       </button>
     </div>
   )

@@ -17,7 +17,8 @@ import { type Tab, useGarden } from '@/lib/store'
 import { templateGarden } from '@/lib/templates'
 import { useClimate } from '@/lib/useClimate'
 import { WalkPad } from './WalkPad'
-import { labelFor, readingsFor, useWalk } from '@/lib/walk'
+import { labelFor, partsOf, readingsFor, useWalk } from '@/lib/walk'
+import type { Item } from '@/model/garden'
 import { Bench } from '../bench/Bench'
 import { FlashPanel } from '../bench/FlashPanel'
 import { ExportSheet } from '../export/ExportSheet'
@@ -27,6 +28,8 @@ import { BoxOverlay, MultiBar } from '../input/Overlays'
 import { QuickSearch } from '../input/QuickSearch'
 import { ShortcutsSheet } from '../input/ShortcutsSheet'
 import { PlayBar } from '../play/PlayBar'
+import { Coach } from './Coach'
+import { getBlueprint } from '@/lib/blueprint'
 import { Inspector } from './Inspector'
 import { Onboarding } from './Onboarding'
 import { ConnectBar, PipeInspector } from './PipeInspector'
@@ -67,7 +70,7 @@ function PlacingBar() {
   const place = useGarden((s) => s.place)
   const garden = useGarden((s) => s.garden)
   if (!placing) return null
-  const name = placing.kind === 'plant' ? getPlant(placing.id)?.common : placing.kind === 'smart' ? getSmart(placing.id)?.name : getThing(placing.id)?.name
+  const name = placing.kind === 'build' ? getBlueprint()?.name : placing.kind === 'plant' ? getPlant(placing.id)?.common : placing.kind === 'smart' ? getSmart(placing.id)?.name : getThing(placing.id)?.name
   const free = placing.kind === 'smart' && isFreePlaced(placing.id)
   // keyboard and trackpad users should not have to hunt for a legal spot with the pointer
   const middle = () => {
@@ -122,6 +125,7 @@ const TABS: Tab[] = ['plants', 'beds', 'hydro', 'water', 'structures', 'smart', 
 function WalkHud() {
   const on = useWalk((s) => s.on)
   const focus = useWalk((s) => s.focus)
+  const angle = useWalk((s) => s.angle)
   const locked = useWalk((s) => s.locked)
   const hover = useWalk((s) => s.hover)
   const stick = useWalk((s) => s.stick)
@@ -131,6 +135,7 @@ function WalkHud() {
   if (!on && !focus) return null
   const looked = focus ? garden?.items.find((i) => i.id === focus) : undefined
   const aimed = on && !focus && hover ? garden?.items.find((i) => i.id === hover) : undefined
+  const parts = looked && garden ? partsOf(garden, looked.id) : []
   const readings = looked ? readingsFor(looked, state).slice(0, 6) : []
   const fine = typeof window !== 'undefined' && window.matchMedia('(pointer: fine)').matches
   return (
@@ -163,7 +168,7 @@ function WalkHud() {
             <div className="flex items-center gap-2">
               <EyeIcon size={16} weight="bold" />
               <b className="truncate text-sm">{labelFor(looked)}</b>
-              <span className="font-mono text-[10px] uppercase opacity-60">close up</span>
+              <span className="font-mono text-[10px] uppercase opacity-60">inspecting</span>
             </div>
             {readings.length > 0 ? (
               <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-[11px]">
@@ -176,6 +181,34 @@ function WalkHud() {
             ) : (
               <div className="mt-0.5 text-[11px] opacity-60">Nothing is running yet — press play to see its numbers here.</div>
             )}
+            <div className="mt-1.5 flex flex-wrap items-center gap-1" data-testid="look-angles">
+              {(['angle', 'top', 'front', 'side'] as const).map((a) => (
+                <button
+                  key={a}
+                  type="button"
+                  onClick={() => useWalk.getState().setAngle(a)}
+                  className={`rounded-full border-2 border-ink px-2.5 py-0.5 text-[11px] font-bold ${angle === a ? 'bg-sprout' : 'bg-white'}`}
+                >
+                  {a === 'angle' ? 'Angled' : a === 'top' ? 'From above' : a === 'front' ? 'Front' : 'Side'}
+                </button>
+              ))}
+            </div>
+            {parts.length > 0 && (
+              <div className="mt-1.5 flex max-w-[34rem] flex-wrap items-center gap-1" data-testid="look-parts">
+                <span className="text-[10px] font-semibold uppercase opacity-60">Inside</span>
+                {parts.slice(0, 10).map((c) => (
+                  <button key={c.id} type="button" onClick={() => useWalk.getState().focusOn(c.id)} className="rounded-full border-2 border-ink bg-white px-2 py-0.5 text-[11px] font-semibold">
+                    {labelFor(c)}
+                  </button>
+                ))}
+                {parts.length > 10 && <span className="text-[10px] opacity-60">+{parts.length - 10} more</span>}
+              </div>
+            )}
+            {looked.parent && garden?.items.find((i) => i.id === looked.parent) && (
+              <button type="button" onClick={() => useWalk.getState().focusOn(looked.parent)} className="mt-1.5 rounded-full border-2 border-ink bg-white px-2.5 py-0.5 text-[11px] font-semibold">
+                Zoom out to {labelFor(garden.items.find((i) => i.id === looked.parent) as Item)}
+              </button>
+            )}
             <div className="mt-1.5 flex items-center gap-2">
               <button
                 type="button"
@@ -185,7 +218,7 @@ function WalkHud() {
               >
                 <ArrowLeftIcon size={14} weight="bold" /> Back
               </button>
-              <span className="hidden text-[10px] opacity-60 sm:inline">Esc or B</span>
+              <span className="hidden text-[10px] opacity-60 sm:inline">Drag to turn around it · scroll to zoom in · Esc to leave</span>
             </div>
           </div>
         ) : (
@@ -250,6 +283,7 @@ export function GardenApp() {
       <ConnectBar />
       <PipeInspector />
       <PlayBar />
+      <Coach />
       <BrainEditor />
       <Bench />
       <ExportSheet />

@@ -20,6 +20,7 @@ import {
   clamp,
   entryPose,
   focusShot,
+  inspectShot,
   pickAtEye,
   poseToward,
   stepPose,
@@ -368,12 +369,29 @@ function WalkRig() {
 
 function FocusRig() {
   const focus = useWalk((s) => s.focus)
+  const angle = useWalk((s) => s.angle)
   const on = useWalk((s) => s.on)
   const camera = useThree((s) => s.camera)
-  const controls = controlsOf(useThree((s) => s.controls))
-  const gl = useThree((s) => s.gl)
-  const pre = useRef<{ pos: THREE.Vector3; target: THREE.Vector3 } | null>(null)
+  const controls = controlsOf(useThree((s) => s.controls)) as (Controls & { minDistance: number; maxDistance: number; enablePan: boolean; maxPolarAngle: number }) | null
+  const pre = useRef<{ pos: THREE.Vector3; target: THREE.Vector3; min: number; max: number; pan: boolean; polar: number; near: number } | null>(null)
   const anim = useRef<{ t: number; dur: number; fromP: THREE.Vector3; toP: THREE.Vector3; fromT: THREE.Vector3; toT: THREE.Vector3 } | null>(null)
+
+  const restore = () => {
+    const back = pre.current
+    pre.current = null
+    if (!back || !controls || !(camera instanceof THREE.PerspectiveCamera)) {
+      anim.current = null
+      return
+    }
+    controls.minDistance = back.min
+    controls.maxDistance = back.max
+    controls.enablePan = back.pan
+    controls.maxPolarAngle = back.polar
+    camera.near = back.near
+    camera.updateProjectionMatrix()
+    // step back to where the camera was before
+    anim.current = { t: 0, dur: BACK_S, fromP: camera.position.clone(), toP: back.pos, fromT: controls.target.clone(), toT: back.target }
+  }
 
   useEffect(() => {
     if (on) {
@@ -384,9 +402,19 @@ function FocusRig() {
     const g = useGarden.getState().garden
     if (!controls || !(camera instanceof THREE.PerspectiveCamera)) return
     if (focus && g) {
-      const shot = focusShot(g, focus, { x: camera.position.x, z: camera.position.z }, { fov: camera.fov, aspect: camera.aspect })
+      // the viewer's bearing is the direction the camera is already in, so the item keeps its bearings
+      const shot = inspectShot(g, focus, { x: camera.position.x, z: camera.position.z }, { fov: camera.fov, aspect: camera.aspect }, angle)
       if (!shot) return
-      if (!pre.current) pre.current = { pos: camera.position.clone(), target: controls.target.clone() }
+      if (!pre.current) {
+        pre.current = { pos: camera.position.clone(), target: controls.target.clone(), min: controls.minDistance, max: controls.maxDistance, pan: controls.enablePan, polar: controls.maxPolarAngle, near: camera.near }
+      }
+      // orbit around the thing: turn and zoom freely, close enough to see leaves and wires, never lose it
+      controls.minDistance = 0.08
+      controls.maxDistance = shot.reach
+      controls.enablePan = false
+      controls.maxPolarAngle = Math.PI / 2 - 0.02
+      camera.near = shot.near
+      camera.updateProjectionMatrix()
       anim.current = {
         t: 0,
         dur: SHOT_S,
@@ -397,30 +425,18 @@ function FocusRig() {
       }
       return
     }
-    const back = pre.current
-    pre.current = null
-    if (!back) {
-      anim.current = null
-      return
-    }
-    // step back to where the camera was before
-    anim.current = { t: 0, dur: BACK_S, fromP: camera.position.clone(), toP: back.pos, fromT: controls.target.clone(), toT: back.target }
-  }, [focus, on, camera, controls])
+    restore()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus, angle, on, camera, controls])
 
-  // grabbing the scene drops the close-up: you are planning again
+  // selecting something else in the scene while inspecting moves the inspection to it
   useEffect(() => {
-    if (on) return
-    const el = gl.domElement
-    const stop = () => {
-      if (!useWalk.getState().on && useWalk.getState().focus) useWalk.getState().focusOn(undefined)
-    }
-    el.addEventListener('pointerdown', stop)
-    el.addEventListener('wheel', stop, { passive: true })
-    return () => {
-      el.removeEventListener('pointerdown', stop)
-      el.removeEventListener('wheel', stop)
-    }
-  }, [on, gl])
+    return useGarden.subscribe((s, p) => {
+      const w = useWalk.getState()
+      if (w.on || !w.focus) return
+      if (s.selected && s.selected !== p.selected && s.selected !== w.focus) w.focusOn(s.selected)
+    })
+  }, [])
 
   useFrame((_, dt) => {
     const a = anim.current

@@ -18,11 +18,13 @@ import {
   hydroFit,
   hydroGardenItems,
   hydroPlan,
+  hydroFitProblem,
   hydroSpot,
   PIPE_MM,
   TUBE_MM,
 } from '@/lib/hydro'
 import { useGarden } from '@/lib/store'
+import { setBlueprint } from '@/lib/blueprint'
 import { HydroPreview3D } from './HydroPreview3D'
 
 const DIFFICULTY = ['', 'Easy', 'Easy-ish', 'Involved', 'Advanced', 'Expert']
@@ -213,26 +215,39 @@ export function HydroPanel({ onClose }: { onClose: () => void }) {
     setPicking(false)
   }
 
+  /** the panel closes and the garden is yours: a ghost of the build follows the pointer until you click */
   const place = () => {
     const state = useGarden.getState()
-    const g = state.garden
-    if (!g) return
-    const at = hydroSpot(g, config)
-    if (!at) {
-      state.say(`No room for ${plan.bounds.w.toFixed(1)} × ${plan.bounds.d.toFixed(1)} m of ${plan.name.toLowerCase()}. Try fewer rows or a shorter run.`, true)
-      return
-    }
-    const placed = hydroGardenItems(g, config, at)
-    if (!placed.ok) {
-      state.say(placed.reason ?? 'That build does not fit here.', true)
-      return
-    }
-    state.edit((d) => {
-      d.items.push(...placed.items)
-      d.pipes.push(...placed.pipes)
+    if (!state.garden) return
+    setBlueprint({
+      id: 'hydro',
+      name: plan.name,
+      w: plan.bounds.w,
+      d: plan.bounds.d,
+      check: (g, x, z) => hydroFitProblem(g, config, { x, z }),
+      ghost: (g, x, z) => {
+        const r = hydroGardenItems(g, config, { x, z })
+        return r.ok ? r.items.filter((i) => !i.parent && i.thing !== 'plant') : []
+      },
+      commit: (x, z) => {
+        const s2 = useGarden.getState()
+        const g = s2.garden
+        if (!g) return false
+        const placed = hydroGardenItems(g, config, { x, z })
+        if (!placed.ok) {
+          s2.say(placed.reason ?? 'That build does not fit here.', true)
+          return false
+        }
+        s2.edit((d) => {
+          d.items.push(...placed.items)
+          d.pipes.push(...placed.pipes)
+        })
+        s2.say(`${plan.sites} sites of ${plan.name.toLowerCase()} built: ${placed.items.length} parts, ${placed.pipes.length} pipe runs.`)
+        if (placed.reservoirId) s2.select(placed.reservoirId)
+        return true
+      },
     })
-    state.say(`${plan.sites} sites of ${plan.name.toLowerCase()} built: ${placed.items.length} parts, ${placed.pipes.length} pipe runs.`)
-    if (placed.reservoirId) state.select(placed.reservoirId)
+    state.place({ kind: 'build', id: 'hydro' })
     onClose()
   }
 
@@ -419,7 +434,7 @@ export function HydroPanel({ onClose }: { onClose: () => void }) {
           className={`flex h-12 w-full items-center justify-center gap-2 rounded-full border-2 border-ink text-sm font-extrabold shadow-[var(--shadow-tile)] ${spot ? 'bg-leaf text-ink active:bg-sprout' : 'cursor-not-allowed bg-paper opacity-60'}`}
         >
           <PlusIcon size={16} weight="bold" />
-          {spot ? `Place ${plan.sites} sites in the garden` : 'No room here — fewer rows?'}
+          {spot ? `Choose where to put ${plan.sites} sites` : 'No room here — fewer rows?'}
         </button>
       </div>
       )}

@@ -39,6 +39,7 @@ import { TreeModel } from './TreeModel'
 import PovRig from './PovRig'
 import { focusDpr, QUALITY, useQuality } from '@/lib/quality'
 import { useWalk } from '@/lib/walk'
+import { getBlueprint } from '@/lib/blueprint'
 
 preloadTextures()
 
@@ -412,6 +413,7 @@ function Ghost({ g }: { g: Garden }) {
   const placing = useGarden((s) => s.placing)
   const placeRot = useGarden((s) => s.placeRot)
   const { x, z, on } = usePointer()
+  if (placing?.kind === 'build') return on ? <BuildGhost g={g} x={x} z={z} /> : null
   if (!placing || placing.kind === 'smart' || !on) return null
   const pv = preview(g, placing, x, z, undefined, placeRot)
   const color = pv.ok ? '#7BD88F' : '#FF6B5B'
@@ -444,6 +446,38 @@ function Ghost({ g }: { g: Garden }) {
         )}
       </group>
       <Outline w={top.thing === 'plant' ? Math.max(0.15, sz.w * 0.8) : sz.w} d={top.thing === 'plant' ? Math.max(0.15, sz.w * 0.8) : sz.d} color={color} y={py + 0.015} />
+    </group>
+  )
+}
+
+/** the ghost of a whole build (hydro system, tent): footprint outline, green when it fits, red when it does not */
+function BuildGhost({ g, x, z }: { g: Garden; x: number; z: number }) {
+  const bp = getBlueprint()
+  // snap so the (not free) fit check only runs when the ghost moves a grid step
+  const sx = snap(x)
+  const sz = snap(z)
+  const why = useMemo(() => bp?.check(g, sx, sz), [bp, g, sx, sz])
+  const parts = useMemo(() => (bp && !why ? (bp.ghost?.(g, sx, sz) ?? []) : []), [bp, g, sx, sz, why])
+  if (!bp) return null
+  const color = why ? '#FF6B5B' : '#7BD88F'
+  return (
+    <group>
+      <group position={[sx, 0, sz]}>
+        <Outline w={bp.w} d={bp.d} color={color} />
+        {why && (
+          <Html center position={[0, 0.2, 0]} style={{ pointerEvents: 'none' }}>
+            <div className="max-w-56 rounded-xl border-2 border-ink bg-bloom px-2 py-1 text-center text-[11px] font-semibold text-paper">{why}</div>
+          </Html>
+        )}
+      </group>
+      {parts.slice(0, 60).map((it) => {
+        const size = sizeOf(it)
+        return (
+          <group key={it.id} position={[it.x, it.y ?? 0, it.z]} rotation-y={it.rot}>
+            <ThingModel thing={it.thing} w={size.w} d={size.d} h={size.h} look={it.look} />
+          </group>
+        )
+      })}
     </group>
   )
 }
@@ -667,6 +701,8 @@ function Scene() {
     if (walking) return
     const s = useGarden.getState()
     if (s.placing || s.connecting || e.button !== 0) return
+    // while inspecting, dragging turns the view round the thing; it never picks things up
+    if (useWalk.getState().focus) return
     const id = itemIdOf(e.object, e.instanceId)
     if (!id) return
     // Shift+click adds to or removes from the selection
@@ -741,6 +777,11 @@ function Scene() {
       return
     }
     const id = itemIdOf(e.object, e.instanceId)
+    if (useWalk.getState().focus) {
+      // inspecting: a tap on another thing moves the inspection to it
+      if (id) s.select(id)
+      return
+    }
     if (!id && !e.nativeEvent.shiftKey) s.select(undefined)
   }
 

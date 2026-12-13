@@ -307,6 +307,63 @@ export function focusShot(g: Garden, id: string, from?: Point, lens: { fov?: num
   return { eye: { x: b.cx + ax * eps, y: b.y1 + clamp(fit, 0.6, 40), z: b.cz + az * eps }, look }
 }
 
+/** how the orbiting close-up is looking at the thing */
+export type InspectAngle = 'angle' | 'top' | 'front' | 'side'
+
+/**
+ * "Inspect": an orbit close-up of one item. The camera orbits a point inside the item (OrbitControls does the
+ * turning and zooming), starting from a three-quarter view from the side you were looking from, close enough that the
+ * item fills the screen. `reach` is how far out you can zoom before the item gets small again.
+ */
+export function inspectShot(
+  g: Garden,
+  id: string,
+  from?: Point,
+  lens: { fov?: number; aspect?: number } = {},
+  angle: InspectAngle = 'angle',
+): (Shot & { reach: number; near: number }) | undefined {
+  const b = boundsOf(g, id)
+  if (!b) return undefined
+  let ax = 0
+  let az = 1
+  if (from) {
+    const dx = from.x - b.cx
+    const dz = from.z - b.cz
+    const l = Math.hypot(dx, dz)
+    if (l > 1e-3) {
+      ax = dx / l
+      az = dz / l
+    }
+  }
+  if (angle === 'front') {
+    ax = 0
+    az = 1
+  } else if (angle === 'side') {
+    ax = 1
+    az = 0
+  }
+  const radius = Math.max(Math.hypot(b.w, b.d, b.h) / 2, 0.12)
+  const t = Math.tan(((lens.fov ?? 45) * Math.PI) / 360)
+  const aspect = Math.max(lens.aspect ?? 1.6, 0.2)
+  const fit = (radius / Math.min(t, t * aspect)) * 1.05 + 0.08
+  const elev = angle === 'top' ? Math.PI / 2 - 0.001 : angle === 'angle' ? 0.62 : 0.12
+  const dist = clamp(fit, 0.35, 60)
+  const look = { x: b.cx, y: b.y0 + Math.max(b.h, 0.04) * 0.5, z: b.cz }
+  const horiz = Math.cos(elev) * dist
+  const eps = angle === 'top' ? 0.001 : 0
+  return {
+    eye: { x: look.x + ax * horiz + (angle === 'top' ? ax * eps : 0), y: Math.max(look.y + Math.sin(elev) * dist, 0.06), z: look.z + az * horiz + (angle === 'top' ? az * eps : 0) },
+    look,
+    reach: dist * 3,
+    near: clamp(radius * 0.02, 0.01, 0.05),
+  }
+}
+
+/** what is inside an item (its direct contents), for the inspector's parts list */
+export function partsOf(g: Garden, id: string): Item[] {
+  return g.items.filter((c) => c.parent === id)
+}
+
 /** the item the eye is aimed at: the first box the ray enters, preferring what is inside another thing */
 export function pickAtEye(g: Garden, pose: Pose, opts: { maxDist?: number; step?: number } = {}): string | undefined {
   const dir = lookDir(pose)
@@ -415,6 +472,9 @@ export type WalkStore = {
   setStick: (stick?: { x: number; y: number; dx: number; dy: number }) => void
   /** frame this item close up, or `undefined` to step back to where you were */
   focusOn: (id?: string) => void
+  /** which side the orbit close-up should show (changing it re-frames the shot) */
+  angle: InspectAngle
+  setAngle: (a: InspectAngle) => void
 }
 
 export const useWalk = create<WalkStore>((set, get) => ({
@@ -440,13 +500,15 @@ export const useWalk = create<WalkStore>((set, get) => ({
     if (get().hover !== hover) set({ hover })
   },
   setStick: (stick) => set({ stick }),
+  angle: 'angle',
+  setAngle: (angle) => set({ angle }),
   focusOn: (id) => {
     if (!id) {
       const back = get().back
       set({ focus: undefined, back: undefined, ...(back ? { pose: back } : {}) })
       return
     }
-    set({ focus: id, back: get().on ? get().pose : undefined })
+    set({ focus: id, angle: get().focus === id ? get().angle : 'angle', back: get().on ? get().pose : undefined })
   },
 }))
 

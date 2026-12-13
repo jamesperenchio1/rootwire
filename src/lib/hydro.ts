@@ -970,6 +970,11 @@ function overlappingItem(garden: Garden, thing: string, x: number, z: number, w:
   })
 }
 
+/** why a hydro build cannot be centred here (plain words), or undefined when it fits */
+export function hydroFitProblem(garden: Garden, config: HydroConfig, at: { x: number; z: number }): string | undefined {
+  return fitProblem(garden, hydroPlan(config), at)
+}
+
 /** map a plan into real items and pipes, ready to push inside `edit()`; nothing is mutated */
 export function hydroGardenItems(garden: Garden, config: HydroConfig, at: { x: number; z: number }): HydroPlacement {
   const plan = hydroPlan(config)
