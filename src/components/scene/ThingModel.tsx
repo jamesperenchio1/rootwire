@@ -452,6 +452,28 @@ function BatoBucket({ w, h, look }: { w: number; h: number; look?: string }) {
   )
 }
 
+/** a ladder: two rails and a rung every 28 cm, leaning on nothing (it stands on its own in the sim) */
+function Ladder({ w, d, h, look }: { w: number; d: number; h: number; look?: string }) {
+  const c = look === 'pine' ? '#B58A55' : '#B9C0C5'
+  const rungs = Math.max(2, Math.floor(h / 0.28))
+  return (
+    <group>
+      {[-1, 1].map((s) => (
+        <mesh key={s} position={[(s * (w - 0.04)) / 2, h / 2, 0]} castShadow>
+          <boxGeometry args={[0.04, h, Math.max(d, 0.05)]} />
+          <meshStandardMaterial color={c} roughness={0.5} metalness={look === 'pine' ? 0 : 0.5} />
+        </mesh>
+      ))}
+      {Array.from({ length: rungs }, (_, i) => (
+        <mesh key={i} position={[0, 0.2 + i * 0.28, 0]} castShadow>
+          <boxGeometry args={[w - 0.04, 0.03, 0.03]} />
+          <meshStandardMaterial color={c} roughness={0.5} metalness={look === 'pine' ? 0 : 0.5} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
 /** a trellis: two posts and cross rails; the net version has a mesh of string between the posts */
 function Trellis({ w, d, h, look, net }: { w: number; d: number; h: number; look?: string; net?: boolean }) {
   const c = look === 'steel' || net ? '#8E979C' : '#B58A55'
@@ -593,6 +615,8 @@ export function ThingModel({ thing, w, d, h, look, see, live }: { thing: string;
       return <Greenhouse w={w} d={d} h={h} look={look} />
     case 'tent':
       return <Tent w={w} d={d} h={h} see={see} />
+    case 'ladder':
+      return <Ladder w={w} d={d} h={h} look={look} />
     case 'trellis':
     case 'net-trellis':
       return <Trellis w={w} d={d} h={h} look={look} net={thing === 'net-trellis'} />

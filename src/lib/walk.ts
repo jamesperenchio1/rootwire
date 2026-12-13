@@ -36,6 +36,24 @@ export const STEP_OVER = 0.35
 /** the eye never goes below this, or above that */
 export const LOW = 0.35
 export const HIGH = 6
+/** how far the eye drops when you crouch, metres */
+export const CROUCH_M = 0.6
+/** falling and standing back up, metres per second */
+export const FALL_MS = 5
+export const STAND_MS = 2.5
+/** how close to a ladder's rungs you have to be to hold on, metres */
+export const LADDER_REACH = 0.45
+
+/** how far from a ladder's rungs you can be and still climb it, and how high it takes you (its top, then the eye above) */
+export function ladderAt(g: Garden, x: number, z: number): { id: string; top: number } | undefined {
+  for (const it of g.items) {
+    if (it.thing !== 'ladder') continue
+    const b = boxOf(g, it)
+    if (inBox(b, x, z, LADDER_REACH)) return { id: it.id, top: b.y1 + 0.35 }
+  }
+  return undefined
+}
+
 /** how far you can aim at something with E */
 export const REACH = 6
 
@@ -99,7 +117,7 @@ export function inBox(b: Box, x: number, z: number, pad = 0): boolean {
 export function blockerAt(g: Garden, x: number, z: number, pad = BODY_R): Item | undefined {
   for (const it of g.items) {
     // children are inside something that already blocks (a plant is not a wall, and never holds you up)
-    if (it.parent || it.thing === 'plant') continue
+    if (it.parent || it.thing === 'plant' || it.thing === 'ladder') continue
     const b = boxOf(g, it)
     if (b.y1 <= STEP_OVER) continue // low enough to step over: a row, a path, a bed frame
     if (b.y0 >= EYE) continue // something overhead you walk under
@@ -171,6 +189,8 @@ export type WalkInput = {
   lookX?: number
   lookY?: number
   run?: boolean
+  /** hold to crouch: the eye drops to about a metre */
+  crouch?: boolean
   /** walk through things (the plot edge still holds) */
   noclip?: boolean
 }
@@ -191,16 +211,27 @@ export function stepPose(pose: Pose, input: WalkInput, dt: number, g?: Garden): 
   const speed = input.run ? RUN_MS : WALK_MS
   let x = pose.x
   let z = pose.z
-  const y = clamp(pose.y + up * CLIMB_MS * t, LOW, HIGH)
-  if (fwd || side) {
-    const len = Math.hypot(fwd, side)
+  // vertical: you climb only on a ladder, and fall (or stand up from a crouch) toward the ground when you are not on one
+  const groundY = input.crouch ? EYE - CROUCH_M : EYE
+  const lad = g && !input.noclip ? ladderAt(g, pose.x, pose.z) : undefined
+  let y: number
+  if (input.noclip) y = clamp(pose.y + up * CLIMB_MS * t, LOW, HIGH)
+  else if (lad) {
+    // on the ladder: forward or up climbs, back or down comes down, no input holds you where you are
+    const climb = clamp(up + fwd, -1, 1)
+    y = clamp(pose.y + climb * CLIMB_MS * t, groundY, lad.top)
+  } else if (pose.y > groundY) y = Math.max(groundY, pose.y - FALL_MS * t)
+  else y = Math.min(groundY, pose.y + STAND_MS * t)
+  const walkFwd = lad && Math.abs(fwd) > 0 ? 0 : fwd
+  if (walkFwd || side) {
+    const len = Math.hypot(walkFwd, side)
     const fx = -Math.sin(yaw)
     const fz = -Math.cos(yaw)
     const rx = Math.cos(yaw)
     const rz = -Math.sin(yaw)
     const d = speed * t
-    x += ((fx * fwd + rx * side) / len) * d
-    z += ((fz * fwd + rz * side) / len) * d
+    x += ((fx * walkFwd + rx * side) / len) * d
+    z += ((fz * walkFwd + rz * side) / len) * d
   }
   if (g) {
     const b = plotBounds(g)

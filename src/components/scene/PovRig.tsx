@@ -26,8 +26,6 @@ import {
   poseToward,
   stepPose,
   useWalk,
-  LOW,
-  HIGH,
   wrapAngle,
   type CameraRestore,
   type Pose,
@@ -48,8 +46,6 @@ const WALK_FOV = 58
 const SHOT_S = 0.55
 const BACK_S = 0.35
 
-/** how far the eye drops when you crouch, metres */
-const CROUCH_M = 0.6
 const controlsOf = (c: unknown) => c as Controls
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 const ease = (t: number) => t * t * (3 - 2 * t)
@@ -71,7 +67,6 @@ function WalkRig() {
   const focus = useWalk((s) => s.focus)
 
   const keys = useRef(new Set<string>())
-  const crouched = useRef(false)
   const look = useRef({ x: 0, y: 0 })
   const stick = useRef({ id: -1, x0: 0, y0: 0, dx: 0, dy: 0, moved: 0 })
   const drag = useRef<{ id: number; x: number; y: number; moved: number } | null>(null)
@@ -342,6 +337,7 @@ function WalkRig() {
         lookX: look.current.x * SENS + st.pad.turn * PAD_TURN * dt,
         lookY: look.current.y * SENS + st.pad.tilt * PAD_TURN * 0.6 * dt,
         run: k.has('shift'),
+        crouch: k.has('c'),
         noclip: st.noclip,
       }
       look.current.x = 0
@@ -355,14 +351,7 @@ function WalkRig() {
         st.setPose(p)
         if (a.t >= 1) tween.current = null
       } else {
-        // crouch (hold C): the eye drops to get under a bench or look into a low tray, and comes back up on release
-        const want = k.has('c')
-        let pose = st.pose
-        if (want !== crouched.current) {
-          crouched.current = want
-          pose = { ...pose, y: clamp(pose.y + (want ? -CROUCH_M : CROUCH_M), LOW, HIGH) }
-        }
-        st.setPose(stepPose(pose, input, dt, useGarden.getState().garden))
+        st.setPose(stepPose(st.pose, input, dt, useGarden.getState().garden))
       }
       // what the crosshair is on, a few times a second (cheap, and only while walking)
       const now = performance.now()

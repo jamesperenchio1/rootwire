@@ -4,7 +4,6 @@ import { newGarden, type Garden, type Item } from '@/model/garden'
 import {
   BODY_R,
   EYE,
-  HIGH,
   INSET,
   PITCH_MAX,
   RUN_MS,
@@ -94,13 +93,30 @@ describe('walking the plot', () => {
     expect(spin.yaw).toBeCloseTo(0)
   })
 
-  it('climbs with Q/E and stops at the ends of its reach', () => {
+  it('cannot fly: with no ladder near, up does nothing and you stay on the ground', () => {
     const p = at(0, 0)
-    const up = hold(p, { up: 1 }, 40, 0.1)
-    expect(up.y).toBe(HIGH)
-    const down = hold(p, { up: -1 }, 40, 0.1)
-    expect(down.y).toBeLessThan(EYE)
-    expect(down.y).toBeGreaterThan(0.3)
+    expect(hold(p, { up: 1 }, 40, 0.1, garden()).y).toBe(EYE)
+  })
+
+  it('climbs a ladder to its top by walking into it, and comes down again', () => {
+    const g = garden()
+    g.items.push({ id: 'l', thing: 'ladder', x: 2, z: 0, rot: 0 })
+    const p = at(2, 0.2)
+    const up = hold(p, { fwd: 1 }, 60, 0.1, g)
+    expect(up.y).toBeGreaterThan(2.4)
+    expect(up.y).toBeLessThanOrEqual(2.4 + 0.35 + 1e-9)
+    const held = hold(up, {}, 10, 0.1, g)
+    expect(held.y).toBe(up.y)
+    const down = hold(up, { fwd: -1 }, 60, 0.1, g)
+    expect(down.y).toBe(EYE)
+  })
+
+  it('falls back to the ground when you step off the ladder, and crouches lower', () => {
+    const g = garden()
+    g.items.push({ id: 'l', thing: 'ladder', x: 2, z: 0, rot: 0 })
+    const high = { ...at(5, 0), y: 2.5 }
+    expect(hold(high, {}, 20, 0.1, g).y).toBe(EYE)
+    expect(hold(at(0, 0), { crouch: true }, 40, 0.1, g).y).toBeCloseTo(EYE - 0.6)
   })
 
   it('never walks off the plot, whatever the direction', () => {

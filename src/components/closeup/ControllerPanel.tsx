@@ -5,8 +5,9 @@
  * hands-on side: watch it work, force a switch by hand, and jump into the editor.
  */
 import { PuzzlePieceIcon, PowerIcon } from '@phosphor-icons/react'
-import { useMemo } from 'react'
-import { collectRules, type Rule } from '@/engine/rules'
+import { useMemo, useState } from 'react'
+import { collectRules, RULES_KEY, type Rule, setRules } from '@/engine/rules'
+import { parseRule } from '@/lib/blocks/english'
 import { type ActuatorChoice, partsOf, type SensorChoice } from '@/lib/blocks/parts'
 import { describeRule } from '@/lib/blocks/say'
 import { boardsReached } from '@/lib/blocks/validate'
@@ -25,7 +26,7 @@ export function ControllerPanel({ it, live }: { it: Item; live: boolean }) {
   const openBrain = useGarden((s) => s.openBrain)
   const close = useCloseUp((s) => s.close)
   const mine = useMemo(() => {
-    if (!g) return { sensors: [] as SensorChoice[], actuators: [] as ActuatorChoice[], rules: [] as string[], nameOf: (_: string) => '' }
+    if (!g) return { sensors: [] as SensorChoice[], actuators: [] as ActuatorChoice[], rules: [] as { id: string; text: string; mine: boolean }[], nameOf: (_: string) => '' }
     const p = partsOf(g)
     const all = collectRules(g) ?? []
     // rules this board runs: tagged with it, or (untagged) switching something it is wired to
@@ -42,9 +43,22 @@ export function ControllerPanel({ it, live }: { it: Item; live: boolean }) {
     const reaches = (item: string) => wired(item) || used.has(item)
     const sensors = p.sensors.filter((s) => reaches(s.item))
     const actuators = p.actuators.filter((a) => reaches(a.item))
-    return { sensors, actuators, rules: rules.map((r) => describeRule(g, r, p)), nameOf: p.nameOf }
+    const typed = new Set(((g.program.blocks[RULES_KEY] as { rules?: Rule[] } | undefined)?.rules ?? []).map((r) => r.id))
+    return { sensors, actuators, rules: rules.map((r) => ({ id: r.id, text: describeRule(g, r, p), mine: typed.has(r.id) })), nameOf: p.nameOf }
   }, [g, it.id])
   const st = snap?.items[it.id]
+  const edit = useGarden((s) => s.edit)
+  const [typed, setTyped] = useState('')
+  const parsed = useMemo(() => (g && typed.trim() ? parseRule(g, typed, it.id) : undefined), [g, typed, it.id])
+  /** write the board's own rules (the ones made here), keep everything else, and hand them to a running sim */
+  const commit = (fn: (mine: Rule[]) => Rule[]) => {
+    edit((d) => {
+      const mine = ((d.program.blocks[RULES_KEY] as { rules?: Rule[] } | undefined)?.rules ?? []).slice()
+      setRules(d, fn(mine))
+    })
+    const g1 = useGarden.getState().garden
+    if (g1 && useSim.getState().ready) useSim.getState().setRules(collectRules(g1) ?? [])
+  }
   return (
     <div className="grid min-h-0 flex-1 gap-5 overflow-auto p-6 md:grid-cols-2" data-testid="controller-panel">
       <div className="flex flex-col gap-3">
@@ -94,13 +108,52 @@ export function ControllerPanel({ it, live }: { it: Item; live: boolean }) {
           <p className="rounded-xl bg-white/10 p-3 text-sm opacity-80">No rules yet. The block editor has ready-made ones: water when dry, lights on a timer, keep the pH down, keep the feed strong.</p>
         ) : (
           <ol className="flex flex-col gap-2" data-testid="ctl-rules">
-            {mine.rules.map((r, i) => (
-              <li key={`${i}-${r}`} className="rounded-xl bg-white/10 px-3 py-2 text-sm leading-snug">
-                {r}
+            {mine.rules.map((r) => (
+              <li key={r.id} className="flex items-start gap-2 rounded-xl bg-white/10 px-3 py-2 text-sm leading-snug">
+                <span className="flex-1">{r.text}</span>
+                {r.mine && (
+                  <button type="button" aria-label="Delete this rule" data-testid="ctl-delete" onClick={() => commit((m) => m.filter((x) => x.id !== r.id))} className="rounded-full border border-white/40 px-2 text-xs font-bold hover:bg-white/10">
+                    Delete
+                  </button>
+                )}
               </li>
             ))}
           </ol>
         )}
+        <div className="mt-2 flex flex-col gap-2 rounded-2xl bg-white/10 p-3">
+          <label htmlFor="ctl-english" className="text-xs font-semibold tracking-wide uppercase opacity-70">
+            Say what it should do
+          </label>
+          <input
+            id="ctl-english"
+            data-testid="ctl-english"
+            data-keys="own"
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+            placeholder="if pH is above 6.2, dose pH down for 3 seconds"
+            className="rounded-xl border-2 border-white/30 bg-black/30 px-3 py-2 text-sm text-white placeholder:text-white/40"
+          />
+          {parsed && !parsed.ok && <p className="text-xs text-[#FFB347]">{parsed.error}</p>}
+          {parsed?.ok && g && (
+            <>
+              <p className="text-sm text-[#7CFFB2]" data-testid="ctl-readback">
+                {describeRule(g, parsed.rule)}
+              </p>
+              <button
+                type="button"
+                data-testid="ctl-add"
+                className={`${btn} self-start bg-[#7CFFB2] text-black hover:bg-[#7CFFB2]`}
+                onClick={() => {
+                  const rule = parsed.rule
+                  commit((m) => [...m, rule])
+                  setTyped('')
+                }}
+              >
+                Add this rule
+              </button>
+            </>
+          )}
+        </div>
         <button
           type="button"
           data-testid="ctl-edit"
