@@ -6,7 +6,6 @@ import { getPlant } from '@/catalog'
 import { getThing } from '@/catalog/things'
 import { type Garden, type Item, uid } from '@/model/garden'
 import { clampToPlot, containerAt, plantSpot, sizeOf, snap, toLocal, worldPos } from './layout'
-import { nowIso } from '@/lib/clock'
 
 export type Placing = { kind: 'thing'; id: string } | { kind: 'plant'; id: string } | { kind: 'smart'; id: string }
 
@@ -64,7 +63,7 @@ function autoContainerFor(g: Garden, plantId: string): string {
 
 const nameOf = (it: Item) => (it.thing === 'plant' ? getPlant(it.plantId ?? '')?.common : getThing(it.thing)?.name) ?? 'something'
 
-export function preview(g: Garden, placing: Placing, x: number, z: number, now = nowIso(), rot = 0): Preview {
+export function preview(g: Garden, placing: Placing, x: number, z: number, now = new Date().toISOString(), rot = 0): Preview {
   const base = { x, z, y: 0 }
   if (!inPlot(g, x, z)) return { ...base, ok: false, say: 'That’s outside your garden.', adds: [] }
 

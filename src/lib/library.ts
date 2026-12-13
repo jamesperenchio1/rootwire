@@ -73,17 +73,6 @@ export async function createGarden(kind: GardenKind, name?: string): Promise<str
   return g.id
 }
 
-/** a new game garden (see src/game), parked beside the current one and opened */
-export async function createGame(): Promise<string> {
-  const { newGameGarden } = await import('@/game/start')
-  const g = newGameGarden()
-  const lib = await parked()
-  lib[g.id] = g
-  await keep(lib)
-  await switchGarden(g.id)
-  return g.id
-}
-
 /** a copy of a garden (default: the one open), parked; ids inside stay valid because each garden is its own document */
 export async function duplicateGarden(id?: string): Promise<string | undefined> {
   const cur = useGarden.getState().garden

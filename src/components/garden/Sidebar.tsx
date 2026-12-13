@@ -17,8 +17,6 @@ import { useEffect, useMemo, useState } from 'react'
 import { type Plant, plants } from '@/catalog'
 import { getSmart, SMART_GROUPS, type SmartGroup, smartParts } from '@/catalog/smart'
 import { getThing, type ThingGroup, things } from '@/catalog/things'
-import { PriceTag } from '@/components/game/PriceTag'
-import { lockReason } from '@/game/shop'
 import { daysToHarvest } from '@/lib/grow'
 import { useWiki } from '@/lib/photos'
 import { SHORTCUTS, titled } from '@/lib/input/keymap'
@@ -34,8 +32,6 @@ const onPhone = () => typeof window !== 'undefined' && window.matchMedia('(max-w
 function usePick() {
   const place = useGarden((s) => s.place)
   return (p: Parameters<typeof place>[0]) => {
-    const why = p && lockReason(p)
-    if (why) return useGarden.getState().say(why, true)
     place(p)
     if (p && onPhone()) useGarden.setState({ tab: undefined })
   }
@@ -110,7 +106,6 @@ function PlantsPanel({ onInfo }: { onInfo: (id: string) => void }) {
             <div key={p.id} className={`group relative overflow-hidden rounded-xl border-2 border-ink bg-white text-left ${on ? 'ring-4 ring-leaf' : ''}`}>
               <button type="button" className="block w-full text-left" onClick={() => place(on ? undefined : { kind: 'plant', id: p.id })}>
                 <PlantPhoto plant={p} className="aspect-square" />
-                <PriceTag kind="plant" id={p.id} />
                 <div className="p-1.5">
                   <div className="line-clamp-2 min-h-[2.1em] text-sm leading-tight font-semibold">{p.common}</div>
                   <div className="font-mono text-[10px] opacity-60">
@@ -197,9 +192,8 @@ function ThingsPanel({ group }: { group: ThingGroup }) {
           .map((t) => {
             const on = placing?.kind === 'thing' && placing.id === t.id
             return (
-              <button key={t.id} type="button" onClick={() => place(on ? undefined : { kind: 'thing', id: t.id })} className={`relative overflow-hidden rounded-xl border-2 border-ink bg-white text-left ${on ? 'ring-4 ring-leaf' : ''}`}>
+              <button key={t.id} type="button" onClick={() => place(on ? undefined : { kind: 'thing', id: t.id })} className={`overflow-hidden rounded-xl border-2 border-ink bg-white text-left ${on ? 'ring-4 ring-leaf' : ''}`}>
                 <ThingPic id={t.id} className="aspect-square" />
-                <PriceTag kind="thing" id={t.id} />
                 <div className="p-1.5">
                   <div className="truncate text-sm font-semibold">{t.name}</div>
                   <div className="font-mono text-[10px] opacity-60">{t.hint}</div>
@@ -275,9 +269,8 @@ function SmartPanel() {
           .map((p) => {
             const on = placing?.kind === 'smart' && placing.id === p.id
             return (
-              <button key={p.id} type="button" onClick={() => place(on ? undefined : { kind: 'smart', id: p.id })} className={`relative overflow-hidden rounded-xl border-2 border-ink bg-white text-left ${on ? 'ring-4 ring-leaf' : ''}`}>
+              <button key={p.id} type="button" onClick={() => place(on ? undefined : { kind: 'smart', id: p.id })} className={`overflow-hidden rounded-xl border-2 border-ink bg-white text-left ${on ? 'ring-4 ring-leaf' : ''}`}>
                 <SmartPic id={p.id} className="aspect-square" />
-                <PriceTag kind="smart" id={p.id} />
                 <div className="p-1.5">
                   <div className="text-sm leading-tight font-semibold">{p.name}</div>
                   <div className="font-mono text-[10px] opacity-60">{p.hint}</div>

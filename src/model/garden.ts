@@ -121,8 +121,6 @@ export const Garden = z.object({
   done: z.record(z.string(), z.string()).default({}),
   /** every picking so far (optional: gardens saved before harvesting existed have none) */
   harvested: z.array(Harvest).optional(),
-  /** set on a game garden: seeds, things and land cost coins, crops sell. The coins and progress live beside it (src/game). */
-  game: z.object({ v: z.literal(1) }).optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 })

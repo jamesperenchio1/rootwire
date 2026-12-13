@@ -2,7 +2,7 @@
 import { ArrowCounterClockwiseIcon, CloudRainIcon, DropIcon, LightningIcon, MoonIcon, PauseIcon, PlayIcon, ShieldCheckIcon, SunIcon, ThermometerHotIcon, UserIcon, XIcon } from '@phosphor-icons/react'
 import { useEffect, useRef, useState } from 'react'
 import { SIM_SPEEDS, useSim } from '@/lib/sim'
-import { loadedGarden, reloadSim, sameWorld, resetSim, startSim, stopSim, useLive, usePlay } from '@/lib/play'
+import { loadedGarden, reloadSim, resetSim, startSim, stopSim, useLive, usePlay } from '@/lib/play'
 import { fmtGrams } from '@/lib/schedule'
 import { useGarden } from '@/lib/store'
 import { EventFeed } from './EventFeed'
@@ -214,33 +214,15 @@ export function PlayBar() {
 
   // edit the garden while it plays: build the world again (after a short pause), carrying on from the same moment
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  // a steady stream of edits (crews picking crops) must not push the rebuild back for ever: it happens at the latest 4 s after the first
-  const firstEdit = useRef(0)
   useEffect(() => {
-    if (!live || !garden || !loadedGarden() || sameWorld(loadedGarden(), garden)) {
-      firstEdit.current = 0
-      return
-    }
+    if (!live || !garden || loadedGarden() === garden || !loadedGarden()) return
     clearTimeout(timer.current)
-    const now = Date.now()
-    if (!firstEdit.current) firstEdit.current = now
-    const wait = Math.max(0, Math.min(700, firstEdit.current + 4000 - now))
-    timer.current = setTimeout(() => {
-      firstEdit.current = 0
-      reloadSim()
-    }, wait)
+    timer.current = setTimeout(reloadSim, 700)
     return () => clearTimeout(timer.current)
   }, [garden, live])
   useEffect(() => () => stopSim(), [])
 
   if (!garden || bench) return null
-  // in a game the HUD owns play, pause and speed; only the news feed stays
-  if (garden.game)
-    return (
-      <div className="pointer-events-none fixed inset-x-0 bottom-3 z-30 flex justify-center px-2 max-md:bottom-[4.6rem]" data-testid="play-dock">
-        {live && <EventFeed />}
-      </div>
-    )
   const itemCount = garden.items.length
 
   const seg = (on: boolean) => `min-h-10 px-2 text-[11px] font-bold whitespace-nowrap sm:min-h-0 sm:px-2.5 sm:py-1 sm:text-xs ${on ? 'bg-ink text-paper' : 'bg-white hover:bg-sprout/40'}`

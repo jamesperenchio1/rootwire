@@ -40,8 +40,6 @@ export interface LoadOptions {
   emu?: import('./emu/hub').EmuHub
   /** the programs to emulate; the worker (or `useSim.load`) turns them into `emu` before the world is built */
   emuPrograms?: import('./emu/types').EmuProgram[]
-  /** rebuilding a running world after an edit: keep the water, nutrients and plant condition of what is still there */
-  carry?: boolean
 }
 
 export const DEFAULT_TANK_LEVEL = 0.7

@@ -6,7 +6,6 @@
  * The step size grows with speed (1 s up to 60 s) so a farm stays fast at one day per second.
  */
 import type { Garden } from '@/model/garden'
-import { carryState } from './carry'
 import { fastForward, jumpTo, poke as pokeWorld, type Poke, replaceRules } from './control'
 import { EMU_MAX_SPEED } from './emu/types'
 import type { Rule } from './rules'
@@ -31,10 +30,8 @@ export class SimRunner {
 
   load(garden: Garden, opts: LoadOptions = {}): Snapshot {
     this.garden = garden
-    this.opts = { ...opts, carry: false }
-    const prev = this.world
+    this.opts = opts
     this.world = createWorld(garden, opts)
-    if (opts.carry && prev) carryState(prev, this.world)
     this.syncEmu()
     this.carry = 0
     this.lastSeq = 0

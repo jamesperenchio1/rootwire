@@ -18,7 +18,6 @@ import { getThing } from '@/catalog/things'
 import { type Garden, type Item, type Pipe, uid } from '@/model/garden'
 import { clampToPlot, sizeOf } from './layout'
 import { connectPipe } from './pipes'
-import { nowIso } from '@/lib/clock'
 
 /** pipe sizes you can buy, outer mm (the bore used by the solver is a few mm smaller) */
 export const PIPE_MM = [13, 16, 20, 25, 32, 40, 50, 90, 110]
@@ -979,7 +978,7 @@ export function hydroGardenItems(garden: Garden, config: HydroConfig, at: { x: n
 
   const ids = new Map<string, string>()
   for (const pi of plan.items) ids.set(pi.key, uid(pi.thing === 'plant' ? 'p' : 't'))
-  const now = nowIso()
+  const now = new Date().toISOString()
   const items: Item[] = []
   const temp: Garden = { ...garden, items: [...garden.items], pipes: [...garden.pipes] }
   for (const pi of plan.items) {

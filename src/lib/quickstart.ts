@@ -9,7 +9,6 @@ import { hydroDefaults, hydroGardenItems, hydroSpot } from './hydro'
 import { fillContainer } from './layout'
 import { freeGroundNear } from './mount'
 import { buildTent, type TentConfig, tentDefaults, tentSpot } from './tent'
-import { nowIso } from '@/lib/clock'
 
 export interface QuickStart {
   id: string
@@ -64,7 +63,7 @@ export const QUICKSTARTS: QuickStart[] = [
       if (!free) return { ok: false, say: 'There is no room for a bed.' }
       const bed: Item = { id: uid('t'), thing: 'raised-bed', x: free.x, z: free.z, rot: 0, look: 'pine' }
       g.items.push(bed)
-      fillContainer(g, bed, 'lettuce-butterhead', nowIso())
+      fillContainer(g, bed, 'lettuce-butterhead', new Date().toISOString())
       const r = runAction(g, { type: 'AUTOMATE_WATERING', target: bed.id })
       return { ok: r.ok, say: r.ok ? `Raised bed planted and set to water itself. ${r.say}` : r.say }
     },
@@ -82,7 +81,7 @@ export const QUICKSTARTS: QuickStart[] = [
         if (!free) break
         const pot: Item = { id: uid('t'), thing: 'pot-m', x: free.x, z: free.z, rot: 0, look: 'terracotta' }
         g.items.push(pot)
-        fillContainer(g, pot, h, nowIso())
+        fillContainer(g, pot, h, new Date().toISOString())
         at = free
         n++
       }

@@ -5,7 +5,6 @@ import { Logo } from '@/components/logo'
 import { locate, searchPlaces } from '@/lib/geo'
 import { useWikiTitle } from '@/lib/photos'
 import { templateGarden } from '@/lib/templates'
-import { newGameGarden } from '@/game/start'
 import { useGarden } from '@/lib/store'
 import { type GardenKind, KIND_INFO, newGarden, type Place } from '@/model/garden'
 
@@ -92,22 +91,6 @@ export function Onboarding() {
           <Logo />
           <span className="font-display text-2xl font-extrabold tracking-tight">Rootwire</span>
         </header>
-
-        <button
-          type="button"
-          data-testid="play-game"
-          onClick={() => set(newGameGarden())}
-          className="flex flex-col items-start gap-1 rounded-[var(--radius-tile)] border-2 border-ink bg-sun p-5 text-left shadow-[var(--shadow-tile)]"
-        >
-          <span className="font-display text-3xl font-extrabold">Play: grow a farm that never stops</span>
-          <span className="text-sm">
-            Start with one bed and some coins. Everything grows by itself. Sell crops, buy land, hire crews, wire up pumps and sensors so the farm runs itself, and keep scaling. No end.
-          </span>
-          <span className="mt-1 flex items-center gap-2 rounded-full border-2 border-ink bg-ink px-4 py-1.5 font-display font-bold text-paper">
-            Start the game <ArrowRightIcon size={18} weight="bold" />
-          </span>
-        </button>
-        <p className="-mb-4 text-center font-mono text-xs opacity-60">or set up a garden to plan and simulate freely</p>
 
         <section className="flex flex-col gap-3">
           <h2 className="font-display text-3xl font-extrabold">1. Your garden is here</h2>
