@@ -29,6 +29,7 @@ import { QuickSearch } from '../input/QuickSearch'
 import { ShortcutsSheet } from '../input/ShortcutsSheet'
 import { SimBar } from '../play/SimBar'
 import { getBlueprint } from '@/lib/blueprint'
+import { CloseUp } from '../closeup/CloseUp'
 import { Inspector } from './Inspector'
 import { Onboarding } from './Onboarding'
 import { ConnectBar, PipeInspector } from './PipeInspector'
@@ -292,6 +293,7 @@ export function GardenApp() {
       <QuickSearch />
       <ShortcutsSheet />
       <WalkHud />
+      <CloseUp />
       <Toast />
       <ThumbFactory />
       {info && <PlantCard id={info} onClose={() => setInfo(undefined)} />}

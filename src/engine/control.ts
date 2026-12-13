@@ -15,6 +15,9 @@ import type { SensorFault, SimOptions, World } from './types'
  *  - `fill: 0..1`            set how full a tank or bucket is
  *  - `moisture: 0..100`      set how wet a bed or pot is (same scale a soil sensor reads)
  *  - `repair: true`          replace a burnt-out part
+ *  - `ecDelta`, `phDelta`   dose a reservoir or bucket by hand (nutrients raise EC, pH up/down moves pH)
+ *  - `topUpL`                add plain water (dilutes EC, no pH buffer change) up to the brim
+ *  - `flush: true`           empty it and refill with fresh water (EC 0.3, pH 7.0)
  * Special ids:
  *  - `@weather`  { tempC?, rainMmH?, rhPct?, cloud?, hours? }  override the weather for `hours` (default 3)
  *  - `@options`  { gardener?, noise?, gardenerHour? }
@@ -26,6 +29,10 @@ export interface Poke {
   fill?: number
   moisture?: number
   repair?: boolean
+  ecDelta?: number
+  phDelta?: number
+  topUpL?: number
+  flush?: boolean
   rainMmH?: number
   tempC?: number
   rhPct?: number
@@ -84,6 +91,27 @@ export function poke(w: World, id: string, p: Poke): void {
       w.faults[id] = p.fault
       w.faultAt[id] = w.t
     }
+  }
+  const tank0 = w.tanks[id]
+  const ci0 = w.cIndex[id]
+  const bucket0 = ci0 !== undefined && w.containers[ci0]?.hydro === 'bucket' ? w.containers[ci0] : undefined
+  const sol = tank0 ?? bucket0
+  if (sol) {
+    if (p.flush) {
+      sol.volumeL = sol.capacityL
+      sol.ec = 0.3
+      sol.ph = 7
+    }
+    if (p.topUpL !== undefined && p.topUpL > 0) {
+      const add = Math.min(p.topUpL, sol.capacityL - sol.volumeL)
+      if (add > 0) {
+        sol.ec = (sol.ec * sol.volumeL + 0.3 * add) / (sol.volumeL + add)
+        sol.ph = (sol.ph * sol.volumeL + 7.2 * add) / (sol.volumeL + add)
+        sol.volumeL += add
+      }
+    }
+    if (p.ecDelta) sol.ec = Math.max(0, Math.min(6, sol.ec + p.ecDelta))
+    if (p.phDelta) sol.ph = Math.max(3, Math.min(10, sol.ph + p.phDelta))
   }
   const tank = w.tanks[id]
   if (tank && p.fill !== undefined) tank.volumeL = Math.max(0, Math.min(1, p.fill)) * tank.capacityL

@@ -54,6 +54,8 @@ export interface ItemState {
   ph?: number
   /** water or air temperature, deg C */
   tempC?: number
+  /** reservoir/bucket: dissolved oxygen, mg/L */
+  doMgL?: number
   /** pump/valve/light/air pump/relay: energised right now (any part of this step) */
   on?: boolean
   /** share of the last step it was on, 0..1 (below 1 only at fast speeds) */

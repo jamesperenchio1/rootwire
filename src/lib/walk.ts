@@ -10,6 +10,7 @@
  * short of straight up/down. Movement is in the horizontal plane so looking up does not slow you down.
  */
 import { create } from 'zustand'
+import { useCloseUp } from './closeup'
 import { getPlant } from '@/catalog'
 import { getSmart } from '@/catalog/smart'
 import { getThing } from '@/catalog/things'
@@ -503,6 +504,9 @@ export const useWalk = create<WalkStore>((set, get) => ({
   angle: 'angle',
   setAngle: (angle) => set({ angle }),
   focusOn: (id) => {
+    // inspecting a part opens its flat close-up panel; the orbit camera below is kept only for the 3D walk rig
+    useCloseUp.getState().open(id)
+    return
     if (!id) {
       const back = get().back
       set({ focus: undefined, back: undefined, ...(back ? { pose: back } : {}) })
