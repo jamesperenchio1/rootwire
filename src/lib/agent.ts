@@ -352,3 +352,106 @@ export function parseTent(t: string): Partial<TentConfig> {
   if (/\b(water level|level sensor)\b/.test(t)) c.waterSensor = true
   return c
 }
+
+// ---- language-model helper -------------------------------------------------------------------
+// The model only proposes actions. Nothing it says runs until every field is checked against the real
+// garden and catalog here, and the whole request still lands as one undo step.
+
+const num = (v: unknown, lo: number, hi: number): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : undefined)
+
+export function sanitizeActions(raw: unknown, g: Garden): Action[] {
+  if (!Array.isArray(raw)) return []
+  const has = (id: unknown): id is string => typeof id === 'string' && g.items.some((i) => i.id === id)
+  const opt = (id: unknown) => (has(id) ? id : undefined)
+  const out: Action[] = []
+  for (const a of raw.slice(0, 12) as Record<string, unknown>[]) {
+    if (!a || typeof a !== 'object') continue
+    const count = num(a.count, 1, 12)
+    switch (a.type) {
+      case 'ADD_OBJECT':
+        if (typeof a.thing === 'string' && (getThing(a.thing) || getSmart(a.thing))) out.push({ type: 'ADD_OBJECT', thing: a.thing, target: opt(a.target), count })
+        break
+      case 'REMOVE_OBJECT':
+        if (has(a.id)) out.push({ type: 'REMOVE_OBJECT', id: a.id })
+        break
+      case 'MOVE_OBJECT': {
+        const x = num(a.x, -200, 200)
+        const z = num(a.z, -200, 200)
+        if (has(a.id) && x !== undefined && z !== undefined) out.push({ type: 'MOVE_OBJECT', id: a.id, x, z })
+        break
+      }
+      case 'ROTATE_OBJECT': {
+        const rot = num(a.rot, -720, 720)
+        if (has(a.id) && rot !== undefined) out.push({ type: 'ROTATE_OBJECT', id: a.id, rot })
+        break
+      }
+      case 'CONNECT_OBJECTS':
+        if (has(a.from) && has(a.to)) out.push({ type: 'CONNECT_OBJECTS', from: a.from, to: a.to })
+        break
+      case 'ADD_PUMP':
+        out.push({ type: 'ADD_PUMP', target: opt(a.target) })
+        break
+      case 'ADD_LIGHT':
+        out.push({ type: 'ADD_LIGHT', target: opt(a.target), count })
+        break
+      case 'ADD_PLANT':
+        if (typeof a.plantId === 'string' && plants.some((p) => p.id === a.plantId)) out.push({ type: 'ADD_PLANT', plantId: a.plantId, target: opt(a.target) })
+        break
+      case 'ADD_TRELLIS':
+        out.push({ type: 'ADD_TRELLIS', target: opt(a.target), net: a.net === true })
+        break
+      case 'AUTOMATE_WATERING':
+        if (has(a.target)) out.push({ type: 'AUTOMATE_WATERING', target: a.target })
+        break
+      case 'BUILD_TENT': {
+        const c = (a.config ?? {}) as Record<string, unknown>
+        const config: Partial<TentConfig> = {}
+        const size = num(c.size, 0.6, 6)
+        if (size !== undefined) config.size = size
+        const heightM = num(c.heightM, 1, 3)
+        if (heightM !== undefined) config.heightM = heightM
+        if (TENT_METHODS.some((m) => m.id === c.method)) config.method = c.method as TentConfig['method']
+        for (const k of ['plants', 'lights', 'fans'] as const) {
+          const v = num(c[k], k === 'plants' ? 1 : 0, k === 'plants' ? 16 : 6)
+          if (v !== undefined) config[k] = Math.round(v)
+        }
+        for (const k of ['airSensor', 'waterSensor', 'trellis'] as const) if (typeof c[k] === 'boolean') config[k] = c[k] as boolean
+        out.push({ type: 'BUILD_TENT', config })
+        break
+      }
+      case 'QUICK_START':
+        if (typeof a.id === 'string' && getQuickStart(a.id)) out.push({ type: 'QUICK_START', id: a.id })
+        break
+      case 'RESIZE_OBJECT': {
+        const scale = num(a.scale, 0.3, 4)
+        if (has(a.id) && scale !== undefined) out.push({ type: 'RESIZE_OBJECT', id: a.id, scale })
+        break
+      }
+      case 'VALIDATE_SYSTEM':
+        out.push({ type: 'VALIDATE_SYSTEM' })
+        break
+    }
+  }
+  return out
+}
+
+/** Ask the server's language model. Null means "not available": the caller falls back to the built-in parser. */
+export async function askModel(text: string, g: Garden, selected?: string): Promise<{ actions: Action[]; reply?: string } | null> {
+  try {
+    const context = {
+      selected,
+      items: g.items.slice(0, 80).map((i) => ({ id: i.id, thing: i.thing, name: label(i), x: Math.round(i.x * 10) / 10, z: Math.round(i.z * 10) / 10 })),
+      catalog: [...things.map((t) => t.id), ...smartParts.filter((p) => !p.helper).map((p) => p.id)],
+      quickStarts: QUICKSTARTS.map((q) => q.id),
+      plants: plants.slice(0, 60).map((p) => p.id),
+    }
+    const r = await fetch('/api/assistant', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, context }), signal: AbortSignal.timeout(55000) })
+    if (!r.ok) return null
+    const d = await r.json()
+    const actions = sanitizeActions(d.actions, g)
+    if (!actions.length && !d.reply) return null
+    return { actions, reply: typeof d.reply === 'string' ? d.reply.slice(0, 400) : undefined }
+  } catch {
+    return null
+  }
+}

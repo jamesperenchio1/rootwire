@@ -90,3 +90,27 @@ describe('agent: plain requests become real edits', () => {
     expect(g.items.find((i) => i.id === 'tent')!.w).toBeCloseTo(2.4, 1)
   })
 })
+
+describe('model output is checked before it runs', () => {
+  it('drops unknown types, ids and catalog entries and clamps numbers', async () => {
+    const { sanitizeActions } = await import('./agent')
+    const g = newGarden('backyard', { w: 12, d: 10 })
+    g.items.push({ id: 'bed', thing: 'raised-bed', x: 0, z: 0, rot: 0 })
+    const out = sanitizeActions(
+      [
+        { type: 'DROP_TABLE' },
+        { type: 'REMOVE_OBJECT', id: 'nope' },
+        { type: 'REMOVE_OBJECT', id: 'bed' },
+        { type: 'ADD_OBJECT', thing: 'not-a-thing' },
+        { type: 'MOVE_OBJECT', id: 'bed', x: 99999, z: 1 },
+        { type: 'BUILD_TENT', config: { size: 50, method: 'evil', plants: 3 } },
+      ],
+      g,
+    )
+    expect(out).toEqual([
+      { type: 'REMOVE_OBJECT', id: 'bed' },
+      { type: 'MOVE_OBJECT', id: 'bed', x: 200, z: 1 },
+      { type: 'BUILD_TENT', config: { size: 6, plants: 3 } },
+    ])
+  })
+})
