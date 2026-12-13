@@ -8,7 +8,7 @@ import { instancedShell, plantGeometry, plantMaterial, symptomAttributes } from 
 import { NO_SYMPTOMS, type Symptoms } from '@/lib/look'
 
 /** Every symptom, one plant each, to look at how a plant should read: /look?plant=lettuce-romaine&cols=... */
-const STATES: [string, Partial<Symptoms>, number?][] = [
+const STATES: [string, Partial<Symptoms> & { train?: number; prune?: number }, number?][] = [
   ['seedling', {}, 0.18],
   ['young', {}, 0.5],
   ['healthy', {}],
@@ -24,9 +24,14 @@ const STATES: [string, Partial<Symptoms>, number?][] = [
   ['wilting', { wilt: 0.8 }],
   ['root rot', { rot: 0.9, wilt: 0.5 }],
   ['dead', { dead: 1 }],
+  ['tied up', { train: 1 }],
+  ['scrog', { train: 2 }],
+  ['low-stress', { train: 3 }],
+  ['topped', { train: 4 }],
+  ['pruned', { prune: 1 }],
 ]
 
-function One({ plantId, x, sym, growth }: { plantId: string; x: number; sym: Partial<Symptoms>; growth: number }) {
+function One({ plantId, x, sym, growth }: { plantId: string; x: number; sym: Partial<Symptoms> & { train?: number; prune?: number }; growth: number }) {
   const mesh = useMemo(() => {
     const plant = getPlant(plantId)
     if (!plant) return null
@@ -36,7 +41,7 @@ function One({ plantId, x, sym, growth }: { plantId: string; x: number; sym: Par
     attrs.a.setXYZW(0, s.chlorosis, s.burn, s.spots, s.mould)
     attrs.b.setXYZW(0, s.pests, s.purple, s.bolt, Math.max(s.wilt, s.dead))
     attrs.c.setXYZW(0, s.dead, s.rot, growth, 0.37)
-    attrs.d.setXYZW(0, s.young, 0, 0, 0)
+    attrs.d.setXYZW(0, s.young, sym.train ?? 0, sym.prune ?? 0, 0)
     m.setMatrixAt(0, new THREE.Matrix4().makeTranslation(x, 0, 0))
     m.frustumCulled = false
     m.castShadow = m.receiveShadow = true

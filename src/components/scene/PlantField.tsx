@@ -236,6 +236,8 @@ function PlantGroup({ plant, plants, live, minPx, cap }: { plant: Plant; plants:
         nC[q + 2] = growth
         nC[q + 3] = qk.seed
         nD[q] = cur[o + 10] as number
+        nD[q + 1] = p.train ?? 0
+        nD[q + 2] = p.prune ?? 0
         meshes.nearIds[nc] = p.id
         nc++
       } else {

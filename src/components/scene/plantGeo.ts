@@ -702,6 +702,21 @@ const LOOK_VERT = /* glsl */ `
   if (lkPart < 0.5) transformed.y -= lkWilt * (0.1 + 1.2 * lkR) * lkR;
   transformed.x += lkSg * lkWilt * lkH * lkH * 0.55;
   transformed.y *= 1.0 - 0.3 * vC.x;
+  // training: tied up straight, netted flat, bent out low, or topped (shorter and bushier).
+  // Every piece moves rigidly with the point it hangs from (per-vertex would tear tubes apart).
+  float lkTr = vD.y;
+  if (lkTr > 0.5 && lkPart < 3.5) {
+    vec3 lkP = lkPart > 0.5 && lkPart < 1.5 ? transformed : aPivot;
+    vec3 lkQ = lkP;
+    // outward is a scale of the distance from the stem, so the main stem stays put and branches stay attached
+    if (lkTr < 1.5) { lkQ.xz *= 0.8; }
+    else if (lkTr < 2.5) { float up = max(lkP.y - 0.4, 0.0); lkQ.y -= up * 0.75; lkQ.xz *= 1.0 + up * 0.9; }
+    else if (lkTr < 3.5) { lkQ.xz *= 1.0 + lkP.y * 0.5; lkQ.y *= 0.75; }
+    else { lkQ.y *= 0.72; lkQ.xz *= 1.25; }
+    transformed += lkQ - lkP;
+  }
+  // pruning: the old, low leaves come off and the plant opens up
+  if (lkPart < 0.5 && vD.z > 0.0 && aTag.y > 1.0 - vD.z * 0.6) transformed = aPivot;
 }
 `
 const LOOK_FRAG_DECL = /* glsl */ `

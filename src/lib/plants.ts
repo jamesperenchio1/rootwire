@@ -25,6 +25,16 @@ export type PlantInstance = {
   /** grown spread and height in metres, already scaled (what the camera actually sees) */
   w: number
   h: number
+  /** how it is trained: 0 free, 1 vertical, 2 scrog (netted flat), 3 low-stress (bent out), 4 topped */
+  train?: number
+  /** how hard it has been pruned, 0..1 (three prunings is a lot) */
+  prune?: number
+}
+
+const TRAIN_CODE: Record<string, number> = { vertical: 1, scrog: 2, lst: 3, topping: 4 }
+function careOf(it: Item): { train: number; prune: number } {
+  const t = it.params?.training
+  return { train: typeof t === 'string' ? (TRAIN_CODE[t] ?? 0) : 0, prune: Math.min(1, (it.care?.pruned ?? 0) / 3) }
 }
 
 export type PlantGroup = { plantId: string; plant: Plant; plants: PlantInstance[] }
@@ -97,9 +107,10 @@ export function plantInstances(
         rot: p.rot + it.rot,
         scale,
         ...size,
+        ...careOf(it),
       })
     } else {
-      out.push({ id: it.id, plantId: it.plantId, x: it.x, z: it.z, y: it.y ?? 0, rot: it.rot, scale, ...size })
+      out.push({ id: it.id, plantId: it.plantId, x: it.x, z: it.z, y: it.y ?? 0, rot: it.rot, scale, ...size, ...careOf(it) })
     }
   }
   return out
