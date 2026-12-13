@@ -7,7 +7,8 @@ import { useGarden } from '@/lib/store'
 import { fmtWhen, syncReady, useSync } from '@/lib/sync'
 import { KIND_INFO, type GardenKind } from '@/model/garden'
 
-const btn = 'flex min-h-9 items-center justify-center gap-1 rounded-full border-2 border-ink bg-white px-2.5 text-xs font-semibold hover:bg-sprout/40 disabled:opacity-40'
+const pill = 'flex min-h-9 items-center justify-center gap-1 rounded-full border-2 border-ink px-2.5 text-xs font-semibold disabled:opacity-40'
+const btn = `${pill} bg-white hover:bg-sprout/40`
 
 /** open a stored project in place of the one on screen (the one on screen is saved first) */
 export async function switchTo(id: string): Promise<boolean> {
@@ -190,7 +191,7 @@ export function ProjectsSheet() {
           <h2 className="flex-1 font-display text-2xl font-extrabold">Projects</h2>
           <button
             type="button"
-            className={`${btn} bg-ink text-paper hover:bg-ink/80`}
+            className={`${pill} bg-ink text-paper hover:bg-ink/80`}
             onClick={() => {
               close()
               useGarden.getState().startOver()
