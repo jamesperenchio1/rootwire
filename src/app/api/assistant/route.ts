@@ -1,7 +1,7 @@
 // Turns a plain sentence into garden actions with a language model. The key lives only in the server's
 // environment (ASSISTANT_API_KEY); with no key this answers 503 and the app falls back to its built-in parser.
 // The model only proposes actions: the app checks every one against the real garden before running it.
-const BASE = process.env.ASSISTANT_BASE_URL || 'https://opencode.ai/zen/v1'
+const BASE = process.env.ASSISTANT_BASE_URL || 'https://opencode.ai/zen/go/v1'
 const MODEL = process.env.ASSISTANT_MODEL || 'deepseek-v4.1-flash'
 
 const SYSTEM = `You turn a gardener's request into actions for a garden planner. Reply with ONLY JSON: {"actions":[...],"reply":"short plain-language note"}.
@@ -37,25 +37,29 @@ export async function POST(req: Request) {
   try {
     const r = await fetch(`${BASE}/chat/completions`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${key}`, 'x-opencode-session': 'rootwire-assistant' },
       body: JSON.stringify({
         model: MODEL,
         temperature: 0,
-        max_tokens: 800,
+        max_tokens: 4000,
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: SYSTEM },
           { role: 'user', content: `Context: ${context}\n\nRequest: ${text}` },
         ],
       }),
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.timeout(50000),
     })
-    if (!r.ok) return Response.json({ error: 'model error' }, { status: 502 })
+    if (!r.ok) {
+      console.error('assistant upstream', r.status, (await r.text()).slice(0, 200))
+      return Response.json({ error: 'model error' }, { status: 502 })
+    }
     const data = await r.json()
     const raw: string = data?.choices?.[0]?.message?.content ?? ''
     const parsed = JSON.parse(raw.replace(/^```(?:json)?|```$/g, '').trim())
     return Response.json({ actions: Array.isArray(parsed.actions) ? parsed.actions.slice(0, 12) : [], reply: typeof parsed.reply === 'string' ? parsed.reply : undefined })
-  } catch {
+  } catch (e) {
+    console.error('assistant:', e instanceof Error ? e.message : e)
     return Response.json({ error: 'model error' }, { status: 502 })
   }
 }

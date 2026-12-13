@@ -445,7 +445,7 @@ export async function askModel(text: string, g: Garden, selected?: string): Prom
       quickStarts: QUICKSTARTS.map((q) => q.id),
       plants: plants.slice(0, 60).map((p) => p.id),
     }
-    const r = await fetch('/api/assistant', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, context }), signal: AbortSignal.timeout(25000) })
+    const r = await fetch('/api/assistant', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, context }), signal: AbortSignal.timeout(55000) })
     if (!r.ok) return null
     const d = await r.json()
     const actions = sanitizeActions(d.actions, g)
