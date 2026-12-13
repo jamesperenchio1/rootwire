@@ -137,7 +137,7 @@ export function profileOf(id: string): Profile {
   if (SPACES.has(id)) caps.push('enclosure-space')
   const s = getSmart(id)
   // a part is housable when the catalog mounts it "dry-box": electronics only, never water or plant parts
-  const housable = !!s && !s.helper && s.mount.kind === 'dry-box'
+  const housable = !!s && s.mount.kind === 'dry-box'
   return { kind, caps, housable, noun: NOUN[kind] }
 }
 
