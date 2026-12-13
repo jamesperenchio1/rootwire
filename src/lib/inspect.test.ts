@@ -1,6 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { nextStep } from '@/components/garden/Coach'
-import { newGarden } from '@/model/garden'
 import { templateGarden } from '@/lib/templates'
 import { inspectShot, partsOf } from '@/lib/walk'
 
@@ -25,13 +23,5 @@ describe('inspect up close', () => {
   })
   it('lists what is inside', () => {
     expect(partsOf(g, bed?.id as string).length).toBeGreaterThan(0)
-  })
-})
-
-describe('what now? coach', () => {
-  it('walks a beginner from empty to playing', () => {
-    const empty = newGarden('backyard', { w: 8, d: 6 })
-    expect(nextStep(empty, false).id).toBe('bed')
-    expect(nextStep(templateGarden('backyard', undefined), false).id).not.toBe('bed')
   })
 })

@@ -13,8 +13,6 @@ import {
   DropIcon,
   GearSixIcon,
   KeyboardIcon,
-  SpeakerHighIcon,
-  SpeakerSlashIcon,
   ListChecksIcon,
   MapPinIcon,
   PersonSimpleWalkIcon,
@@ -28,7 +26,6 @@ import { SystemCheck } from './SystemCheck'
 import { useRef, useState } from 'react'
 import { Logo } from '@/components/logo'
 import { useQuality } from '@/lib/quality'
-import { useSound } from '@/lib/sound'
 import { aqiWord, sky } from '@/lib/climate'
 import { useExportUi } from '@/lib/exportUi'
 import { downloadBlob, gardenFileBlob, gardenFileName, readGardenFile } from '@/lib/gardenFile'
@@ -246,15 +243,6 @@ function Settings() {
   )
 }
 
-function SoundButton() {
-  const on = useSound((s) => s.on)
-  const set = useSound((s) => s.set)
-  return (
-    <button type="button" data-testid="sound-toggle" aria-label={on ? 'Mute sound' : 'Turn sound on'} aria-pressed={on} title={on ? 'Mute sound' : 'Turn sound on'} onClick={() => set(!on)} className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-ink bg-white sm:h-auto sm:w-auto sm:p-1.5">
-      {on ? <SpeakerHighIcon size={18} /> : <SpeakerSlashIcon size={18} />}
-    </button>
-  )
-}
 
 export function Topbar() {
   const g = useGarden((s) => s.garden)
@@ -287,37 +275,12 @@ export function Topbar() {
         </div>
       </div>
       <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5">
-        <span className="hidden sm:block">
-          <WeatherStrip />
-        </span>
         <div className="flex overflow-hidden rounded-full border-2 border-ink">
           <button type="button" title={titled('Switch view', 'toggleView')} className={seg(view === '3d')} onClick={() => setView('3d')}>
             3D
           </button>
           <button type="button" title={titled('Switch view', 'toggleView')} className={seg(view === '2d')} onClick={() => setView('2d')}>
             2D
-          </button>
-        </div>
-        {view === '3d' && (
-          <button
-            type="button"
-            data-testid="walk"
-            aria-pressed={walking}
-            aria-label="Walk the garden"
-            title="Walk the garden at eye level — WASD to move, E to look closely, Esc to leave"
-            onClick={walk}
-            className={`flex min-h-10 items-center gap-1.5 rounded-full border-2 border-ink px-2.5 text-xs font-bold sm:min-h-0 sm:px-3 sm:py-1 ${walking ? 'bg-leaf text-paper' : 'bg-white'}`}
-          >
-            <PersonSimpleWalkIcon size={16} weight={walking ? 'bold' : 'regular'} />
-            <span className="hidden sm:inline">Walk</span>
-          </button>
-        )}
-        <div className="hidden overflow-hidden rounded-full border-2 border-ink sm:flex">
-          <button type="button" className={seg(growth === 'now')} onClick={() => setGrowth('now')} title={titled('Plants as they are today', 'toggleGrowth')}>
-            Now
-          </button>
-          <button type="button" className={seg(growth === 'grown')} onClick={() => setGrowth('grown')} title={titled('Plants fully grown', 'toggleGrowth')}>
-            Grown
           </button>
         </div>
         <button
@@ -338,9 +301,6 @@ export function Topbar() {
         <button type="button" aria-label="Redo" title={titled('Redo', 'redo')} disabled={!future.length} onClick={redo} className="hidden rounded-full border-2 border-ink bg-white p-1.5 disabled:opacity-40 sm:block">
           <ArrowArcRightIcon size={18} />
         </button>
-        <button type="button" aria-label="Keyboard shortcuts" title={titled('Keyboard shortcuts', 'help')} onClick={() => useUi.getState().setHelp(true)} className="hidden rounded-full border-2 border-ink bg-white p-1.5 md:block">
-          <KeyboardIcon size={18} />
-        </button>
         <button
           type="button"
           data-testid="open-projects"
@@ -351,7 +311,6 @@ export function Topbar() {
         >
           <FolderSimpleIcon size={18} />
         </button>
-        <SoundButton />
         <SyncButton />
         <Settings />
       </div>

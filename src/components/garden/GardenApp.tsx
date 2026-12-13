@@ -20,7 +20,6 @@ import { useUi } from '@/lib/input/ui'
 import { commitPlacing } from '@/lib/input/actions'
 import { type Tab, useGarden } from '@/lib/store'
 import { templateGarden } from '@/lib/templates'
-import { startLiving } from '@/lib/living'
 import { useClimate } from '@/lib/useClimate'
 import { WalkPad } from './WalkPad'
 import { labelFor, partsOf, readingsFor, useWalk } from '@/lib/walk'
@@ -34,8 +33,7 @@ import { useInputKeys } from '../input/Keys'
 import { BoxOverlay, MultiBar } from '../input/Overlays'
 import { QuickSearch } from '../input/QuickSearch'
 import { ShortcutsSheet } from '../input/ShortcutsSheet'
-import { PlayBar } from '../play/PlayBar'
-import { Coach } from './Coach'
+import { SimBar } from '../play/SimBar'
 import { getBlueprint } from '@/lib/blueprint'
 import { Inspector } from './Inspector'
 import { Onboarding } from './Onboarding'
@@ -262,7 +260,6 @@ export function GardenApp() {
   useEffect(() => {
     void load()
   }, [load])
-  useEffect(() => startLiving(), [])
   useEffect(() => {
     if (garden?.place) loadClimate(garden.place.lat, garden.place.lon)
   }, [garden?.place, loadClimate])
@@ -296,8 +293,7 @@ export function GardenApp() {
       <PlacingBar />
       <ConnectBar />
       <PipeInspector />
-      <PlayBar />
-      <Coach />
+      <SimBar />
       <BrainEditor />
       <Bench />
       <ExportSheet />
