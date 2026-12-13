@@ -14,6 +14,7 @@ import { defaultRules, type Rule, tickRules } from './rules'
 import { getSmart } from '@/catalog/smart'
 import { allOn, solveNetwork, type Solution, type WaterState } from '@/lib/hydraulics'
 import { driveCircuit, readSensor } from './electronics'
+import { runDosers } from './dosing'
 import { clockLabel, emit, emitOnce } from './events'
 import { availFrac, DRAIN_TAU_S, moisturePct, waterStress } from './soil'
 import type { Container, PlantState, Tank, World } from './types'
@@ -195,6 +196,7 @@ export function step(w: World, dtSec: number): void {
 
   /* ---- water: pumps, valves, taps through pipes */
   moveWater(w, dt)
+  runDosers(w, dt)
 
   /* ---- tanks, rain, evaporation */
   for (const t of Object.values(w.tanks)) {

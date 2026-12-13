@@ -24,6 +24,7 @@ export type Kind =
   | 'power-supply' // PSU, buck converter
   | 'sensor'
   | 'pump'
+  | 'doser'
   | 'valve'
   | 'light'
   | 'fan'
@@ -70,6 +71,7 @@ const NOUN: Record<Kind, string> = {
   'power-supply': 'power supply',
   sensor: 'sensor',
   pump: 'pump',
+  doser: 'dosing pump',
   valve: 'valve',
   light: 'light',
   fan: 'fan',
@@ -100,6 +102,7 @@ export function kindOf(id: string): Kind {
     if (s.group === 'lights') return 'light'
     if (s.id === 'fan-tent') return 'fan'
     if (s.id.startsWith('valve')) return 'valve'
+    if (s.dose) return 'doser'
     if (s.pump || s.id.startsWith('pump')) return 'pump'
     return 'other'
   }
@@ -122,6 +125,7 @@ const CAPS: Record<Kind, Capability[]> = {
   'power-supply': ['power-source', 'power-consumer'],
   sensor: ['power-consumer', 'data-source'],
   pump: ['power-consumer', 'fluid-mover', 'fluid-sink', 'fluid-source'],
+  doser: ['power-consumer'],
   valve: ['power-consumer', 'fluid-sink', 'fluid-source'],
   light: ['power-consumer', 'light-source'],
   fan: ['power-consumer', 'air-mover'],

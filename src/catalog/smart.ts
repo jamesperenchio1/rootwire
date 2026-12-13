@@ -65,6 +65,8 @@ export interface SmartPart {
   helper?: boolean
   /** a controller or driver that sensors/actuators connect to */
   role?: 'controller' | 'driver' | 'power' | 'sensor' | 'actuator' | 'box'
+  /** a dosing pump: what it pours into the tank beside it, and how fast */
+  dose?: { kind: 'ph-down' | 'ph-up' | 'nutrient'; mlPerS: number }
 }
 
 const T = (n: string) => `${n}. Add a water tank first.`
@@ -180,6 +182,25 @@ export const smartParts: SmartPart[] = [
     id: 'pump-air', catalogId: 'air-pump-12v', name: 'Air pump + stone', group: 'water', size: { w: 0.07, d: 0.05, h: 0.045 },
     mount: { kind: 'beside', hosts: ['dwc-bucket', 'tank'], gap: 0.4, none: 'An air pump goes beside a bucket or tank. Add one first.' }, role: 'actuator', color: '#37474F',
     does: 'Blows bubbles through a stone so the roots get oxygen.', measures: 'About 3 litres of air a minute', hint: 'Beside a bucket',
+  },
+
+  {
+    id: 'doser-ph-down', catalogId: 'kamoer-nkp-12v', name: 'Dosing pump: pH Down', group: 'water', size: { w: 0.04, d: 0.04, h: 0.07 },
+    mount: { kind: 'beside', hosts: RESERVOIRS, gap: 0.6, none: T('A dosing pump stands beside a tank') }, role: 'actuator', color: '#C62828',
+    dose: { kind: 'ph-down', mlPerS: 1.2 },
+    does: 'A small peristaltic pump on a bottle of pH Down. Each second it runs puts about 1 mL of acid in the tank beside it.', measures: 'About 1.2 mL a second', hint: 'Lowers pH',
+  },
+  {
+    id: 'doser-ph-up', catalogId: 'kamoer-nkp-12v', name: 'Dosing pump: pH Up', group: 'water', size: { w: 0.04, d: 0.04, h: 0.07 },
+    mount: { kind: 'beside', hosts: RESERVOIRS, gap: 0.6, none: T('A dosing pump stands beside a tank') }, role: 'actuator', color: '#1565C0',
+    dose: { kind: 'ph-up', mlPerS: 1.2 },
+    does: 'A small peristaltic pump on a bottle of pH Up. Each second it runs puts about 1 mL of base in the tank beside it.', measures: 'About 1.2 mL a second', hint: 'Raises pH',
+  },
+  {
+    id: 'doser-nutrient', catalogId: 'kamoer-nkp-12v', name: 'Dosing pump: nutrients', group: 'water', size: { w: 0.04, d: 0.04, h: 0.07 },
+    mount: { kind: 'beside', hosts: RESERVOIRS, gap: 0.6, none: T('A dosing pump stands beside a tank') }, role: 'actuator', color: '#2E7D32',
+    dose: { kind: 'nutrient', mlPerS: 1.2 },
+    does: 'A small peristaltic pump on a bottle of nutrient concentrate. Each second it runs adds about 1 mL to the tank beside it.', measures: 'About 1.2 mL a second', hint: 'Feeds the tank',
   },
 
   // ---------------- lights ----------------

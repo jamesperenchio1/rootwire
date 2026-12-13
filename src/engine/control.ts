@@ -2,6 +2,7 @@
 import type { Rule } from './rules'
 import { newController } from './rules'
 import { readSensor, sensorChannels } from './electronics'
+import { doseResult, type DoseKind } from '@/lib/dosing'
 import { emit } from './events'
 import { resyncTime, step } from './step'
 import { fillSoil } from './soil'
@@ -29,6 +30,8 @@ export interface Poke {
   fill?: number
   moisture?: number
   repair?: boolean
+  /** pour `ml` of a concentrate into a reservoir or bucket: the pH and EC move by how much per litre (see lib/dosing) */
+  doseMl?: { kind: DoseKind; ml: number }
   ecDelta?: number
   phDelta?: number
   topUpL?: number
@@ -109,6 +112,11 @@ export function poke(w: World, id: string, p: Poke): void {
         sol.ph = (sol.ph * sol.volumeL + 7.2 * add) / (sol.volumeL + add)
         sol.volumeL += add
       }
+    }
+    if (p.doseMl) {
+      const r = doseResult(sol, p.doseMl.kind, p.doseMl.ml)
+      sol.ph = r.ph
+      sol.ec = r.ec
     }
     if (p.ecDelta) sol.ec = Math.max(0, Math.min(6, sol.ec + p.ecDelta))
     if (p.phDelta) sol.ph = Math.max(3, Math.min(10, sol.ph + p.phDelta))

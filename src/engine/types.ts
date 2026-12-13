@@ -312,7 +312,7 @@ export interface ActuatorBind {
   item: string
   smartId: string
   catalogId: string
-  kind: 'pump' | 'valve' | 'light' | 'fan' | 'airpump' | 'other'
+  kind: 'pump' | 'valve' | 'light' | 'fan' | 'airpump' | 'doser' | 'other'
   /** which board pin drives it (through a relay/MOSFET), or 'logical' for kit links */
   boardId?: string
   pin?: string
