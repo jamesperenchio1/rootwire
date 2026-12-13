@@ -26,6 +26,8 @@ import { pickItem } from '@/lib/connect'
 import { useLive } from '@/lib/play'
 import { Cables } from './Cables'
 import { Gauges } from './Gauges'
+import { Ambient } from './Ambient'
+import { PopIn, Puffs, useJustPlaced } from './Pop'
 import { LivePlant, SimFx, SimSun, SmartLive, ThingFx } from './SimFx'
 import { Ground } from './Ground'
 import { preloadTextures } from './materials'
@@ -125,6 +127,8 @@ function ItemNodeBody({ it, g, hidden, children }: { it: Item; g: Garden; hidden
   const live = useLive()
   const selected = useGarden((s) => s.selected)
   const focus = useWalk((s) => s.focus)
+  const pop = useRef<THREE.Group>(null)
+  const fresh = useJustPlaced(it.id)
   const sz = sizeOf(it)
   if (it.id === hidden) return null
   const smart = !!getSmart(it.thing)
@@ -142,7 +146,8 @@ function ItemNodeBody({ it, g, hidden, children }: { it: Item; g: Garden; hidden
     (smartKids.length > 0 && (selected === it.id || smartKids.some((c) => c.id === selected))) ||
     (isBoxItem(it) && selected === it.id)
   return (
-    <group position={[it.x, it.y ?? 0, it.z]} rotation-y={it.rot} userData={{ itemId: it.id }}>
+    <group ref={pop} position={[it.x, it.y ?? 0, it.z]} rotation-y={it.rot} userData={{ itemId: it.id }}>
+      {fresh && <PopIn target={pop} />}
       {it.thing === 'plant' ? (
         // plants are instanced by PlantField; only the trees are real models of their own
         isTreePlant(it.plantId) ? <PlantNode it={it} /> : null
@@ -789,6 +794,8 @@ function Scene() {
   return (
     <>
       <Cameras g={g} />
+      <Ambient />
+      <Puffs />
       {live ? <SimSun g={g} /> : <Sun g={g} />}
       {g.kind !== 'indoor' && view === '3d' && <fog attach="fog" args={['#d4dde2', Math.max(g.size.w, g.size.d) * 2 + 8, Math.max(g.size.w, g.size.d) * 7 + 40]} />}
       <group onPointerMove={onMove} onPointerDown={onDown} onPointerUp={onUp} onClick={onClick} onPointerLeave={() => (usePointer.getState().set(0, 0, false), useHover.getState().set({}))}>

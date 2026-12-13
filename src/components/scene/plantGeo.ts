@@ -498,8 +498,42 @@ export function plantStandIn(p: Plant): THREE.BufferGeometry {
 }
 
 let mat: THREE.MeshStandardMaterial | undefined
+/** shared by every plant: the clock and how hard the wind blows (0 calm .. 1 gale), driven by `Ambient` */
+export const windUniforms = { uTime: { value: 0 }, uWind: { value: 0.3 } }
+
+/** bend the top of every plant in the wind, each at its own phase, in the vertex shader (no per-frame JS per plant) */
+export function addWind<T extends THREE.Material>(m: T): T {
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = windUniforms.uTime
+    sh.uniforms.uWind = windUniforms.uWind
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uWind;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        {
+          #ifdef USE_INSTANCING
+            vec3 ip = vec3(instanceMatrix[3]);
+            float isc = length(vec3(instanceMatrix[0]));
+          #else
+            vec3 ip = vec3(modelMatrix[3]);
+            float isc = 1.0;
+          #endif
+          float ph = ip.x * 1.7 + ip.z * 1.3;
+          float h = max(position.y, 0.0);
+          float amp = (0.04 + 0.16 * uWind) * h;
+          float gust = 0.6 + 0.4 * sin(uTime * 0.35 + ip.x * 0.2 + ip.z * 0.15);
+          transformed.x += (sin(uTime * 1.7 + ph + h * 3.0) * 0.6 + sin(uTime * 0.8 + ph * 0.5) * 0.4) * amp * gust;
+          transformed.z += cos(uTime * 1.3 + ph * 1.2 + h * 2.0) * 0.5 * amp * gust;
+        }`,
+      )
+  }
+  m.customProgramCacheKey = () => 'wind1'
+  return m
+}
+
 export function plantMaterial() {
-  if (!mat) mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide })
+  if (!mat) mat = addWind(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide }))
   return mat
 }
 

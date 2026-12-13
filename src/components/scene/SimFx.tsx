@@ -20,7 +20,7 @@ import { QUALITY, useQuality } from '@/lib/quality'
 import { useGarden } from '@/lib/store'
 import type { Garden, Item, Pipe } from '@/model/garden'
 import { pipeCurve } from './Pipes'
-import { plantMaterial } from './plantGeo'
+import { addWind, plantMaterial } from './plantGeo'
 
 const noRay = () => null
 /** how much water, rain and spray this tier can afford (1 = the full effect) */
@@ -331,7 +331,7 @@ const tinted: THREE.MeshStandardMaterial[] = []
 function plantMat(bucket: number): THREE.MeshStandardMaterial {
   let m = tinted[bucket]
   if (!m) {
-    m = plantMaterial().clone()
+    m = addWind(plantMaterial().clone())
     const t = bucket / 6
     if (bucket >= 7) {
       m.color.set('#5a4630')
@@ -591,15 +591,18 @@ export function SimSun({ g }: { g: Garden }) {
     [scene],
   )
   useFrame((_, dt) => {
-    const w = usePlay.getState().snap?.weather
+    const snap = usePlay.getState().snap
+    const w = snap?.weather
     if (!w || !sun.current) return
     const c = cur.current
-    const elev = w.sunElevation
+    // at several game hours a second the sun would strobe: hold a bright afternoon instead
+    const fast = (snap?.speed ?? 0) >= 21600
+    const elev = fast ? 50 : w.sunElevation
     const day = smooth(-3, 14, elev)
     c.day = c.day < 0 ? day : damp(c.day, day, 6, dt)
     c.cloud = damp(c.cloud, w.cloud, 2, dt)
     const el = (Math.max(elev, 3) * Math.PI) / 180
-    const az = (w.sunAzimuth * Math.PI) / 180
+    const az = ((fast ? 150 : w.sunAzimuth) * Math.PI) / 180
     sun.current.position.set(Math.sin(az) * Math.cos(el) * R, Math.sin(el) * R, -Math.cos(az) * Math.cos(el) * R)
     sun.current.intensity = 2.6 * c.day * (1 - 0.7 * c.cloud)
     sun.current.color.copy(SUN_LOW).lerp(SUN_HIGH, smooth(2, 18, elev))

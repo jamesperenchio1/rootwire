@@ -15,6 +15,7 @@ import { useUi } from '@/lib/input/ui'
 import { commitPlacing } from '@/lib/input/actions'
 import { type Tab, useGarden } from '@/lib/store'
 import { templateGarden } from '@/lib/templates'
+import { startLiving } from '@/lib/living'
 import { useClimate } from '@/lib/useClimate'
 import { WalkPad } from './WalkPad'
 import { labelFor, partsOf, readingsFor, useWalk } from '@/lib/walk'
@@ -252,6 +253,7 @@ export function GardenApp() {
   useEffect(() => {
     void load()
   }, [load])
+  useEffect(() => startLiving(), [])
   useEffect(() => {
     if (garden?.place) loadClimate(garden.place.lat, garden.place.lon)
   }, [garden?.place, loadClimate])
