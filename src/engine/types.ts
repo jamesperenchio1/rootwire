@@ -277,6 +277,8 @@ export interface PlantState {
   future: boolean
   /** UTC ms it goes in the ground */
   plantedMs: number
+  /** crop multiplier from hands-on care (pruning, training) */
+  careMul?: number
 }
 
 export interface Light {

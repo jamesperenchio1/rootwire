@@ -17,6 +17,7 @@ import { type Tab, useGarden } from '@/lib/store'
 import { templateGarden } from '@/lib/templates'
 import { useClimate } from '@/lib/useClimate'
 import { WalkPad } from './WalkPad'
+import { ToolBelt } from '../play/ToolBelt'
 import { labelFor, partsOf, readingsFor, useWalk } from '@/lib/walk'
 import type { Item } from '@/model/garden'
 import { Bench } from '../bench/Bench'
@@ -293,6 +294,7 @@ export function GardenApp() {
       <QuickSearch />
       <ShortcutsSheet />
       <WalkHud />
+      <ToolBelt />
       <CloseUp />
       <Toast />
       <ThumbFactory />

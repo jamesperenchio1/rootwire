@@ -6,6 +6,7 @@ import { RESERVOIR_THINGS, useCloseUp } from '@/lib/closeup'
 import { startSim, useLive, usePlay } from '@/lib/play'
 import { useSim } from '@/lib/sim'
 import { useGarden } from '@/lib/store'
+import { type BottleId, toolOf, useTools } from '@/lib/tools'
 import { labelFor, readingsFor } from '@/lib/walk'
 import type { Item } from '@/model/garden'
 
@@ -17,7 +18,7 @@ const BANDS = {
   tempC: { min: 5, max: 35, lo: 18, hi: 22, label: 'Water temp', unit: '°C' },
 } as const
 
-function Gauge({ k, value }: { k: keyof typeof BANDS; value?: number }) {
+function Gauge({ k, value, note, onDip, dipLabel }: { k: keyof typeof BANDS; value?: number; note?: string; onDip?: () => void; dipLabel?: string }) {
   const b = BANDS[k]
   const pct = (v: number) => `${Math.max(0, Math.min(100, ((v - b.min) / (b.max - b.min)) * 100))}%`
   const ok = value !== undefined && value >= b.lo && value <= b.hi
@@ -30,6 +31,16 @@ function Gauge({ k, value }: { k: keyof typeof BANDS; value?: number }) {
           <span className="ml-1 text-xs font-normal opacity-70">{b.unit}</span>
         </span>
       </div>
+      {(note || onDip) && (
+        <div className="mt-1 flex items-center justify-between gap-2 text-[11px] opacity-80">
+          <span>{note}</span>
+          {onDip && (
+            <button type="button" data-testid={`dip-${k}`} onClick={onDip} className="rounded-full border border-white/40 px-2 py-0.5 font-bold hover:bg-white/10">
+              {dipLabel}
+            </button>
+          )}
+        </div>
+      )}
       <div className="relative mt-2 h-3 rounded-full bg-black/40">
         <div className="absolute inset-y-0 rounded-full bg-[#7CFFB2]/35" style={{ left: pct(b.lo), width: `calc(${pct(b.hi)} - ${pct(b.lo)})` }} />
         {value !== undefined && <div className="absolute top-1/2 h-5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded bg-white shadow" style={{ left: pct(value) }} />}
@@ -71,25 +82,51 @@ function TankArt({ level, ph, ec }: { level: number; ph?: number; ec?: number })
 
 const btn = 'flex min-h-12 items-center justify-center gap-2 rounded-2xl border-2 border-white/30 bg-white/10 px-4 py-2 text-left text-sm font-bold hover:bg-white/20 active:translate-y-px disabled:opacity-40'
 
+const METER_FOR = { ph: 'ph-pen', ec: 'ec-meter', doMgL: 'do-meter', tempC: 'thermometer' } as const
+const SENSOR_FOR = { ph: 'sensor-ph', ec: 'sensor-ec', tempC: 'sensor-watertemp' } as const
+
 function ReservoirPanel({ it, st, live }: { it: Item; st?: ItemState; live: boolean }) {
   const poke = useSim((s) => s.poke)
-  const say = useGarden((s) => s.say)
-  const act = (patch: Parameters<typeof poke>[1], msg: string) => {
-    poke(it.id, patch)
-    say(msg)
-  }
+  const items = useGarden((s) => s.garden?.items)
+  const seen = useTools((s) => s.seen)
+  const ml = useTools((s) => s.ml)
+  const pour = useTools((s) => s.pour)
+  const say = useTools((s) => s.say)
   const cap = st?.volumeL !== undefined && st.level ? st.volumeL / st.level : undefined
+  // a probe left in the water reads all the time; otherwise you dip a meter and get the number from that moment
+  const probes = new Set((items ?? []).filter((i) => i.parent === it.id).map((i) => i.thing))
+  const dip = (k: keyof typeof METER_FOR) => {
+    const t = useTools.getState()
+    t.select(METER_FOR[k])
+    t.use(it.id)
+  }
+  const shown = (k: keyof typeof METER_FOR): { value?: number; note?: string; dipLabel?: string; onDip?: () => void } => {
+    const truth = k === 'ph' ? st?.ph : k === 'ec' ? st?.ec : k === 'doMgL' ? st?.doMgL : st?.tempC
+    const sensor = SENSOR_FOR[k as keyof typeof SENSOR_FOR]
+    if (sensor && probes.has(sensor)) return { value: truth, note: 'Reading from the probe in the tank' }
+    const meter = toolOf(METER_FOR[k]).name
+    const r = seen[`${it.id}:${METER_FOR[k]}`]
+    return { value: r?.value, note: r ? `Last dip: ${meter}` : `Not measured yet`, onDip: live ? () => dip(k) : undefined, dipLabel: `Dip ${meter.toLowerCase()}` }
+  }
+  const pourBtn = (b: BottleId, Icon: typeof FlaskIcon, label: string) => {
+    const amt = pour[b]
+    return (
+      <button type="button" data-testid={`pour-${b}`} className={btn} onClick={() => { const t = useTools.getState(); t.select(b); t.use(it.id) }}>
+        <Icon size={20} /> {label} <span className="ml-auto font-mono opacity-70">{amt >= 1000 ? `${amt / 1000} L` : `${amt} mL`} · {ml[b] >= 1000 ? `${+(ml[b] / 1000).toFixed(1)} L` : `${Math.round(ml[b])} mL`} left</span>
+      </button>
+    )
+  }
   return (
     <div className="grid min-h-0 flex-1 gap-6 overflow-auto p-6 md:grid-cols-[minmax(260px,1fr)_minmax(340px,1.2fr)]">
       <div className="flex items-center justify-center">
-        <TankArt level={st?.level ?? 0} ph={st?.ph} ec={st?.ec} />
+        <TankArt level={st?.level ?? 0} ph={undefined} ec={st?.ec} />
       </div>
       <div className="flex flex-col gap-4">
         <div className="grid grid-cols-2 gap-3">
-          <Gauge k="ph" value={st?.ph} />
-          <Gauge k="ec" value={st?.ec} />
-          <Gauge k="doMgL" value={st?.doMgL} />
-          <Gauge k="tempC" value={st?.tempC} />
+          <Gauge k="ph" {...shown('ph')} />
+          <Gauge k="ec" {...shown('ec')} />
+          <Gauge k="doMgL" {...shown('doMgL')} />
+          <Gauge k="tempC" {...shown('tempC')} />
         </div>
         {!live ? (
           <div className="rounded-2xl bg-white/10 p-4 text-sm">
@@ -100,30 +137,20 @@ function ReservoirPanel({ it, st, live }: { it: Item; st?: ItemState; live: bool
           </div>
         ) : (
           <>
-            <div className="text-xs font-semibold tracking-wide uppercase opacity-70">Mix the solution</div>
+            <div className="text-xs font-semibold tracking-wide uppercase opacity-70">Mix the solution from your bottles</div>
             <div className="grid grid-cols-2 gap-2">
-              <button type="button" className={btn} onClick={() => act({ ecDelta: 0.2 }, 'Added nutrients: EC +0.2')}>
-                <FlaskIcon size={20} /> Nutrients A+B <span className="ml-auto font-mono opacity-70">+0.2 EC</span>
-              </button>
-              <button type="button" className={btn} onClick={() => act({ ecDelta: 0.5 }, 'Added nutrients: EC +0.5')}>
-                <FlaskIcon size={20} /> Big dose <span className="ml-auto font-mono opacity-70">+0.5 EC</span>
-              </button>
-              <button type="button" className={btn} onClick={() => act({ phDelta: -0.2 }, 'pH down: −0.2')}>
-                <DropIcon size={20} /> pH down <span className="ml-auto font-mono opacity-70">−0.2</span>
-              </button>
-              <button type="button" className={btn} onClick={() => act({ phDelta: 0.2 }, 'pH up: +0.2')}>
-                <DropIcon size={20} /> pH up <span className="ml-auto font-mono opacity-70">+0.2</span>
-              </button>
-              <button type="button" className={btn} onClick={() => act({ topUpL: 5 }, 'Topped up with 5 L of plain water')}>
-                <DropIcon size={20} weight="fill" /> Top up water <span className="ml-auto font-mono opacity-70">+5 L</span>
-              </button>
-              <button type="button" className={btn} onClick={() => act({ flush: true }, 'Flushed and refilled with fresh water')}>
+              {pourBtn('bottle-nutrient', FlaskIcon, 'Nutrients A+B')}
+              {pourBtn('bottle-ph-down', DropIcon, 'pH Down')}
+              {pourBtn('bottle-ph-up', DropIcon, 'pH Up')}
+              {pourBtn('jug', DropIcon, 'Plain water')}
+              <button type="button" className={btn} onClick={() => { poke(it.id, { flush: true }); useGarden.getState().say('Flushed and refilled with fresh water') }}>
                 <DropIcon size={20} /> Flush and refill
               </button>
             </div>
+            {say && <div role="status" data-testid="closeup-say" className={`rounded-xl px-3 py-2 text-sm font-bold ${say.bad ? 'bg-[#FFB347]/25 text-[#FFB347]' : 'bg-[#7CFFB2]/20 text-[#7CFFB2]'}`}>{say.text}</div>}
             <p className="text-xs leading-relaxed opacity-60">
-              Plants drink water faster than they use feed, so EC creeps up as the level falls and pH drifts upward. Top up with plain water to dilute, dose to bring EC back,
-              and keep pH between 5.5 and 6.5.{cap ? ` This holds ${Math.round(cap)} L.` : ''}
+              Plants drink water faster than they use feed, so EC creeps up as the level falls and pH drifts upward. Measure first, dose a little, wait for it to mix, measure again. Aim for pH 5.5 to 6.5.
+              {cap ? ` This holds ${Math.round(cap)} L.` : ''} Pour sizes change in the inventory (Tab while walking).
             </p>
           </>
         )}

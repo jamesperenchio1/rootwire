@@ -35,6 +35,8 @@ export const Item = z.object({
   params: z.record(z.string(), z.union([z.number(), z.string(), z.boolean()])).optional(),
   plantId: z.string().optional(),
   plantedAt: z.string().optional(),
+  /** hands-on care this plant has had (prune, train); optional so older gardens load as they were */
+  care: z.object({ pruned: z.number().default(0), trained: z.number().default(0), lastPruneAt: z.string().optional() }).optional(),
 })
 
 /** One end of a pipe: a port on an item (pump outlet, tank outlet, tap, emitter...) or a bare point */

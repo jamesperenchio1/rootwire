@@ -4,6 +4,7 @@
 import { cycleDays, getPart, getPlant, stageAt } from '@/catalog'
 import { getSmart } from '@/catalog/smart'
 import { getThing } from '@/catalog/things'
+import { careFactor } from '@/lib/care'
 import { daysToHarvest } from '@/lib/grow'
 import { containerAt, sizeOf, toLocal, worldPos } from '@/lib/layout'
 import { getPipeType } from '@/catalog/pipes'
@@ -305,7 +306,7 @@ export function createWorld(g: Garden, lo: LoadOptions = {}): World {
     const devDays = Math.max(0, daysBetweenMs(planted, startT))
     const future = planted > startT
     // plants of one kind, planted the same day, in one bed share one state (a cohort): thousands of plants stay cheap
-    const gkey = `${ci}|${p.id}|${future ? `f${Math.round(planted / 86_400_000)}` : Math.round(devDays)}`
+    const gkey = `${ci}|${p.id}|${future ? `f${Math.round(planted / 86_400_000)}` : Math.round(devDays)}|${careFactor(it.care).toFixed(2)}`
     const gi = cohorts.get(gkey)
     if (gi !== undefined) {
       const g0 = plants[gi] as PlantState
@@ -342,6 +343,7 @@ export function createWorld(g: Garden, lo: LoadOptions = {}): World {
       spacingM2: spacing * spacing,
       future,
       plantedMs: planted,
+      careMul: careFactor(it.care),
     }
     ;(containers[ci] as Container).plants.push(plants.length)
     cohorts.set(gkey, plants.length)

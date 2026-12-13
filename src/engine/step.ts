@@ -624,7 +624,7 @@ function updatePlants(w: World, dtP: number) {
     const headroom = clamp01(1 - ps.biomassG / (ps.maxBiomassG * 1.15))
     ps.biomassG += pl.lue * molAbsorbed * factor * headroom
     // what is standing on the plant to pick: it grows with the crop and stops at the catalogue yield
-    ps.harvestG = readyGrams(ps.biomassG, ps.maxBiomassG, pl.yieldG)
+    ps.harvestG = readyGrams(ps.biomassG, ps.maxBiomassG, pl.yieldG * (ps.careMul ?? 1))
     ps.stage = pl.stageName(ps.devDays)
     // how it looks
     const waterWilt = 1 - Math.min(ps.stress.water, ps.stress.root)
