@@ -275,17 +275,15 @@ function clearStand(g: Garden, want: Point, b: { x0: number; x1: number; z0: num
 export type Shot = { eye: Vec3; look: Vec3 }
 
 /**
- * A framed close-up of one item: in front of it, a little above, close enough that it fills the view. Everything inside
- * it (plants on a bed, the pump and float in a barrel) is included in the framing, which is why the start point is the
- * union box rather than the item alone.
+ * "Look closer": a top-down view of one item. The eye sits straight above the item and everything inside it (plants on
+ * a bed, the pump and float in a barrel), looking straight down, high enough that the whole footprint fits the lens
+ * with a margin. Nothing is hidden or simplified for it: it is the same scene as the planning view, from overhead.
+ * The screen's "up" points away from where the viewer was (`from`), so the item keeps its bearings. `fov` is the
+ * vertical lens in degrees and `aspect` is width over height.
  */
-export function focusShot(g: Garden, id: string, from?: Point): Shot | undefined {
+export function focusShot(g: Garden, id: string, from?: Point, lens: { fov?: number; aspect?: number } = {}): Shot | undefined {
   const b = boundsOf(g, id)
   if (!b) return undefined
-  const h = Math.max(b.h, 0.06)
-  const look = { x: b.cx, y: b.y0 + h * 0.62, z: b.cz }
-  const span = Math.max(b.w, b.d, 0.1)
-  const dist = clamp(span * 1.1 + 0.55, 0.55, 3.6)
   let ax = 0
   let az = 1
   if (from) {
@@ -297,7 +295,16 @@ export function focusShot(g: Garden, id: string, from?: Point): Shot | undefined
       az = dz / l
     }
   }
-  return { eye: { x: b.cx + ax * dist, y: look.y + Math.max(0.4, h * 0.95), z: b.cz + az * dist }, look }
+  // screen up is (-ax, -az): how far the footprint reaches along it and across it
+  const hv = (b.w / 2) * Math.abs(ax) + (b.d / 2) * Math.abs(az)
+  const hh = (b.w / 2) * Math.abs(az) + (b.d / 2) * Math.abs(ax)
+  const t = Math.tan(((lens.fov ?? 45) * Math.PI) / 360)
+  const aspect = Math.max(lens.aspect ?? 1.6, 0.2)
+  const fit = Math.max(hv / t, hh / (t * aspect), 0.1) * 1.2
+  const look = { x: b.cx, y: b.y1, z: b.cz }
+  // a hair off the vertical keeps the heading defined (and OrbitControls happy)
+  const eps = 0.001
+  return { eye: { x: b.cx + ax * eps, y: b.y1 + clamp(fit, 0.6, 40), z: b.cz + az * eps }, look }
 }
 
 /** the item the eye is aimed at: the first box the ray enters, preferring what is inside another thing */
