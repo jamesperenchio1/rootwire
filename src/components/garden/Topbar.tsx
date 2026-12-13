@@ -1,5 +1,6 @@
 'use client'
 import {
+  FolderSimpleIcon,
   ArrowArcLeftIcon,
   ArrowArcRightIcon,
   CloudIcon,
@@ -227,14 +228,12 @@ function Settings() {
           <button
             type="button"
             onClick={() => {
-              if (confirm('Start a new garden? This one will be cleared. Save a copy first if you want to keep it.')) {
-                setOpen(false)
-                startOver()
-              }
+              setOpen(false)
+              startOver()
             }}
-            className="rounded-full border-2 border-ink bg-bloom/20 px-3 py-1 text-xs font-semibold"
+            className="rounded-full border-2 border-ink bg-white px-3 py-1 text-xs font-semibold"
           >
-            Start a new garden
+            New project <span className="font-normal opacity-60">(this one stays in Projects)</span>
           </button>
         </div>
       )}
@@ -324,6 +323,16 @@ export function Topbar() {
         </button>
         <button type="button" aria-label="Keyboard shortcuts" title={titled('Keyboard shortcuts', 'help')} onClick={() => useUi.getState().setHelp(true)} className="hidden rounded-full border-2 border-ink bg-white p-1.5 md:block">
           <KeyboardIcon size={18} />
+        </button>
+        <button
+          type="button"
+          data-testid="open-projects"
+          aria-label="Projects"
+          title="Your projects"
+          onClick={() => useUi.getState().setProjects(true)}
+          className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-ink bg-white sm:h-auto sm:w-auto sm:p-1.5"
+        >
+          <FolderSimpleIcon size={18} />
         </button>
         <SyncButton />
         <Settings />

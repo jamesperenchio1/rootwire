@@ -6,6 +6,7 @@
 import { type Garden, newGarden, type Place } from '@/model/garden'
 import { emptyProperty, type Units } from '@/model/property'
 import { applyOps, type Op, type OpResult } from './ops'
+import { restyle } from './style'
 
 const rect = (x0: number, z0: number, x1: number, z1: number) => ({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0 })
 
@@ -16,7 +17,7 @@ export function starterOps(): Op[] {
   const put = (r: string, object: string, ref?: string): Op => ({ op: 'ADD_OBJECT', object, room: r, ...(ref ? { ref } : {}) })
   const out = (z: string, object: string, ref?: string): Op => ({ op: 'ADD_OBJECT', object, zone: z, ...(ref ? { ref } : {}) })
   return [
-    { op: 'SET_STYLE', style: 'contemporary' },
+    { op: 'SET_STYLE', style: 'contemporary', apply: false },
     { op: 'SET_BRIEF', brief: 'A calm single-storey family home that opens to the back garden: easy entertaining, a pool for summer, room to grow vegetables.' },
     // ---- house: north row (garden side), hall, south row (street side)
     room('master', 'master', 'Main bedroom', rect(-10, -9, -5.5, -3)),
@@ -134,7 +135,7 @@ export function starterProperty(opts: { name?: string; place?: Place; units?: Un
   g.soil = 'loam'
   g.property = emptyProperty(30, 40, undefined, opts.units ?? 'metric')
   const results = applyOps(g, starterOps())
-  if (opts.style) g.property.style = opts.style
+  if (opts.style && opts.style !== g.property.style) restyle(g, opts.style)
   return { garden: g, results }
 }
 

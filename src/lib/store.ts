@@ -4,6 +4,7 @@ import { produce } from 'immer'
 import { create } from 'zustand'
 import { Garden, type Item } from '@/model/garden'
 import { reattachPipes } from './pipes'
+import { saveProject } from './projects'
 import { pruneDone } from './schedule'
 import { pruneWiring } from './wiring/apply'
 
@@ -53,7 +54,7 @@ interface State {
 
   load: () => Promise<void>
   set: (g: Garden) => void
-  /** throw this garden away and start again from onboarding (also clears what is stored) */
+  /** close this project and go back to onboarding to start another (the project stays in the projects list) */
   startOver: () => void
   /** every change to the garden goes through here; `label` names the undo step ("Move wall", "AI: warmer living room") */
   edit: (fn: (g: Garden) => void, opts?: { coalesce?: string; label?: string }) => void
@@ -96,7 +97,7 @@ let warned = false
 function save(g: Garden) {
   clearTimeout(saveTimer)
   saveTimer = setTimeout(() => {
-    idbSet(KEY, g)
+    Promise.all([idbSet(KEY, g), saveProject(g)])
       .then(() => {
         if (!warned) return
         warned = false
@@ -130,7 +131,11 @@ export const useGarden = create<State>((set, get) => ({
   load: async () => {
     const raw = await idbGet(KEY).catch(() => undefined)
     const parsed = Garden.safeParse(raw)
-    if (parsed.success) return set({ garden: parsed.data, loaded: true })
+    if (parsed.success) {
+      // a garden from before projects existed joins the list the first time it is opened
+      void saveProject(parsed.data).catch(() => {})
+      return set({ garden: parsed.data, loaded: true })
+    }
     if (raw === undefined) return set({ garden: undefined, loaded: true })
     // a stored garden we cannot read is not the same as no garden: keep a copy so the next edit cannot erase it
     void idbSet(`rootwire:garden:unreadable:${new Date().toISOString()}`, raw).catch(() => {})
@@ -142,6 +147,9 @@ export const useGarden = create<State>((set, get) => ({
   },
   startOver: () => {
     clearTimeout(saveTimer)
+    // the pending autosave is cancelled, so the project's latest state is written now
+    const cur = get().garden
+    if (cur) void saveProject(cur).catch(() => {})
     void idbSet(KEY, undefined).catch(() => {})
     set({
       garden: undefined,

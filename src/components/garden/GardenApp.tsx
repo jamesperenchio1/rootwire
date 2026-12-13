@@ -18,6 +18,7 @@ import { templateGarden } from '@/lib/templates'
 import { useClimate } from '@/lib/useClimate'
 import { labelFor, readingsFor, useWalk } from '@/lib/walk'
 import { Bench } from '../bench/Bench'
+import { ProjectsSheet } from '../studio/Projects'
 import { FlashPanel } from '../bench/FlashPanel'
 import { ExportSheet } from '../export/ExportSheet'
 import { ContextMenu } from '../input/ContextMenu'
@@ -257,6 +258,7 @@ export function GardenApp() {
       <ContextMenu />
       <QuickSearch />
       <ShortcutsSheet />
+      <ProjectsSheet />
       <WalkHud />
       <Toast />
       <ThumbFactory />

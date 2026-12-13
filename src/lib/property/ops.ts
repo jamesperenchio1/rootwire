@@ -33,6 +33,7 @@ import {
 import { add, area, bbox, dist, dot, mul, nodeMap, norm, perp, pointInPolygon, r3, rectPoly, roomPolygon, sub, wallEnds } from './geom'
 import { objectsOn, roomPoly } from './objects'
 import { chairsAround, findSpot } from './place'
+import { restyle } from './style'
 
 const Pt = z.object({ x: z.number(), z: z.number() })
 /** a rectangle by its centre and size */
@@ -64,7 +65,7 @@ export const Op = z.discriminatedUnion('op', [
   z.object({ op: z.literal('SET_SHAPE'), id: Id, rect: Rect.optional(), polygon: z.array(Pt).min(3).optional() }),
   z.object({ op: z.literal('ADD_FEATURE'), kind: FeatureKind, points: z.array(Pt).min(2), closed: z.boolean().optional(), width: z.number().positive().optional(), height: z.number().min(0).optional(), depth: z.number().min(0).optional(), material: Id.optional(), name: z.string().optional(), ref: z.string().optional() }),
   z.object({ op: z.literal('ADD_PLANT'), plant: Id.describe('landscape plant id (lp-…) or crop id'), x: z.number().optional(), z: z.number().optional(), zone: Id.optional(), count: z.number().int().min(1).max(60).optional(), ref: z.string().optional() }),
-  z.object({ op: z.literal('SET_STYLE'), style: Id }),
+  z.object({ op: z.literal('SET_STYLE'), style: Id, apply: z.boolean().optional().describe('also re-finish rooms, facade, roof, terraces and furniture in the style (default true)') }),
   z.object({ op: z.literal('SET_ROOF'), building: Id.optional(), kind: RoofKind.optional(), pitch: z.number().min(0).max(60).optional(), overhang: z.number().min(0).max(2).optional(), material: Id.optional() }),
   z.object({ op: z.literal('SET_BRIEF'), brief: z.string() }),
 ])
@@ -611,6 +612,7 @@ function applyOne(g: Garden, op: Op, R: (id: string | undefined) => string | und
     case 'SET_STYLE': {
       if (!getStyle(op.style)) return fail(`No style “${op.style}”.`)
       p.style = op.style
+      if (op.apply !== false) restyle(g, op.style)
       return ok()
     }
     case 'SET_ROOF': {

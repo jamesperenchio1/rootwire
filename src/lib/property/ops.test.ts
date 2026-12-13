@@ -86,3 +86,32 @@ describe('ops', () => {
     for (const op of starterOps()) expect(describeOp(garden, op).length).toBeGreaterThan(3)
   })
 })
+
+describe('styles', () => {
+  it('restyles the shell, dry rooms, terraces and furniture but keeps wet rooms tiled', () => {
+    const { garden: g } = starterProperty()
+    const before = structuredClone(g)
+    const res = applyOps(g, [{ op: 'SET_STYLE', style: 'mediterranean' }])
+    expect(res[0].ok).toBe(true)
+    const b = g.property!.buildings[0]
+    expect(g.property!.style).toBe('mediterranean')
+    expect(b.roof.mat).toBe('roof-clay')
+    expect(b.roof.kind).toBe('gable')
+    expect(['render-white', 'render-warm', 'travertine']).toContain(b.facade)
+    const rooms = b.floors[0].rooms
+    const living = rooms.find((r) => r.type === 'living')!
+    const bath = rooms.find((r) => r.type === 'bathroom')!
+    expect(['tile-terracotta', 'travertine', 'terrazzo']).toContain(living.floor)
+    expect(bath.floor).toBe(before.property!.buildings[0].floors[0].rooms.find((r) => r.id === bath.id)!.floor)
+    expect(g.property!.zones.find((z) => z.type === 'pool-area')!.surface).not.toBe('lawn')
+    const sofa = g.items.find((i) => i.thing.startsWith('sofa'))
+    if (sofa) expect(sofa.mats?.fabric).toBe('linen-natural')
+  })
+
+  it('a starter in another style is restyled after it is built', () => {
+    const { garden: g } = starterProperty({ style: 'japandi' })
+    expect(g.property!.style).toBe('japandi')
+    expect(g.property!.buildings[0].roof.mat).toBe('roof-metal-dark')
+    expect(g.property!.buildings[0].facade).toBe('charred-timber')
+  })
+})
