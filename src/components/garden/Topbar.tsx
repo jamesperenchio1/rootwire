@@ -33,6 +33,7 @@ import { useClimate } from '@/lib/useClimate'
 import { useWalk } from '@/lib/walk'
 import { KIND_INFO } from '@/model/garden'
 import { PlaceSearch } from './Onboarding'
+import { SyncButton } from './SyncPanel'
 
 const SKY = { sun: SunIcon, 'cloud-sun': CloudSunIcon, cloud: CloudIcon, fog: CloudFogIcon, rain: CloudRainIcon, snow: CloudSnowIcon, storm: CloudLightningIcon }
 const TONE = { good: 'bg-leaf/25', ok: 'bg-sun/40', bad: 'bg-copper/40', awful: 'bg-bloom/40' }
@@ -321,6 +322,7 @@ export function Topbar() {
         <button type="button" aria-label="Keyboard shortcuts" title={titled('Keyboard shortcuts', 'help')} onClick={() => useUi.getState().setHelp(true)} className="hidden rounded-full border-2 border-ink bg-white p-1.5 md:block">
           <KeyboardIcon size={18} />
         </button>
+        <SyncButton />
         <Settings />
       </div>
     </header>

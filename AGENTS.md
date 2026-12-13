@@ -96,3 +96,22 @@ anything. `ROOTWIRE_NO_AVR=1` skips the GPL avr-gcc (Uno code mode then falls ba
 semantics, wiring rules of the road) plus historical milestone reports. Read the contract
 sections before changing engine or sim data shapes; the "Rules for every agent" and report
 sections describe a past parallel run, not current process.
+
+## Accounts and sync (optional)
+
+The garden is local-first: IndexedDB, no account needed. Signing in copies it to Postgres so it
+can be opened elsewhere. `supabase/migrations/` holds the table (`rootwire_gardens`, document in
+a `doc jsonb`, RLS by `auth.uid()`); it is applied by hand to the self-hosted instance, which is
+shared with other apps — never assume you own that database, and never touch `auth` config.
+
+- Config comes from `NEXT_PUBLIC_SUPABASE_URL` + `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+  (`.env.local`, gitignored). No server actions, no SDK: `src/lib/sync.ts` calls GoTrue and
+  PostgREST directly, so it runs and unit-tests in node with a fake `fetch`.
+- The default URL is a Tailscale address, so a browser that is not on the tailnet (or a build
+  served over https) cannot reach it. `syncHost()` is shown in the panel for exactly that reason;
+  `window.__sync = { url, key }` overrides the config for a test run.
+- `bindGarden(useGarden)` is called once in `SyncPanel.tsx` instead of importing the store, which
+  keeps `sync.ts` free of an import cycle with `store.ts`.
+- Uploads are upserts on garden id; a remote copy with a newer `updatedAt` raises a conflict
+  instead of being overwritten.
+

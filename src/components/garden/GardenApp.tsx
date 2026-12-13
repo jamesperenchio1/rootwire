@@ -31,6 +31,7 @@ import { Onboarding } from './Onboarding'
 import { ConnectBar, PipeInspector } from './PipeInspector'
 import { PlantCard } from './PlantCard'
 import { Sidebar } from './Sidebar'
+import { AutoSync } from './SyncPanel'
 import { Topbar } from './Topbar'
 
 const GardenCanvas = dynamic(() => import('@/components/scene/GardenCanvas'), {
@@ -240,6 +241,7 @@ export function GardenApp() {
         <GardenCanvas />
       </div>
       <Topbar />
+      <AutoSync />
       <SidebarWhileStanding onInfo={setInfo} />
       <Inspector onInfo={setInfo} />
       <PlacingBar />
