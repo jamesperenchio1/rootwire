@@ -5,6 +5,7 @@
 import type { Solution } from '@/lib/hydraulics'
 import type { Garden, Item } from '@/model/garden'
 import type { Chem } from './hydro/chem'
+import type { FaultState } from './hydro/faults'
 import type { Sign } from './hydro/crops'
 import type { Wx, WeatherModel } from './weather'
 
@@ -103,6 +104,13 @@ export interface ItemState {
   burnt?: boolean
   /** hydro / tank: a short note */
   note?: string
+  /** tent/room/greenhouse: relative humidity %, CO2 ppm, circulation 0..1 and air changes per hour */
+  rhPct?: number
+  co2ppm?: number
+  airflow?: number
+  ach?: number
+  /** a device that is a room appliance: its setpoint, and whether the thermostat has it running */
+  setpoint?: number
   /** reservoir/bucket: ppm of each nutrient, alkalinity, peroxide and the water's health, as a lab test would give */
   water?: WaterReport
   /** plant: what a grower sees, worst first (hands-on inspection) */
@@ -200,6 +208,19 @@ export interface Zone {
   fanM3h?: number
   /** CO2 in the air, ppm (undefined: outdoor 420, a room 550) */
   co2ppm?: number
+  /** absolute humidity, g of water per m3 of air (rooms, tents, greenhouses) */
+  ah?: number
+  /** how well the air moves over the leaves, 0..1 */
+  airflow?: number
+  /** air changes per hour (leaks plus fans) */
+  ach?: number
+  /** g/h of vapour given off by plants and water, mg/s of CO2 they take: set by the plant update */
+  vaporGh?: number
+  co2UseMgS?: number
+  /** the dehumidifier/AC/heater/humidifier/circulation fans in it, each with its own thermostat */
+  devices?: import('./hydro/room').RoomDevice[]
+  /** litres the dehumidifier has emptied from the air in total */
+  collectedL?: number
 }
 
 export interface Container {
@@ -242,6 +263,9 @@ export interface Container {
   stressW: number
   /** a virtual gardener waters it (no automatic supply) */
   handWatered: boolean
+  /** hours of light the plants got today / yesterday */
+  lightH?: number
+  lightHY?: number
   /** a pot/bed with no plant items of its own, or lone trees */
   virtual?: boolean
   plants: number[]
@@ -296,6 +320,12 @@ export interface PlantState {
   signs?: Sign[]
   /** root rot severity from the water, 0..1 */
   rot?: number
+  /** pests, moulds and disorders on this crop, 0..1 each (see hydro/problems.ts) */
+  ail?: Record<string, number>
+  /** until when (sim ms) a treatment keeps an ailment off, by ailment id; `traps` for sticky cards */
+  shield?: Record<string, number>
+  /** running vigour, 0..1: how well it has grown over its life (feeds harvest quality) */
+  vig?: number
   health: number
   droughtS: number
   wilt: number
@@ -473,6 +503,8 @@ export interface World {
   itemFlow: Record<string, number>
   /** plant update accumulator, seconds */
   plantAcc: number
+  /** things that broke by themselves, power cuts, spells of weather, clogs and leaks (hydro/faults.ts) */
+  faultState: FaultState
   /** fresh grams of roots standing in each body of solution (tank or bucket id), recomputed with the plants */
   rootG: Record<string, number>
   /** run sessions for the "pump ran 12 s" events */
@@ -532,8 +564,10 @@ export interface SimOptions {
   gardenerHour: number
   /** noise on sensor readings (1 = typical) */
   noise: number
+  /** how often things break by themselves: 0 never, 1 a realistic pace, 3 a bad year */
+  faultRate: number
   /** the water from the tap, see WATERS in hydro/products.ts */
   tapWater: string
 }
 
-export const DEFAULT_OPTIONS: SimOptions = { gardener: true, gardenerHour: 7, noise: 1, tapWater: 'tap' }
+export const DEFAULT_OPTIONS: SimOptions = { gardener: true, gardenerHour: 7, noise: 1, faultRate: 0, tapWater: 'tap' }

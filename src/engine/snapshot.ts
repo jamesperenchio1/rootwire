@@ -2,6 +2,7 @@
 import { getSmart } from '@/catalog/smart'
 import { readSensor, sensorChannels } from './electronics'
 import { clockLabel, dateLabel } from './events'
+import { downReason } from './hydro/faults'
 import { moisturePct } from './soil'
 import { type Chem, ppmOf, NUTRIENTS } from './hydro/chem'
 import type { Gauge, ItemState, Snapshot, WaterReport, World } from './types'
@@ -45,6 +46,7 @@ export function makeSnapshot(w: World, o: { speed: number; running: boolean; sin
   for (const t of Object.values(w.tanks)) {
     const frac = t.volumeL / t.capacityL
     set(t.id, { level: r2(frac), volumeL: r1(t.volumeL), ec: r2(t.ec), ph: r2(t.ph), tempC: r1(t.tempC), doMgL: r1(t.doMgL), puddleL: t.puddleL > 0.05 ? r1(t.puddleL) : undefined, water: reportOf(t.chem) })
+    if (w.faultState.leak[t.id]) items[t.id] = { ...items[t.id], note: 'Leaking' }
     gauges.push({ item: t.id, label: t.name, value: Math.round(frac * 100), unit: '%', frac, tone: frac < 0.15 ? 'bad' : frac < 0.3 ? 'low' : 'ok' })
   }
   for (const p of w.plants) {
@@ -67,7 +69,7 @@ export function makeSnapshot(w: World, o: { speed: number; running: boolean; sin
   }
   for (const a of Object.values(w.circuit.actuators)) {
     const d = w.duty[a.item] ?? 0
-    set(a.item, { on: d > 0.001, duty: r2(d), flowLpm: a.kind === 'pump' || a.kind === 'valve' ? r2(w.itemFlow[a.item] ?? 0) : undefined, burnt: w.burnt[a.item] || undefined, status: a.issues[0] })
+    set(a.item, { on: d > 0.001, duty: r2(d), flowLpm: a.kind === 'pump' || a.kind === 'valve' ? r2(w.itemFlow[a.item] ?? 0) : undefined, burnt: w.burnt[a.item] || undefined, status: downReason(w, a.item) ?? a.issues[0] })
   }
   for (const l of Object.values(w.lights)) {
     const d = w.duty[l.id] ?? 0
@@ -98,7 +100,10 @@ export function makeSnapshot(w: World, o: { speed: number; running: boolean; sin
     set(s.item, st)
     gauges.push(gaugeFor(w, s.item, s.smartId, r.value, r.unit, st.value2, st.unit2))
   }
-  for (const z of w.zones) if (z.item) set(z.item, { tempC: r1(z.tempC) })
+  for (const z of w.zones) {
+    if (z.item) set(z.item, { tempC: r1(z.tempC), rhPct: Math.round(z.rhPct), co2ppm: Math.round(z.co2ppm ?? 420), airflow: r2(z.airflow ?? 0), ach: r1(z.ach ?? 0) })
+    for (const d of z.devices ?? []) set(d.id, { on: d.running, setpoint: d.setpoint, status: d.enabled ? (d.running ? 'running' : 'standby') : 'off' })
+  }
 
   const t = w.t
   // what a harvest would pick right now: the standing crop on every ripe plant (a bed of one crop counts each plant)

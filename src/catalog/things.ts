@@ -59,6 +59,12 @@ export const things: Thing[] = [
   // ---- water ----
   { id: 'tank', name: 'Water tank', group: 'water', size: { w: 0.5, d: 0.35, h: 0.4 }, capacityL: 60, looks: [ { id: 'black', name: 'Black', swatch: '#202020' }, { id: 'clear', name: 'See-through', swatch: '#B9DCF2' } ], hint: '60 L' },
   { id: 'rain-barrel', name: 'Rain barrel', group: 'water', size: { w: 0.6, d: 0.6, h: 0.9 }, round: true, capacityL: 200, looks: [ { id: 'green', name: 'Green', swatch: '#3F6B3A' }, { id: 'oak', name: 'Oak barrel', swatch: '#7A5232' } ], hint: '200 L · catches rain' },
+  // ---- room air: appliances with their own thermostat or hygrostat (the sim lives in engine/hydro/room.ts) ----
+  { id: 'dehumidifier', name: 'Dehumidifier', group: 'structures', size: { w: 0.3, d: 0.22, h: 0.5 }, looks: [ { id: 'white', name: 'White', swatch: '#ECEBE6' } ], hint: 'Pulls water out of humid air' },
+  { id: 'humidifier', name: 'Humidifier', group: 'structures', size: { w: 0.2, d: 0.2, h: 0.28 }, round: true, looks: [ { id: 'white', name: 'White', swatch: '#ECEBE6' } ], hint: 'Adds moisture when the air is dry' },
+  { id: 'ac-unit', name: 'Air conditioner', group: 'structures', size: { w: 0.7, d: 0.3, h: 0.28 }, looks: [ { id: 'white', name: 'White', swatch: '#ECEBE6' } ], hint: 'Cools and dries the room' },
+  { id: 'heater', name: 'Heater', group: 'structures', size: { w: 0.3, d: 0.15, h: 0.3 }, looks: [ { id: 'black', name: 'Black', swatch: '#2A2A2A' } ], hint: 'Keeps cold nights off the plants' },
+  { id: 'circ-fan', name: 'Circulation fan', group: 'structures', size: { w: 0.22, d: 0.22, h: 0.3 }, round: true, looks: [ { id: 'black', name: 'Black', swatch: '#2A2A2A' } ], hint: 'Moves air over the leaves' },
   { id: 'tap', name: 'Garden tap', group: 'water', size: { w: 0.15, d: 0.15, h: 0.7 }, looks: [ { id: 'brass', name: 'Brass', swatch: '#B8913A' } ], hint: 'Mains water' },
   { id: 'watering-can', name: 'Watering can', group: 'water', size: { w: 0.45, d: 0.2, h: 0.3 }, looks: [ { id: 'green', name: 'Green', swatch: '#3C8F4A' }, { id: 'zinc', name: 'Zinc', swatch: '#A9B0B5' } ], hint: 'Water by hand' },
   // ---- structures ----

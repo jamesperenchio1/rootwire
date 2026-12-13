@@ -22,6 +22,12 @@ interface PlayUi {
   /** the virtual gardener (waters by hand when plants are very dry) */
   gardener: boolean
   setGardener: (on: boolean) => void
+  /** how often things break by themselves: 0 never, 1 realistic, 3 a bad year */
+  faultRate: number
+  setFaultRate: (n: number) => void
+  /** the water from the tap: see WATERS in engine/hydro/products.ts */
+  tapWater: string
+  setTapWater: (id: string) => void
   /** real code (M4): what the emulators are doing, in plain words, and whether a build is under way */
   emuNotes: string[]
   emuBusy: boolean
@@ -34,6 +40,10 @@ export const usePlay = create<PlayUi>((set) => ({
   setFeed: (feedOpen) => set({ feedOpen }),
   flyTo: (id) => set((s) => ({ fly: { id, n: (s.fly?.n ?? 0) + 1 } })),
   gardener: true,
+  faultRate: 1,
+  setFaultRate: (faultRate) => set({ faultRate }),
+  tapWater: 'tap',
+  setTapWater: (tapWater) => set({ tapWater }),
   emuNotes: [],
   emuBusy: false,
   setGardener: (gardener) => set({ gardener }),
@@ -55,7 +65,7 @@ export function weatherOpts(): LoadOptions['weather'] {
 
 /** the options every load of the garden uses */
 export function loadOpts(startMs?: number): LoadOptions {
-  const o: LoadOptions = { weather: weatherOpts(), options: { gardener: usePlay.getState().gardener } }
+  const o: LoadOptions = { weather: weatherOpts(), options: { gardener: usePlay.getState().gardener, faultRate: usePlay.getState().faultRate, tapWater: usePlay.getState().tapWater } }
   if (startMs !== undefined) o.startMs = startMs
   return o
 }

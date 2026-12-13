@@ -23,6 +23,9 @@ import { tzOffsetMin, satVp, vpd } from './weather'
 import { concentrate, mixInto } from './hydro/chem'
 import { chunkDue, REAERATION, stepBody, syncMeters } from './hydro/solution'
 import { starterChem, tapChem } from './hydro/mix'
+import { applyFaults, rollFaults } from './hydro/faults'
+import { ahSat, co2Factor, type RoomState, stepRoom } from './hydro/room'
+import { type AilmentEdge, ailmentSigns, getAilment, growthFactor, stepAilments } from './hydro/problems'
 import { feedStatus, takeFeed, type FeedBody, type Feeding } from './hydro/feed'
 
 void allOn
@@ -127,6 +130,7 @@ export function step(w: World, dtSec: number): void {
   w.gained = {}
   refreshTime(w)
   const hours = dt / 3600
+  const vapor: number[] = w.zones.map(() => 0)
 
   /* ---- weather edges */
   if (w.now.rainMmH > 0.05) {
@@ -203,6 +207,8 @@ export function step(w: World, dtSec: number): void {
       }
     }
   }
+  rollFaults(w)
+  applyFaults(w, dt)
   watts += Object.keys(w.circuit.boards).length * 1
   w.totals.energyWh += watts * hours
 
@@ -241,6 +247,7 @@ export function step(w: World, dtSec: number): void {
     const evap = w.now.et0MmH * hours * t.areaM2 * (t.catchM2 > 0 ? 0.1 : 0.02) * (z?.env === 'outdoor' ? 1 : 0.5)
     if (t.chem) concentrate(t.chem, t.volumeL, Math.min(evap, t.volumeL * 0.5))
     t.volumeL = Math.max(0, t.volumeL - evap)
+    vapor[t.zone] = (vapor[t.zone] ?? 0) + evap
     t.tempC += ((z?.tempC ?? w.now.tempC) - t.tempC) * (1 - Math.exp(-dt / (6 * 3600)))
     const dtc = t.volumeL > 0.5 ? chunkDue(t.chem, dt) : 0
     if (t.chem && dtc) {
@@ -280,8 +287,11 @@ export function step(w: World, dtSec: number): void {
     if (localDay !== prevDay) {
       c.dliYesterday = c.dliToday / 1e6
       c.dliToday = 0
+      c.lightHY = c.lightH ?? 0
+      c.lightH = 0
     }
     c.dliToday += c.ppfd * dt
+    if (c.ppfd > 5) c.lightH = (c.lightH ?? 0) + hours
     const et0 = et0At(w, c)
     c.tempC += ((z?.tempC ?? w.now.tempC) - c.tempC) * (1 - Math.exp(-dt / (6 * 3600)))
     if (c.kind === 'soil') {
@@ -294,6 +304,7 @@ export function step(w: World, dtSec: number): void {
       const bare = et0 * hours * 0.4 * (1 - c.cover) * c.areaM2 * availFrac(c)
       const plantUse = et0 * hours * c.demandArea * (0.1 + 0.9 * c.stressW)
       c.waterL = Math.max(c.wiltL * 0.4, c.waterL - bare - plantUse)
+      vapor[c.zone] = (vapor[c.zone] ?? 0) + bare + plantUse
       if (c.waterL > c.fcL) {
         const d = (c.waterL - c.fcL) * (1 - Math.exp(-dt / DRAIN_TAU_S))
         c.waterL -= d
@@ -306,6 +317,7 @@ export function step(w: World, dtSec: number): void {
       if (c.chem && use > 0 && c.volumeL - use > 0.5) {
         concentrate(c.chem, c.volumeL, use)
         c.volumeL -= use
+        vapor[c.zone] = (vapor[c.zone] ?? 0) + use
       }
       const dtc = chunkDue(c.chem, dt)
       if (c.chem && dtc) {
@@ -322,6 +334,7 @@ export function step(w: World, dtSec: number): void {
       if (tank) {
         if (tank.chem && use > 0 && tank.volumeL > 0.5) concentrate(tank.chem, tank.volumeL, Math.min(use, tank.volumeL * 0.3))
         tank.volumeL = Math.max(0, tank.volumeL - use)
+        vapor[c.zone] = (vapor[c.zone] ?? 0) + use
         c.ec = tank.ec
         c.ph = tank.ph
         c.tempC = tank.tempC
@@ -335,6 +348,11 @@ export function step(w: World, dtSec: number): void {
       c.stressW = tank ? (tank.volumeL > tank.capacityL * 0.02 ? 1 : 0) : 1
     }
   }
+
+  // plants and open water put vapour into the air of their room (g/h), smoothed so tiny steps do not spike
+  w.zones.forEach((z, i) => {
+    z.vaporGh = (z.vaporGh ?? 0) * 0.8 + 0.2 * (((vapor[i] ?? 0) * 1000) / Math.max(1e-6, hours))
+  })
 
   /* ---- plants */
   w.plantAcc += dt
@@ -369,7 +387,9 @@ function refreshTime(w: World) {
   }
 }
 
-function applyOverride(w: World, wx: World['now']): World['now'] {
+function applyOverride(w: World, wx0: World['now']): World['now'] {
+  const sh = w.faultState.shift
+  const wx = sh && w.t < sh.until ? { ...wx0, tempC: wx0.tempC + sh.dT, rhPct: Math.max(8, Math.min(100, wx0.rhPct - sh.dT * 1.5)) } : wx0
   const o = w.wxOverride
   if (!o) return wx
   if (w.t > o.until) {
@@ -401,24 +421,42 @@ function updateZones(w: World, dt: number) {
     if (z.env === 'outdoor') {
       z.tempC = out.tempC
       z.rhPct = out.rhPct
+      z.airflow = Math.min(1, 0.3 + out.windKmh / 20)
       return
     }
     const ambient = i === 0 || z.env === 'indoor' ? 21 : out.tempC
     // an indoor room is warmed or cooled a little by the weather outside
     const base = i === 0 && z.env === 'indoor' ? 21 + (out.tempC - 21) * 0.15 : z.item && z.env === 'indoor' ? 21 + (out.tempC - 21) * 0.15 : ambient
-    const ach = z.env === 'covered' ? 1.5 : 0.5
-    const solarW = z.env === 'covered' ? out.solarWm2 * 0.7 * 0.6 * z.areaM2 : 0
-    // a running fan swaps the tent's air with the room: heat and humidity both follow (1200 J/m3K)
-    const gVent = (1200 * ach * z.volumeM3) / 3600 + (1200 * (z.fanM3h ?? 0)) / 3600
-    const g = z.ua + gVent
-    const teq = base + (solarW + z.heatW) / Math.max(1, g)
-    const tau = (1200 * z.volumeM3 * 12) / Math.max(1, g)
-    z.tempC += (teq - z.tempC) * (1 - Math.exp(-dt / tau))
-    const rhOut = z.env === 'covered' ? out.rhPct : 50
-    const ahOut = (satVp(z.env === 'covered' ? out.tempC : 21) * rhOut) / 100
-    const target = clamp(15, 98, (ahOut / satVp(z.tempC)) * 100 + 8)
-    const tau2 = z.fanM3h ? Math.max(120, 1800 / (1 + z.fanM3h / Math.max(20, z.volumeM3 * 20))) : 1800
-    z.rhPct += (target - z.rhPct) * (1 - Math.exp(-dt / tau2))
+    const covered = z.env === 'covered'
+    const outT = covered ? out.tempC : 21
+    const outRh = covered ? out.rhPct : 50
+    z.ah ??= ahSat(z.tempC) * (z.rhPct / 100)
+    const st: RoomState = {
+        volumeM3: z.volumeM3,
+        tempC: z.tempC,
+        ah: z.ah,
+        co2ppm: z.co2ppm ?? 550,
+        leakAch: covered ? 1.5 : 0.5,
+        fanM3h: z.fanM3h ?? 0,
+        ua: z.ua,
+        baseTempC: base,
+        baseAh: ahSat(outT) * (outRh / 100),
+        baseCo2: covered ? 420 : 450,
+        heatW: z.heatW,
+        solarW: covered ? out.solarWm2 * 0.7 * 0.6 * z.areaM2 : 0,
+        vaporGh: z.vaporGh ?? 0,
+        co2UseMgS: z.co2UseMgS ?? 0,
+        devices: z.devices ?? [],
+    }
+    const r = stepRoom(st, dt)
+    z.tempC = st.tempC
+    z.ah = st.ah
+    z.co2ppm = st.co2ppm
+    z.rhPct = r.rhPct
+    z.airflow = r.airflow
+    z.ach = r.ach
+    z.collectedL = (z.collectedL ?? 0) + r.collectedL
+    w.totals.energyWh += (r.watts * dt) / 3600
   })
 }
 
@@ -614,6 +652,7 @@ function updatePlants(w: World, dtP: number) {
     c.cover = 0
   }
   w.rootG = {}
+  const co2mg: number[] = w.zones.map(() => 0)
   const bad: Record<number, PlantState[]> = {}
   for (const ps of w.plants) {
     const c = w.containers[ps.container] as Container
@@ -664,7 +703,7 @@ function updatePlants(w: World, dtP: number) {
     } else {
       ps.stress.water = c.stressW
       const aerated = (w.aerators[c.id] ?? []).length > 0
-      const flowOk = c.hydro === 'bucket' || !c.supply ? 1 : clamp01(1.5 - c.sinceFlowS / 1800)
+      const flowOk = (c.hydro === 'bucket' || !c.supply ? 1 : clamp01(1.5 - c.sinceFlowS / 1800)) * (1 - 0.9 * (w.faultState.clog[c.id] ?? 0))
       const sb = solBody(w, c)
       if (sb) {
         w.rootG[sb.id] = (w.rootG[sb.id] ?? 0) + ps.biomassG * ps.count * ROOT_G_PER_BIOMASS
@@ -687,7 +726,47 @@ function updatePlants(w: World, dtP: number) {
       ps.droughtS = Math.min(ps.stress.water, ps.stress.root) < 0.05 ? ps.droughtS + dtP : 0
     }
     ps.stress.light = c.dliYesterday > pl.dli[1] * 1.6 ? 0.85 : 1
-    const factor = Math.min(ps.stress.temp, ps.stress.water, ps.stress.root) * ps.stress.ec * ps.stress.ph * ps.stress.light * ps.stress.nut
+    // pests, moulds and disorders: where they come from and how bad they are follow the air, the water and the crop
+    const ail = (ps.ail ??= {})
+    const shield = (ps.shield ??= {})
+    const outdoors = z?.env === 'outdoor'
+    const sbNow = c.kind === 'hydro' ? solBody(w, c) : undefined
+    const edges: AilmentEdge[] = stepAilments({
+      ail,
+      shield,
+      plant: pl,
+      env: {
+        tempC: temp,
+        rhPct: z?.rhPct ?? w.now.rhPct,
+        airflow: z?.airflow ?? 0.4,
+        outdoors,
+        algae: sbNow?.body.chem?.algae ?? 0,
+        wet: c.kind === 'hydro' ? 0.9 : clamp01(availFrac(c)),
+        caTissue: ps.tissue?.Ca ?? 1,
+        ec: c.kind === 'hydro' ? c.ec : 0,
+        ecHi: pl.ec[1],
+        photoperiodH: c.lightHY ?? 12,
+        dli: c.dliYesterday,
+        stage: ps.stage,
+        vigour: Math.min(1, (ps.vig ?? 1) + 0.2),
+      },
+      t: w.t,
+      dtDays: dtP / 86400,
+      seed: w.seed,
+      key: ps.id,
+      arrivalPerDay: outdoors ? 0.02 : z?.env === 'covered' ? 0.01 : 0.004,
+      trapped: (shield.traps ?? 0) > w.t,
+    })
+    for (const e of edges) {
+      const al = getAilment(e.id)
+      if (!al) continue
+      if (e.started) emitOnce(w, `ail:${ps.id}:${e.id}`, 3 * 86400, `${al.name} showing on ${lcFirst(who(ps))} in ${lcFirst(c.name)}. ${al.fix}`, 'warn', ps.itemId)
+      if (e.bad) emitOnce(w, `ailbad:${ps.id}:${e.id}`, 3 * 86400, `${al.name} is getting bad on ${lcFirst(who(ps))} in ${lcFirst(c.name)}.`, 'bad', ps.itemId)
+    }
+    const factor = Math.min(ps.stress.temp, ps.stress.water, ps.stress.root) * ps.stress.ec * ps.stress.ph * ps.stress.light * ps.stress.nut * growthFactor(ail)
+    ps.vig = (ps.vig ?? 1) + (Math.min(1, factor) - (ps.vig ?? 1)) * (1 - Math.exp(-dtP / (10 * 86400)))
+    const seen = [...(feed?.signs ?? []), ...ailmentSigns(ail)].sort((x, y) => y.sev - x.sev).slice(0, 5)
+    ps.signs = seen.length ? seen : undefined
     ps.health += (factor - ps.health) * (1 - Math.exp(-dtP / (2 * 86400)))
     if (ps.droughtS > 4 * 86400) {
       ps.dead = true
@@ -701,7 +780,9 @@ function updatePlants(w: World, dtP: number) {
     }
     const molAbsorbed = c.ppfd * 1e-6 * dtP * ps.spacingM2 * clamp(0.005, 0.97, cover)
     const headroom = clamp01(1 - ps.biomassG / (ps.maxBiomassG * 1.15))
-    const dB = pl.lue * molAbsorbed * factor * headroom
+    const co2f = z && z.env !== 'outdoor' ? co2Factor(z.co2ppm ?? 550) : 1
+    const dB = pl.lue * molAbsorbed * factor * headroom * co2f
+    co2mg[c.zone] = (co2mg[c.zone] ?? 0) + dB * ps.count * 1470
     ps.biomassG += dB
     if (feed) {
       const sb = solBody(w, c)
@@ -724,7 +805,9 @@ function updatePlants(w: World, dtP: number) {
               ? ps.signs?.[0]?.label ?? 'nutrient water is off'
               : ps.stress.nut < 0.7
                 ? ps.signs?.[0]?.label ?? 'not eating well'
-                : undefined
+                : (ps.signs?.[0]?.sev ?? 0) > 0.3
+                  ? ps.signs?.[0]?.label
+                  : undefined
     if (!ps.harvestAnnounced && ps.devDays >= ps.harvestDays) {
       ps.harvestAnnounced = true
       const grams = Math.round(ps.harvestG * ps.count)
@@ -732,6 +815,9 @@ function updatePlants(w: World, dtP: number) {
     }
     if (ps.wilt > 0.35) (bad[ps.container] ??= []).push(ps)
   }
+  w.zones.forEach((z, i) => {
+    z.co2UseMgS = (co2mg[i] ?? 0) / Math.max(1, dtP)
+  })
   // group the wilting talk by container
   w.containers.forEach((c, i) => {
     const list = bad[i]

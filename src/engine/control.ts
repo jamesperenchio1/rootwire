@@ -8,6 +8,8 @@ import { fillSoil } from './soil'
 import { addProduct, getProduct } from './hydro/products'
 import { alkForPh, cloneChem, ecOf, mixInto, phOf } from './hydro/chem'
 import { tapChem } from './hydro/mix'
+import { repairFault } from './hydro/faults'
+import { applyTreatment, getTreatment } from './hydro/problems'
 import { syncMeters } from './hydro/solution'
 import type { SensorFault, SimOptions, World } from './types'
 
@@ -39,6 +41,14 @@ export interface Poke {
   ecDelta?: number
   phDelta?: number
   setPh?: number
+  /** room appliances: where the thermostat/hygrostat is set (deg C or % RH) */
+  setpoint?: number
+  /** hands-on fixes: clean a jam or clogged line, seal a leak, recalibrate a probe */
+  clean?: boolean
+  seal?: boolean
+  calibrate?: boolean
+  /** a treatment for the plant (or every plant in the bed/bucket): 'neem', 'soap', 'predators', 'sticky-cards', 'bti', 'sulfur', 'fungicide', 'prune-leaves' */
+  treat?: string
   dose?: { product: string; amount: number }
   topUpL?: number
   flush?: boolean
@@ -79,6 +89,14 @@ export function poke(w: World, id: string, p: Poke): void {
     if (p.noise !== undefined) o.noise = p.noise
     if (p.gardenerHour !== undefined) o.gardenerHour = p.gardenerHour
     Object.assign(w.options, o)
+    return
+  }
+  // room appliances have a thermostat/hygrostat of their own: `on` enables it, `setpoint` moves it
+  for (const z of w.zones) {
+    const dev = z.devices?.find((d) => d.id === id)
+    if (!dev) continue
+    if (p.on !== undefined && p.on !== null) dev.enabled = p.on
+    if (p.setpoint !== undefined) dev.setpoint = p.setpoint
     return
   }
   if (p.on !== undefined) {
@@ -144,6 +162,17 @@ export function poke(w: World, id: string, p: Poke): void {
       if (p.phDelta) sol.ph = Math.max(3, Math.min(10, sol.ph + p.phDelta))
     }
   }
+  if (p.treat && getTreatment(p.treat)) {
+    const pi = w.plantOf[id]
+    const ci1 = w.cIndex[id]
+    const targets = pi !== undefined ? [w.plants[pi]!] : ci1 !== undefined ? w.plants.filter((q) => q.container === ci1) : []
+    let n = 0
+    for (const ps of targets) {
+      const hit = applyTreatment((ps.ail ??= {}), (ps.shield ??= {}), p.treat, w.t)
+      if (hit.length) n++
+    }
+    if (targets.length) emit(w, `${getTreatment(p.treat)!.name} on ${w.names[id] ?? 'the plants'}${n ? '' : ': nothing to treat, but it is covered for a while'}.`, n ? 'good' : 'info', id)
+  }
   const tank = w.tanks[id]
   if (tank && p.fill !== undefined) tank.volumeL = Math.max(0, Math.min(1, p.fill)) * tank.capacityL
   const ci = w.cIndex[id]
@@ -155,9 +184,13 @@ export function poke(w: World, id: string, p: Poke): void {
       c.waterL = Math.max(c.wiltL * 0.4, c.wiltL + x * (c.satL - c.wiltL))
     }
   }
+  if (p.clean) repairFault(w, id, 'clean')
+  if (p.seal) repairFault(w, id, 'seal')
+  if (p.calibrate) repairFault(w, id, 'calibrate')
   if (p.repair) {
+    const fixed = repairFault(w, id, 'repair')
     delete w.burnt[id]
-    emit(w, `${w.names[id] ?? 'The part'} was replaced.`, 'info', id)
+    if (!fixed) emit(w, `${w.names[id] ?? 'The part'} was replaced.`, 'info', id)
   }
 }
 

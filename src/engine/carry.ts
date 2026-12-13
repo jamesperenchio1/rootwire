@@ -65,9 +65,13 @@ export function carryState(prev: World, next: World): void {
     ps.tissue = from.tissue ? { ...from.tissue } : undefined
     ps.signs = from.signs
     ps.rot = from.rot
+    ps.ail = from.ail ? { ...from.ail } : undefined
+    ps.shield = from.shield ? { ...from.shield } : undefined
+    ps.vig = from.vig
     ps.harvestAnnounced = from.harvestAnnounced
   }
 
+  next.faultState = prev.faultState
   Object.assign(next.totals, prev.totals)
   next.seen = { ...prev.seen }
   next.gardenerDay = prev.gardenerDay

@@ -25,7 +25,9 @@ import {
   type Zone,
 } from './types'
 import { ecOf, phOf } from './hydro/chem'
+import { newFaultState } from './hydro/faults'
 import { starterChem, tapChem } from './hydro/mix'
+import { ROOM_DEVICES, type RoomDeviceKind, roomDevice } from './hydro/room'
 import { makeWeather, tzOffsetMin, type WeatherInput } from './weather'
 
 export interface LoadOptions {
@@ -344,6 +346,9 @@ export function createWorld(g: Garden, lo: LoadOptions = {}): World {
       tissue: undefined,
       signs: undefined,
       rot: undefined,
+      ail: undefined,
+      shield: undefined,
+      vig: undefined,
       health: 1,
       droughtS: 0,
       wilt: 0,
@@ -393,6 +398,15 @@ export function createWorld(g: Garden, lo: LoadOptions = {}): World {
       hydro: hasHydro,
       puddleL: 0,
     }
+  }
+
+  /* ---- room appliances: each has its own thermostat or hygrostat */
+  for (const it of g.items) {
+    if (!(ROOM_DEVICES as { kind: string }[]).some((d) => d.kind === (it.thing === 'ac-unit' ? 'ac' : it.thing))) continue
+    const kind = (it.thing === 'ac-unit' ? 'ac' : it.thing) as RoomDeviceKind
+    const z = zones[zoneOf[it.id] ?? 0]
+    if (!z) continue
+    ;(z.devices ??= []).push({ id: it.id, kind, setpoint: roomDevice(kind).setpoint, enabled: true, running: false })
   }
 
   /* ---- lights */
@@ -498,6 +512,7 @@ export function createWorld(g: Garden, lo: LoadOptions = {}): World {
     flows: {},
     itemFlow: {},
     plantAcc: 0,
+    faultState: newFaultState(),
     rootG: {},
     frostCheckT: 0,
     sessions: {},
