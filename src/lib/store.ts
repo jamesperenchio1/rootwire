@@ -5,7 +5,6 @@ import { create } from 'zustand'
 import { Garden, type Item } from '@/model/garden'
 import { markFresh } from './fresh'
 import { reattachPipes } from './pipes'
-import { sfx } from './sound'
 import { pruneDone } from './schedule'
 import { pruneWiring } from './wiring/apply'
 
@@ -115,7 +114,6 @@ export const useGarden = create<State>((set, get) => ({
   growth: 'grown',
   setGrowth: (growth) => set({ growth }),
   say: (text, bad) => {
-    if (bad) sfx('nope')
     set({ toast: { text, bad, at: Date.now() } })
   },
   openBench: (bench) => set({ bench, placing: undefined, connecting: undefined }),
@@ -168,8 +166,7 @@ export const useGarden = create<State>((set, get) => ({
     save(next)
     if (next.items.length > g.items.length) {
       markFresh(g, next)
-      sfx('place')
-    } else if (next.items.length < g.items.length) sfx('remove')
+    }
     if (opts?.quiet) return set({ garden: next })
     if (gestureBase) return set({ garden: next, future: [] })
     const now = Date.now()

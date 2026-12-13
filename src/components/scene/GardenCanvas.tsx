@@ -26,7 +26,6 @@ import { pickItem } from '@/lib/connect'
 import { useLive } from '@/lib/play'
 import { Cables } from './Cables'
 import { Gauges } from './Gauges'
-import { Ambient } from './Ambient'
 import { PopIn, Puffs, useJustPlaced } from './Pop'
 import { LivePlant, SimFx, SimSun, SmartLive, ThingFx } from './SimFx'
 import { Ground } from './Ground'
@@ -794,7 +793,6 @@ function Scene() {
   return (
     <>
       <Cameras g={g} />
-      <Ambient />
       <Puffs />
       {live ? <SimSun g={g} /> : <Sun g={g} />}
       {g.kind !== 'indoor' && view === '3d' && <fog attach="fog" args={['#d4dde2', Math.max(g.size.w, g.size.d) * 2 + 8, Math.max(g.size.w, g.size.d) * 7 + 40]} />}
