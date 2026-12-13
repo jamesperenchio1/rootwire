@@ -5,10 +5,11 @@
  */
 import { getObject } from '@/catalog/design'
 import { getLandscapePlant, isLandscapePlant } from '@/catalog/design/landscape'
+import { getBlueprint, setBlueprint } from '@/lib/blueprint'
 import { getPlant } from '@/catalog'
 import { getSmart } from '@/catalog/smart'
 import { getThing } from '@/catalog/things'
-import { removeItem } from '@/lib/layout'
+import { removeItem, snap } from '@/lib/layout'
 import { itemsFor, snapToSpot } from '@/lib/mount'
 import { deletePipe } from '@/lib/pipes'
 import { preview } from '@/lib/placement'
@@ -152,6 +153,21 @@ export function commitPlacing(placing: Placing & object, x: number, z: number, r
   const s = st()
   const g = garden()
   if (!g) return false
+  if (placing.kind === 'build') {
+    const bp = getBlueprint()
+    if (!bp) return false
+    x = snap(x)
+    z = snap(z)
+    const why = bp.check(g, x, z)
+    if (why) {
+      s.say(why, true)
+      return false
+    }
+    if (!bp.commit(x, z)) return false
+    useGarden.setState({ placing: undefined, placeRot: 0 })
+    setBlueprint(undefined)
+    return true
+  }
   if (placing.kind === 'smart') {
     const snapped = snapToSpot(g, placing.id, x, z, { rot })
     if (!snapped.ok) {

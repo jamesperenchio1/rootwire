@@ -61,7 +61,7 @@ const STAGE: Record<string, string> = {
 }
 
 /**
- * "Look closer": fly the camera to a top-down view straight over the thing — water level in a barrel, boards inside
+ * "Inspect up close": orbit the camera around the thing, three-quarter view to start, free to turn and zoom — water level in a barrel, boards inside
  * a box, plants and wires on a bed. Works from the normal view as well as while walking.
  */
 function LookCloser({ id }: { id: string }) {
@@ -70,9 +70,9 @@ function LookCloser({ id }: { id: string }) {
       type="button"
       data-testid="inspector-look"
       onClick={() => useWalk.getState().focusOn(id)}
-      className="flex min-h-10 items-center justify-center gap-1 rounded-full border-2 border-ink bg-white px-3 py-1.5 text-sm font-semibold sm:min-h-0"
+      className="flex min-h-10 shrink-0 items-center justify-center gap-1 rounded-full border-2 border-ink bg-white px-3 py-1.5 text-sm font-semibold"
     >
-      <EyesIcon size={16} /> Look closer
+      <EyesIcon size={16} /> Inspect up close
     </button>
   )
 }
@@ -230,7 +230,7 @@ export function Inspector({ onInfo }: { onInfo: (id: string) => void }) {
     })
 
   const shell = (body: React.ReactNode) => (
-    <aside className="pointer-events-auto fixed inset-x-0 bottom-[4.1rem] z-30 flex max-h-[55dvh] flex-col gap-3 overflow-y-auto rounded-t-2xl border-2 border-ink bg-paper p-3 shadow-[var(--shadow-tile)] md:top-20 md:right-3 md:bottom-auto md:left-auto md:max-h-[calc(100dvh-6rem)] md:w-72 md:rounded-2xl">
+    <aside className="pointer-events-auto fixed inset-x-0 bottom-[4.1rem] z-30 flex max-h-[55dvh] flex-col gap-3 overflow-y-auto [&>*]:shrink-0 rounded-t-2xl border-2 border-ink bg-paper p-3 shadow-[var(--shadow-tile)] md:top-20 md:right-3 md:bottom-auto md:left-auto md:max-h-[calc(100dvh-6rem)] md:w-72 md:rounded-2xl">
       <button type="button" aria-label="Close" onClick={() => select(undefined)} className="absolute top-2 right-2 z-10 flex h-10 w-10 items-center justify-center rounded-full border-2 border-ink bg-paper md:top-3 md:right-3 md:h-7 md:w-7">
         <XIcon size={12} weight="bold" />
       </button>

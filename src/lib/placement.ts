@@ -12,6 +12,7 @@ export type Placing =
   | { kind: 'thing'; id: string }
   | { kind: 'plant'; id: string }
   | { kind: 'smart'; id: string }
+  | { kind: 'build'; id: string }
   /** a catalogue object or landscape plant (catalog/design), on the floor at `level` when it lands in a room */
   | { kind: 'design'; id: string; level?: number }
 
@@ -73,8 +74,8 @@ export function preview(g: Garden, placing: Placing, x: number, z: number, now =
   const base = { x, z, y: 0 }
   if (!inPlot(g, x, z)) return { ...base, ok: false, say: 'That’s outside your garden.', adds: [] }
 
-  // smart parts are placed by src/lib/smartPlacement.ts
-  if (placing.kind === 'smart') return { ...base, ok: false, adds: [] }
+  // smart parts are placed by src/lib/smartPlacement.ts, builds by src/lib/blueprint.ts
+  if (placing.kind === 'smart' || placing.kind === 'build') return { ...base, ok: false, adds: [] }
 
   if (placing.kind === 'design') {
     const d = designPreview(g, placing.id, x, z, rot, placing.level)
