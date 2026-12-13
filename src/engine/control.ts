@@ -5,6 +5,10 @@ import { readSensor, sensorChannels } from './electronics'
 import { emit } from './events'
 import { resyncTime, step } from './step'
 import { fillSoil } from './soil'
+import { addProduct, getProduct } from './hydro/products'
+import { alkForPh, cloneChem, ecOf, mixInto, phOf } from './hydro/chem'
+import { tapChem } from './hydro/mix'
+import { syncMeters } from './hydro/solution'
 import type { SensorFault, SimOptions, World } from './types'
 
 /**
@@ -17,7 +21,10 @@ import type { SensorFault, SimOptions, World } from './types'
  *  - `repair: true`          replace a burnt-out part
  *  - `ecDelta`, `phDelta`   dose a reservoir or bucket by hand (nutrients raise EC, pH up/down moves pH)
  *  - `topUpL`                add plain water (dilutes EC, no pH buffer change) up to the brim
- *  - `flush: true`           empty it and refill with fresh water (EC 0.3, pH 7.0)
+ *  - `flush: true`           empty it and refill with fresh tap water (no nutrients; pathogens mostly rinsed away)
+ *  - `dose: { product, amount }`  pour a bottle or bag in (ml or g, see PRODUCTS in hydro/products.ts)
+ *  - `setPh: number`         add acid or base (what you would dose to reach it) until the pH meter reads this
+ *  - `treat: 'neem'|'soap'|'predators'|'sticky'|'bt'|'sulfur'|'fungicide'|'fan'|'prune'|...` see problems.ts
  * Special ids:
  *  - `@weather`  { tempC?, rainMmH?, rhPct?, cloud?, hours? }  override the weather for `hours` (default 3)
  *  - `@options`  { gardener?, noise?, gardenerHour? }
@@ -31,6 +38,8 @@ export interface Poke {
   repair?: boolean
   ecDelta?: number
   phDelta?: number
+  setPh?: number
+  dose?: { product: string; amount: number }
   topUpL?: number
   flush?: boolean
   rainMmH?: number
@@ -97,21 +106,43 @@ export function poke(w: World, id: string, p: Poke): void {
   const bucket0 = ci0 !== undefined && w.containers[ci0]?.hydro === 'bucket' ? w.containers[ci0] : undefined
   const sol = tank0 ?? bucket0
   if (sol) {
+    const co2 = w.zones[w.zoneOf[id] ?? 0]?.co2ppm ?? 420
+    const chem = sol.chem
     if (p.flush) {
       sol.volumeL = sol.capacityL
-      sol.ec = 0.3
-      sol.ph = 7
-    }
-    if (p.topUpL !== undefined && p.topUpL > 0) {
-      const add = Math.min(p.topUpL, sol.capacityL - sol.volumeL)
-      if (add > 0) {
-        sol.ec = (sol.ec * sol.volumeL + 0.3 * add) / (sol.volumeL + add)
-        sol.ph = (sol.ph * sol.volumeL + 7.2 * add) / (sol.volumeL + add)
-        sol.volumeL += add
+      if (chem) {
+        const fresh = cloneChem(tapChem(w.options.tapWater))
+        fresh.pathogen = chem.pathogen * 0.15
+        sol.chem = fresh
       }
     }
-    if (p.ecDelta) sol.ec = Math.min(6, Math.max(0, sol.ec + p.ecDelta))
-    if (p.phDelta) sol.ph = Math.min(10, Math.max(3, sol.ph + p.phDelta))
+    if (chem && sol.chem) {
+      const ch = sol.chem
+      if (p.topUpL !== undefined && p.topUpL > 0) {
+        const add = Math.min(p.topUpL, sol.capacityL - sol.volumeL)
+        if (add > 0) {
+          mixInto(ch, sol.volumeL, tapChem(w.options.tapWater), add)
+          sol.volumeL += add
+        }
+      }
+      if (p.dose && getProduct(p.dose.product)) addProduct(ch, p.dose.product, p.dose.amount, Math.max(1, sol.volumeL))
+      if (p.ecDelta) {
+        // dose both parts (or dilute with tap water) until the meter moves by that much
+        const target = Math.max(0, Math.min(6, ecOf(ch) + p.ecDelta))
+        for (let i = 0; i < 400 && (p.ecDelta > 0 ? ecOf(ch) < target : ecOf(ch) > target); i++) {
+          if (p.ecDelta > 0) {
+            addProduct(ch, 'part-a', 0.05, 1)
+            addProduct(ch, 'part-b-grow', 0.05, 1)
+          } else mixInto(ch, 1000, tapChem(w.options.tapWater), 8)
+        }
+      }
+      if (p.phDelta) ch.alk = alkForPh(Math.max(3, Math.min(10, phOf(ch, co2) + p.phDelta)), ch.ions.P, co2)
+      if (p.setPh !== undefined) ch.alk = alkForPh(Math.max(3, Math.min(10, p.setPh)), ch.ions.P, co2)
+      syncMeters(sol, co2)
+    } else if (!chem) {
+      if (p.ecDelta) sol.ec = Math.max(0, Math.min(6, sol.ec + p.ecDelta))
+      if (p.phDelta) sol.ph = Math.max(3, Math.min(10, sol.ph + p.phDelta))
+    }
   }
   const tank = w.tanks[id]
   if (tank && p.fill !== undefined) tank.volumeL = Math.max(0, Math.min(1, p.fill)) * tank.capacityL

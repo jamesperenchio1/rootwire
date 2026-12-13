@@ -6,6 +6,7 @@
  * picking crops, new seeds going in) needs the water, the nutrient solution and the plants' condition to survive that.
  * Things are matched by item id; anything new simply starts as `createWorld` made it.
  */
+import { cloneChem } from './hydro/chem'
 import type { World } from './types'
 
 export function carryState(prev: World, next: World): void {
@@ -19,6 +20,7 @@ export function carryState(prev: World, next: World): void {
     c.ph = o.ph
     c.tempC = o.tempC
     c.doMgL = o.doMgL
+    if (o.chem && c.chem) c.chem = cloneChem(o.chem)
     c.sinceFlowS = o.sinceFlowS
     c.puddleL = o.puddleL
     c.dliToday = o.dliToday
@@ -33,6 +35,7 @@ export function carryState(prev: World, next: World): void {
     t.ph = o.ph
     t.tempC = o.tempC
     t.doMgL = o.doMgL
+    if (o.chem && t.chem) t.chem = cloneChem(o.chem)
     t.puddleL = o.puddleL
   }
 
@@ -59,6 +62,9 @@ export function carryState(prev: World, next: World): void {
     ps.dead = from.dead
     ps.wilting = from.wilting
     ps.problem = from.problem
+    ps.tissue = from.tissue ? { ...from.tissue } : undefined
+    ps.signs = from.signs
+    ps.rot = from.rot
     ps.harvestAnnounced = from.harvestAnnounced
   }
 

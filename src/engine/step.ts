@@ -19,6 +19,10 @@ import { availFrac, DRAIN_TAU_S, moisturePct, waterStress } from './soil'
 import type { Container, PlantState, Tank, World } from './types'
 import { readyGrams } from './world'
 import { tzOffsetMin, satVp, vpd } from './weather'
+import { concentrate, mixInto } from './hydro/chem'
+import { chunkDue, REAERATION, stepBody, syncMeters } from './hydro/solution'
+import { starterChem, tapChem } from './hydro/mix'
+import { feedStatus, takeFeed, type FeedBody, type Feeding } from './hydro/feed'
 
 void allOn
 void defaultRules
@@ -59,9 +63,9 @@ function addWater(w: World, c: Container, litres: number) {
 
 function addToTank(w: World, t: Tank, litres: number, fresh: boolean) {
   if (litres <= 0) return
-  if (fresh) {
-    const before = t.volumeL
-    t.ec = (t.ec * before + 0.4 * litres) / Math.max(1e-6, before + litres)
+  if (fresh && t.chem) {
+    mixInto(t.chem, t.volumeL, tapChem(w.options.tapWater), litres)
+    syncMeters(t, co2Of(w, t.zone))
   }
   t.volumeL += litres
   if (t.volumeL > t.capacityL) {
@@ -71,6 +75,33 @@ function addToTank(w: World, t: Tank, litres: number, fresh: boolean) {
     w.totals.runoffL += extra
     emitOnce(w, `overflow:${t.id}`, 6 * 3600, `${t.name} is full and overflowing.`, 'warn', t.id)
   }
+}
+
+/** the tank a pump stands in or hangs off (follows parents), if any */
+function rootTank(w: World, id: string): string | undefined {
+  let it = w.byId.get(id)
+  for (let n = 0; it?.parent && n < 5; n++) it = w.byId.get(it.parent)
+  return it && w.tanks[it.id] ? it.id : undefined
+}
+
+function bodyNotes(w: World, id: string, name: string, n: import('./hydro/solution').BodyNotes) {
+  if (n.rotStarted) emitOnce(w, `rot:${id}`, 2 * 86400, `Slimy brown roots: root rot (Pythium) is taking hold in ${name}. Warm, low-oxygen water feeds it. Cool and aerate, add hydrogen peroxide or beneficial microbes.`, 'warn', id)
+  if (n.algaeBloom) emitOnce(w, `algae:${id}`, 2 * 86400, `Green algae is growing in ${name}. Block the light and it will die back, but it can clog pumps and drip lines meanwhile.`, 'warn', id)
+  if (n.oxygenCrash) emitOnce(w, `oxygen:${id}`, 6 * 3600, `The water in ${name} is running out of oxygen. Add an air stone or cool it down before the roots suffer.`, 'bad', id)
+}
+
+/** CO2 in the air of a zone, ppm: ambient outdoors, a closed room runs richer */
+function co2Of(w: World, zone: number): number {
+  const z = w.zones[zone]
+  return z ? (z.co2ppm ?? (z.env === 'outdoor' ? 420 : 550)) : 420
+}
+
+/** is there light on the water of this zone right now (sun outdoors/under cover, a lamp indoors) */
+function zoneLit(w: World, zone: number): boolean {
+  const z = w.zones[zone]
+  if (!z || z.env !== 'indoor') return w.now.isDay
+  for (const l of Object.values(w.lights)) if (l.zone === zone && (w.duty[l.id] ?? 0) > 0.1) return true
+  return false
 }
 
 /** reference evapotranspiration at a container, mm per hour */
@@ -206,8 +237,23 @@ export function step(w: World, dtSec: number): void {
     }
     // a lidded tank loses very little; an open barrel a bit more
     const evap = w.now.et0MmH * hours * t.areaM2 * (t.catchM2 > 0 ? 0.1 : 0.02) * (z?.env === 'outdoor' ? 1 : 0.5)
+    if (t.chem) concentrate(t.chem, t.volumeL, Math.min(evap, t.volumeL * 0.5))
     t.volumeL = Math.max(0, t.volumeL - evap)
     t.tempC += ((z?.tempC ?? w.now.tempC) - t.tempC) * (1 - Math.exp(-dt / (6 * 3600)))
+    const dtc = t.volumeL > 0.5 ? chunkDue(t.chem, dt) : 0
+    if (t.chem && dtc) {
+      const pumping = Object.values(w.circuit.actuators).some((a) => a.kind === 'pump' && (w.itemFlow[a.item] ?? 0) > 0.05 && rootTank(w, a.item) === t.id)
+      const aerated = (w.aerators[t.id] ?? []).some((id) => (w.duty[id] ?? 0) > 0.5)
+      const notes = stepBody(t, {
+        dt: dtc,
+        reaerate: aerated ? REAERATION.airstone : pumping ? REAERATION.cascade : REAERATION.passive,
+        co2ppm: co2Of(w, t.zone),
+        rootG: w.rootG[t.id] ?? 0,
+        lightFrac: z?.env === 'outdoor' ? 0.2 : 0.06,
+        lit: zoneLit(w, t.zone),
+      })
+      bodyNotes(w, t.id, t.name, notes)
+    }
     t.puddleL -= t.puddleL * (1 - Math.exp(-dt / 3600))
     const frac = t.volumeL / t.capacityL
     if (frac < 0.15 && !t.low) {
@@ -255,15 +301,16 @@ export function step(w: World, dtSec: number): void {
       c.stressW = waterStress(c)
     } else if (c.hydro === 'bucket') {
       const use = et0 * hours * c.demandArea
-      if (use > 0 && c.volumeL - use > 0.5) {
-        const take = use
-        c.ph += (1.5 * take) / c.volumeL
-        c.ec = Math.max(0, (c.ec * c.volumeL - c.ec * take * 0.7) / (c.volumeL - take))
-        c.volumeL -= take
+      if (c.chem && use > 0 && c.volumeL - use > 0.5) {
+        concentrate(c.chem, c.volumeL, use)
+        c.volumeL -= use
       }
-      const aerated = (w.aerators[c.id] ?? []).some((id) => (w.duty[id] ?? 0) > 0.5)
-      const sat = 14.6 - 0.41 * c.tempC + 0.008 * c.tempC ** 2
-      c.doMgL += ((aerated ? sat * 0.95 : sat * 0.55) - c.doMgL) * (1 - Math.exp(-dt / 3600))
+      const dtc = chunkDue(c.chem, dt)
+      if (c.chem && dtc) {
+        const aerated = (w.aerators[c.id] ?? []).some((id) => (w.duty[id] ?? 0) > 0.5)
+        const notes = stepBody(c, { dt: dtc, reaerate: aerated ? REAERATION.airstone : REAERATION.passive, co2ppm: co2Of(w, c.zone), rootG: w.rootG[c.id] ?? 0, lightFrac: 0.05, lit: zoneLit(w, c.zone) })
+        bodyNotes(w, c.id, c.name, notes)
+      }
       c.sinceFlowS += dt
       c.stressW = c.volumeL > c.capacityL * 0.03 ? 1 : 0
     } else {
@@ -271,13 +318,16 @@ export function step(w: World, dtSec: number): void {
       const tank = c.supply ? w.tanks[c.supply] : undefined
       const use = et0 * hours * c.demandArea
       if (tank) {
+        if (tank.chem && use > 0 && tank.volumeL > 0.5) concentrate(tank.chem, tank.volumeL, Math.min(use, tank.volumeL * 0.3))
         tank.volumeL = Math.max(0, tank.volumeL - use)
         c.ec = tank.ec
         c.ph = tank.ph
-        if (use > 0 && tank.volumeL > 0.5) {
-          tank.ph += (1.5 * use) / tank.volumeL
-          tank.ec = Math.max(0, tank.ec * (1 - (0.7 * use) / Math.max(1, tank.volumeL)))
-        }
+        c.tempC = tank.tempC
+        c.doMgL = tank.doMgL
+      } else if (c.chem) {
+        // a channel with no reservoir of its own plumbed: it holds a little water that behaves like a bucket
+        const dtc = chunkDue(c.chem, dt)
+        if (dtc) stepBody(c, { dt: dtc, reaerate: REAERATION.cascade, co2ppm: co2Of(w, c.zone), rootG: w.rootG[c.id] ?? 0, lightFrac: 0.3, lit: zoneLit(w, c.zone) })
       }
       c.sinceFlowS += dt
       c.stressW = tank ? (tank.volumeL > tank.capacityL * 0.02 ? 1 : 0) : 1
@@ -486,7 +536,10 @@ function moveWater(w: World, dt: number) {
       c.sinceFlowS = 0
       if (c.kind === 'soil') addWater(w, c, litres)
       else if (c.hydro === 'bucket') {
-        c.ec = (c.ec * c.volumeL + 0.4 * litres) / (c.volumeL + litres)
+        if (c.chem) {
+          mixInto(c.chem, c.volumeL, tapChem(w.options.tapWater), litres)
+          syncMeters(c, co2Of(w, c.zone))
+        }
         c.volumeL += litres
         if (c.volumeL > c.capacityL) {
           w.totals.runoffL += c.volumeL - c.capacityL
@@ -510,6 +563,17 @@ function moveWater(w: World, dt: number) {
 }
 
 /* ------------------------------------------------------------------------------------------------ plants */
+
+/** fresh root grams per gram of dry plant (roots are mostly water) */
+const ROOT_G_PER_BIOMASS = 2.8
+
+/** the solution the roots of a container sit in: its own bucket, or the reservoir that feeds the channel */
+function solBody(w: World, c: Container): { id: string; body: FeedBody; doMgL: number } | undefined {
+  const tank = c.hydro === 'nft' && c.supply ? w.tanks[c.supply] : undefined
+  if (tank?.chem) return { id: tank.id, body: tank as Tank & FeedBody, doMgL: tank.doMgL }
+  if (c.chem) return { id: c.id, body: c as Container & FeedBody, doMgL: c.doMgL }
+  return undefined
+}
 
 const trapezoid = (v: number, lo: number, hi: number, softLo: number, softHi: number) => (v < lo ? Math.max(0, 1 - (lo - v) / softLo) : v > hi ? Math.max(0, 1 - (v - hi) / softHi) : 1)
 
@@ -547,6 +611,7 @@ function updatePlants(w: World, dtP: number) {
     c.demandArea = 0
     c.cover = 0
   }
+  w.rootG = {}
   const bad: Record<number, PlantState[]> = {}
   for (const ps of w.plants) {
     const c = w.containers[ps.container] as Container
@@ -564,6 +629,7 @@ function updatePlants(w: World, dtP: number) {
     // fleece or a cloche: about 3 degrees warmer for outdoor plants
     const covered = !!w.cover && w.t <= w.cover.until && z?.env === 'outdoor'
     const temp = (z?.tempC ?? w.now.tempC) + (covered ? COVER_C : 0)
+    let feed: Feeding | undefined
     const night = c.ppfd < 5
     const tOpt: [number, number] = night ? [pl.tempNightC[0], Math.max(pl.tempNightC[1], pl.tempDayC[0])] : pl.tempDayC
     ps.stress.temp = trapezoid(temp, tOpt[0], tOpt[1], Math.max(2, tOpt[0] - pl.baseTempC), 10)
@@ -589,38 +655,56 @@ function updatePlants(w: World, dtP: number) {
       ps.stress.root = c.waterL > c.satL * 0.97 ? 0.6 : 1
       ps.stress.ec = 1
       ps.stress.ph = 1
+      ps.stress.nut = 1
+      ps.signs = undefined
       if (ps.stress.water <= 0.05) ps.droughtS += dtP
       else ps.droughtS = 0
-    } else if (c.hydro === 'bucket') {
-      ps.stress.water = c.stressW
-      const aerated = (w.aerators[c.id] ?? []).length > 0
-      ps.stress.root = aerated ? clamp01((c.doMgL - 3) / 2) : clamp01((c.doMgL - 2) / 3)
-      ps.stress.ec = trapezoid(c.ec, pl.ec[0], pl.ec[1], 0.8, 1.2)
-      ps.stress.ph = trapezoid(c.ph, pl.ph[0], pl.ph[1], 1.2, 1.2)
-      ps.droughtS = ps.stress.water < 0.05 ? ps.droughtS + dtP : 0
     } else {
       ps.stress.water = c.stressW
-      const flowOk = !c.supply ? 1 : clamp01(1.5 - c.sinceFlowS / 1800)
-      ps.stress.root = flowOk
-      const tank = c.supply ? w.tanks[c.supply] : undefined
-      ps.stress.ec = tank ? trapezoid(tank.ec, pl.ec[0], pl.ec[1], 0.8, 1.2) : 1
-      ps.stress.ph = tank ? trapezoid(tank.ph, pl.ph[0], pl.ph[1], 1.2, 1.2) : 1
+      const aerated = (w.aerators[c.id] ?? []).length > 0
+      const flowOk = c.hydro === 'bucket' || !c.supply ? 1 : clamp01(1.5 - c.sinceFlowS / 1800)
+      const sb = solBody(w, c)
+      if (sb) {
+        w.rootG[sb.id] = (w.rootG[sb.id] ?? 0) + ps.biomassG * ps.count * ROOT_G_PER_BIOMASS
+        feed = feedStatus((ps.tissue ??= {}), sb.body, pl, ps.stage, dtP / 86400, /flower|fruit|matur/.test(ps.stage) && pl.category !== 'leafy')
+        ps.stress.ec = feed.a.osmotic
+        ps.stress.ph = feed.a.phFit
+        ps.stress.nut = feed.factor
+        ps.signs = feed.signs.slice(0, 4)
+        const rot = sb.body.chem.pathogen
+        ps.rot = rot
+        // roots need oxygen; a rot takes the rest
+        const o2 = c.hydro === 'bucket' ? (aerated ? clamp01((sb.doMgL - 3) / 2) : clamp01((sb.doMgL - 2) / 3)) : clamp01((sb.doMgL - 2.5) / 2.5)
+        ps.stress.root = Math.min(flowOk, o2) * (1 - 0.85 * clamp01((rot - 0.2) / 0.6))
+      } else {
+        ps.stress.ec = 1
+        ps.stress.ph = 1
+        ps.stress.nut = 1
+        ps.stress.root = flowOk
+      }
       ps.droughtS = Math.min(ps.stress.water, ps.stress.root) < 0.05 ? ps.droughtS + dtP : 0
     }
     ps.stress.light = c.dliYesterday > pl.dli[1] * 1.6 ? 0.85 : 1
-    const factor = Math.min(ps.stress.temp, ps.stress.water, ps.stress.root) * ps.stress.ec * ps.stress.ph * ps.stress.light
+    const factor = Math.min(ps.stress.temp, ps.stress.water, ps.stress.root) * ps.stress.ec * ps.stress.ph * ps.stress.light * ps.stress.nut
     ps.health += (factor - ps.health) * (1 - Math.exp(-dtP / (2 * 86400)))
     if (ps.droughtS > 4 * 86400) {
       ps.dead = true
       ps.stage = 'dead'
       ps.wilt = 1
-      ps.problem = 'too dry'
-      emit(w, `${cap(who(ps))} in ${lcFirst(c.name)} died of thirst.`, 'bad', ps.itemId)
+      const wet = c.kind === 'hydro'
+      const rotted = wet && (ps.rot ?? 0) > 0.4
+      ps.problem = rotted ? 'root rot' : wet ? 'roots suffocated' : 'too dry'
+      emit(w, `${cap(who(ps))} in ${lcFirst(c.name)} ${rotted ? 'died of root rot' : wet ? 'suffocated: the roots ran out of oxygen or water' : 'died of thirst'}.`, 'bad', ps.itemId)
       continue
     }
     const molAbsorbed = c.ppfd * 1e-6 * dtP * ps.spacingM2 * clamp(0.005, 0.97, cover)
     const headroom = clamp01(1 - ps.biomassG / (ps.maxBiomassG * 1.15))
-    ps.biomassG += pl.lue * molAbsorbed * factor * headroom
+    const dB = pl.lue * molAbsorbed * factor * headroom
+    ps.biomassG += dB
+    if (feed) {
+      const sb = solBody(w, c)
+      if (sb) takeFeed(sb.body, pl, ps.stage, dB, ps.count, co2Of(w, c.zone))
+    }
     // what is standing on the plant to pick: it grows with the crop and stops at the catalogue yield
     ps.harvestG = readyGrams(ps.biomassG, ps.maxBiomassG, pl.yieldG)
     ps.stage = pl.stageName(ps.devDays)
@@ -635,8 +719,10 @@ function updatePlants(w: World, dtP: number) {
           : ps.stress.temp < 0.6
             ? temp > tOpt[1] ? 'too hot' : 'too cold'
             : ps.stress.ec < 0.7 || ps.stress.ph < 0.7
-              ? 'nutrient water is off'
-              : undefined
+              ? ps.signs?.[0]?.label ?? 'nutrient water is off'
+              : ps.stress.nut < 0.7
+                ? ps.signs?.[0]?.label ?? 'not eating well'
+                : undefined
     if (!ps.harvestAnnounced && ps.devDays >= ps.harvestDays) {
       ps.harvestAnnounced = true
       const grams = Math.round(ps.harvestG * ps.count)
@@ -683,8 +769,10 @@ function doRounds(w: World) {
     } else if (c.hydro === 'bucket') {
       if (c.volumeL < c.capacityL * 0.7) {
         const add = c.capacityL - c.volumeL
-        c.ec = (c.ec * c.volumeL + 1.4 * add) / c.capacityL
-        c.ph = (c.ph * c.volumeL + 6.0 * add) / c.capacityL
+        if (c.chem) {
+          mixInto(c.chem, c.volumeL, starterChem(w.options.tapWater, 1.3, 5.9), add)
+          syncMeters(c, co2Of(w, c.zone))
+        }
         c.volumeL = c.capacityL
         litres += add
         done.push(c.name)

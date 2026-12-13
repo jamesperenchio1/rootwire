@@ -23,6 +23,8 @@ import {
   type World,
   type Zone,
 } from './types'
+import { ecOf, phOf } from './hydro/chem'
+import { starterChem, tapChem } from './hydro/mix'
 import { makeWeather, tzOffsetMin, type WeatherInput } from './weather'
 
 export interface LoadOptions {
@@ -186,8 +188,10 @@ export function createWorld(g: Garden, lo: LoadOptions = {}): World {
 
   /* ---- hydro in the garden decides the water chemistry of tanks */
   const hasHydro = g.items.some((i) => getThing(i.thing)?.group === 'hydro')
-  const tapEc = hasHydro ? 1.4 : 0.4
-  const tapPh = hasHydro ? 6.0 : 7.2
+  const co2 = 420
+  const startChem = () => (hasHydro ? starterChem(options.tapWater, 1.3, 5.9, co2) : tapChem(options.tapWater))
+  const tapEc = hasHydro ? ecOf(startChem()) : ecOf(tapChem(options.tapWater))
+  const tapPh = hasHydro ? 5.9 : phOf(tapChem(options.tapWater), co2)
 
   /* ---- containers */
   const containers: Container[] = []
@@ -216,6 +220,7 @@ export function createWorld(g: Garden, lo: LoadOptions = {}): World {
       ph: tapPh,
       tempC: zones[zone]?.tempC ?? 20,
       doMgL: 8,
+      chem: undefined,
       sinceFlowS: 0,
       rainFed: env === 'outdoor' && !isHydroBucket(it.thing) && it.thing !== 'nft-channel',
       demandArea: 0,
@@ -234,13 +239,15 @@ export function createWorld(g: Garden, lo: LoadOptions = {}): World {
       c.hydro = 'bucket'
       c.capacityL = t.capacityL ?? 19
       c.volumeL = c.capacityL * 0.9
-      c.ec = 1.4
-      c.ph = 6.0
+      c.chem = starterChem(options.tapWater, 1.3, 5.9, co2)
+      c.ec = ecOf(c.chem)
+      c.ph = phOf(c.chem, co2)
     } else {
       c.hydro = 'nft'
       c.supply = findSupply(g, byId, it.id)
-      c.ec = 1.4
-      c.ph = 6.0
+      if (!c.supply) c.chem = starterChem(options.tapWater, 1.3, 5.9, co2)
+      c.ec = c.chem ? ecOf(c.chem) : tapEc
+      c.ph = c.chem ? phOf(c.chem, co2) : tapPh
     }
     cIndex[it.id] = containers.length
     containers.push(c)
@@ -280,6 +287,7 @@ export function createWorld(g: Garden, lo: LoadOptions = {}): World {
         ph: 7,
         tempC: 20,
         doMgL: 8,
+        chem: undefined,
         sinceFlowS: 0,
         rainFed: zones[zone]?.env === 'outdoor',
         demandArea: 0,
@@ -331,7 +339,10 @@ export function createWorld(g: Garden, lo: LoadOptions = {}): World {
       maxBiomassG,
       harvestG: readyGrams(biomassG, maxBiomassG, p.yieldG),
       stage: future ? 'not-planted' : devDays >= cycle ? 'harvest-ready' : stageAt(p, devDays).name,
-      stress: { temp: 1, water: 1, light: 1, ec: 1, ph: 1, root: 1 },
+      stress: { temp: 1, water: 1, light: 1, ec: 1, ph: 1, root: 1, nut: 1 },
+      tissue: undefined,
+      signs: undefined,
+      rot: undefined,
       health: 1,
       droughtS: 0,
       wilt: 0,
@@ -372,6 +383,7 @@ export function createWorld(g: Garden, lo: LoadOptions = {}): World {
       ph: tapPh,
       tempC: zones[zone]?.tempC ?? 18,
       doMgL: 8,
+      chem: startChem(),
       zone,
       low: false,
       empty: false,
@@ -484,6 +496,7 @@ export function createWorld(g: Garden, lo: LoadOptions = {}): World {
     flows: {},
     itemFlow: {},
     plantAcc: 0,
+    rootG: {},
     frostCheckT: 0,
     sessions: {},
     emu: lo.emu,
@@ -509,6 +522,11 @@ export function createWorld(g: Garden, lo: LoadOptions = {}): World {
     lightOn: {},
     psuAmps: {},
   }
+  for (const tk of Object.values(tanks))
+    if (tk.chem && tk.hydro) {
+      const tw = worldPos(g, byId.get(tk.id) as Item)
+      w.aerators[tk.id] = g.items.filter((i) => i.thing === 'pump-air' && Math.hypot(worldPos(g, i).x - tw.x, worldPos(g, i).z - tw.z) < 0.9).map((i) => i.id)
+    }
   for (const c of containers)
     if (c.hydro === 'bucket') {
       const bw = worldPos(g, byId.get(c.id) as Item)
