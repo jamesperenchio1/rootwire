@@ -9,6 +9,7 @@ import { getSmart } from '@/catalog/smart'
 import { getThing } from '@/catalog/things'
 import { growthOf, growthScale } from '@/lib/grow'
 import { plantSurface, sizeOf, snap, worldPos } from '@/lib/layout'
+import { isTreePlant } from '@/lib/plants'
 import { isBoxItem, isFreePlaced, itemsFor, moveSmart, snapToSpot, spotWorld, validSpots } from '@/lib/mount'
 import { moveTo, preview } from '@/lib/placement'
 import { commitPlacing } from '@/lib/input/actions'
@@ -31,6 +32,8 @@ import { preloadTextures } from './materials'
 import { Pipes } from './Pipes'
 import { SmartModel } from './PartModel'
 import { plantGeometry, plantMaterial } from './plantGeo'
+import { PlantField } from './PlantField'
+import { itemIdOf } from './pick'
 import { ThingModel } from './ThingModel'
 import { TreeModel } from './TreeModel'
 import PovRig from './PovRig'
@@ -126,7 +129,8 @@ function ItemNode({ it, g, hidden }: { it: Item; g: Garden; hidden?: string }) {
   return (
     <group position={[it.x, it.y ?? 0, it.z]} rotation-y={it.rot} userData={{ itemId: it.id }}>
       {it.thing === 'plant' ? (
-        <PlantNode it={it} />
+        // plants are instanced by PlantField; only the trees are real models of their own
+        isTreePlant(it.plantId) ? <PlantNode it={it} /> : null
       ) : smart ? (
         <SmartBody it={it} g={g} see={see} />
       ) : (
@@ -136,10 +140,10 @@ function ItemNode({ it, g, hidden }: { it: Item; g: Garden; hidden?: string }) {
       {smartKids.map((c) => (
         <SmartNode key={c.id} it={c} g={g} hidden={hidden} />
       ))}
-      {plantKids.length > 0 && (
+      {plantKids.some((c) => isTreePlant(c.plantId)) && (
         <group position-y={plantSurface(it)}>
           {plantKids.map((c) =>
-            c.id === hidden ? null : (
+            c.id === hidden || !isTreePlant(c.plantId) ? null : (
               <group key={c.id} position={[c.x, 0, c.z]} rotation-y={c.rot} userData={{ itemId: c.id }}>
                 <PlantNode it={c} />
               </group>
@@ -562,14 +566,6 @@ function Cameras({ g }: { g: Garden }) {
 const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
 const tmp = new THREE.Vector3()
 
-function itemIdOf(o: THREE.Object3D | null): string | undefined {
-  while (o) {
-    if (o.userData?.itemId) return o.userData.itemId as string
-    o = o.parent
-  }
-  return undefined
-}
-
 function Scene() {
   const g = useGarden((s) => s.garden)
   const placing = useGarden((s) => s.placing)
@@ -626,7 +622,7 @@ function Scene() {
     // when placing a plant, aim at the surface under the pointer (bed tops), else the ground
     const pt = (s.placing?.kind === 'plant' || s.placing?.kind === 'smart') && !s.dragging ? { x: e.point.x, z: e.point.z } : groundPoint(e)
     usePointer.getState().set(pt.x, pt.z, true)
-    const hid = itemIdOf(e.object)
+    const hid = itemIdOf(e.object, e.instanceId)
     const hv = useHover.getState()
     if (hv.id !== hid || hv.pipe || hv.handle) hv.set({ id: hid })
     const p = press.current
@@ -643,7 +639,7 @@ function Scene() {
     if (walking) return
     const s = useGarden.getState()
     if (s.placing || s.connecting || e.button !== 0) return
-    const id = itemIdOf(e.object)
+    const id = itemIdOf(e.object, e.instanceId)
     if (!id) return
     // Shift+click adds to or removes from the selection
     if (e.nativeEvent.shiftKey) return void s.toggleSelect(id)
@@ -703,7 +699,7 @@ function Scene() {
     if (e.delta > 6) return // was an orbit drag
     if (performance.now() - bus.lastBoxAt < 350) return // the click that ended a box selection
     if (s.connecting) {
-      const cid = itemIdOf(e.object)
+      const cid = itemIdOf(e.object, e.instanceId)
       if (cid) pickItem(cid)
       return
     }
@@ -716,7 +712,7 @@ function Scene() {
       commitPlacing(s.placing, pt.x, pt.z, s.placeRot)
       return
     }
-    const id = itemIdOf(e.object)
+    const id = itemIdOf(e.object, e.instanceId)
     if (!id && !e.nativeEvent.shiftKey) s.select(undefined)
   }
 
@@ -729,6 +725,7 @@ function Scene() {
       {g.kind !== 'indoor' && view === '3d' && <fog attach="fog" args={['#d4dde2', Math.max(g.size.w, g.size.d) * 2 + 8, Math.max(g.size.w, g.size.d) * 7 + 40]} />}
       <group onPointerMove={onMove} onPointerDown={onDown} onPointerUp={onUp} onClick={onClick} onPointerLeave={() => (usePointer.getState().set(0, 0, false), useHover.getState().set({}))}>
         <Ground kind={g.kind} w={g.size.w} d={g.size.d} />
+        <PlantField g={g} />
         {top.map((it) => (
           <ItemNode key={it.id} it={it} g={g} hidden={hidden} />
         ))}
@@ -766,6 +763,42 @@ function CameraHold() {
   holdCamera = (on) => {
     if (controls) controls.enabled = !on
   }
+  return null
+}
+
+/**
+ * A still garden in a fixed sun casts the same shadows every frame, so redrawing the shadow map is
+ * wasted work — and on a big garden it is a second full pass over every plant. Draw it for a moment
+ * after anything changes, and every frame while the garden plays (the sun moves, plants grow).
+ */
+function ShadowPacer() {
+  const gl = useThree((s) => s.gl)
+  const live = useLive()
+  const garden = useGarden((s) => s.garden)
+  const dragging = useGarden((s) => s.dragging)
+  const selection = useGarden((s) => s.selection)
+  const tier = useQuality((s) => s.tier)
+  const settled = useRef(0)
+  const age = useRef(-1)
+  useEffect(() => {
+    settled.current = 0
+  }, [garden, dragging, selection, tier])
+  useFrame((state) => {
+    const map = gl.shadowMap
+    if (!map) return
+    if (age.current < 0) age.current = state.clock.elapsedTime
+    // models that arrive late (the procedural trees) need their shadows drawn once they land
+    const warming = state.clock.elapsedTime - age.current < 3
+    if (live || warming) {
+      map.autoUpdate = true
+      return
+    }
+    map.autoUpdate = false
+    if (settled.current < 3) {
+      settled.current += 1
+      map.needsUpdate = true
+    }
+  })
   return null
 }
 
@@ -822,6 +855,7 @@ export default function GardenCanvas() {
         <Scene />
       </Suspense>
       <CameraHold />
+      <ShadowPacer />
       <AutoQuality />
       <ViewShift />
     </Canvas>

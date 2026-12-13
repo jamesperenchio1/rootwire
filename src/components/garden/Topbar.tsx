@@ -273,7 +273,9 @@ export function Topbar() {
         </div>
       </div>
       <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5">
-        <WeatherStrip />
+        <span className="hidden sm:block">
+          <WeatherStrip />
+        </span>
         <div className="flex overflow-hidden rounded-full border-2 border-ink">
           <button type="button" title={titled('Switch view', 'toggleView')} className={seg(view === '3d')} onClick={() => setView('3d')}>
             3D
@@ -290,9 +292,10 @@ export function Topbar() {
             aria-label="Walk the garden"
             title="Walk the garden at eye level — WASD to move, E to look closely, Esc to leave"
             onClick={walk}
-            className={`flex min-h-10 items-center gap-1.5 rounded-full border-2 border-ink px-3 text-xs font-bold sm:min-h-0 sm:py-1 ${walking ? 'bg-leaf text-paper' : 'bg-white'}`}
+            className={`flex min-h-10 items-center gap-1.5 rounded-full border-2 border-ink px-2.5 text-xs font-bold sm:min-h-0 sm:px-3 sm:py-1 ${walking ? 'bg-leaf text-paper' : 'bg-white'}`}
           >
-            <PersonSimpleWalkIcon size={16} weight={walking ? 'bold' : 'regular'} /> Walk
+            <PersonSimpleWalkIcon size={16} weight={walking ? 'bold' : 'regular'} />
+            <span className="hidden sm:inline">Walk</span>
           </button>
         )}
         <div className="hidden overflow-hidden rounded-full border-2 border-ink sm:flex">

@@ -16,18 +16,20 @@ export type Quality = {
   envRes: number
   /** texture anisotropy */
   aniso: number
-  /** floating sensor gauges */
+  /** floating sensor gauges that may be on screen at once */
   gauges: number
-  /** particles per effect */
+  /** how much water, rain and spray is drawn (100 = the full effect) */
   particles: number
-  /** how many plants get their own geometry instead of an instanced blob */
+  /** at most this many plants are drawn leaf by leaf; the rest are stand-in silhouettes */
   detail: number
+  /** a plant has to look this many pixels tall before it earns its own leaves */
+  detailPx: number
 }
 
 export const QUALITY: Record<Tier, Quality> = {
-  low: { dpr: 1, shadows: false, envRes: 32, aniso: 1, gauges: 4, particles: 24, detail: 6 },
-  balanced: { dpr: [1, 1.5], shadows: true, envRes: 128, aniso: 4, gauges: 12, particles: 64, detail: 16 },
-  high: { dpr: [1, 2], shadows: true, envRes: 256, aniso: 8, gauges: 40, particles: 160, detail: 64 },
+  low: { dpr: 1, shadows: false, envRes: 32, aniso: 1, gauges: 6, particles: 40, detail: 300, detailPx: 12 },
+  balanced: { dpr: [1, 1.5], shadows: true, envRes: 128, aniso: 4, gauges: 16, particles: 96, detail: 900, detailPx: 9 },
+  high: { dpr: [1, 2], shadows: true, envRes: 256, aniso: 8, gauges: 40, particles: 160, detail: 2000, detailPx: 6 },
 }
 
 const KEY = 'rootwire:quality'

@@ -5,6 +5,7 @@ import { memo, useMemo, useRef, useState } from 'react'
 import type { Gauge } from '@/engine/types'
 import { sizeOf, worldPos } from '@/lib/layout'
 import { usePlay } from '@/lib/play'
+import { QUALITY, useQuality } from '@/lib/quality'
 import type { Garden, Item } from '@/model/garden'
 
 const TONE = {
@@ -80,7 +81,8 @@ export function Gauges({ g }: { g: Garden }) {
     let next = '*'
     if (far > span * 2.6 + 9) next = ''
     else {
-      const max = phone ? 5 : 16
+      // the tier decides how many readings may float on screen at once
+      const max = phone ? Math.min(5, QUALITY[useQuality.getState().tier].gauges) : QUALITY[useQuality.getState().tier].gauges
       const ranked = [...spots.entries()].map(([id, p]) => ({ id, d: Math.hypot(camera.position.x - p[0], camera.position.y - p[1], camera.position.z - p[2]) })).sort((a, b) => a.d - b.d)
       next = ranked.length > max ? ranked.slice(0, max).map((r) => r.id).sort().join(',') : '*'
     }

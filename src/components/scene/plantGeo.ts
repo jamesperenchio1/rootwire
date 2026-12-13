@@ -452,8 +452,60 @@ export function plantGeometry(p: Plant) {
   return g
 }
 
+/* ------------------------------------------------------------------ far away */
+
+/** the average colour of a plant's foliage, so the far-away stand-in is the same green */
+function meanColor(g: THREE.BufferGeometry): THREE.Color {
+  const attr = g.attributes.color
+  const out = new THREE.Color(0.25, 0.45, 0.2)
+  if (!attr) return out
+  let r = 0
+  let gr = 0
+  let b = 0
+  const n = attr.count
+  if (!n) return out
+  for (let i = 0; i < n; i++) {
+    r += attr.getX(i)
+    gr += attr.getY(i)
+    b += attr.getZ(i)
+  }
+  return out.setRGB(r / n, gr / n, b / n)
+}
+
+const standIns = new Map<string, THREE.BufferGeometry>()
+/**
+ * What a plant looks like when it is only a dozen pixels tall: one 20-triangle blob the size of
+ * the plant, in its foliage colour. Past that size the leaves are smaller than a pixel and all
+ * that survives is the silhouette, so this is what keeps a 6,000-plant farm at a few draw calls
+ * instead of a few thousand. The pick proxy is the same shape, so what you see is what you tap.
+ */
+export function plantStandIn(p: Plant): THREE.BufferGeometry {
+  let g = standIns.get(p.id)
+  if (g) return g
+  const full = plantGeometry(p)
+  full.computeBoundingBox()
+  const bb = full.boundingBox ?? new THREE.Box3(new THREE.Vector3(-0.1, 0, -0.1), new THREE.Vector3(0.1, 0.2, 0.1))
+  const w = Math.max(0.04, bb.max.x - bb.min.x)
+  const h = Math.max(0.04, bb.max.y - bb.min.y)
+  const d = Math.max(0.04, bb.max.z - bb.min.z)
+  const blob = new THREE.IcosahedronGeometry(0.5, 0)
+  blob.scale(w, h, d)
+  blob.translate(0, h / 2, 0)
+  g = paint(blob, meanColor(full))
+  g.computeBoundingSphere()
+  standIns.set(p.id, g)
+  return g
+}
+
 let mat: THREE.MeshStandardMaterial | undefined
 export function plantMaterial() {
   if (!mat) mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide })
   return mat
+}
+
+let pickMat: THREE.MeshBasicMaterial | undefined
+/** the material of the invisible pick boxes: never drawn, still hit by a ray */
+export function plantPickMaterial() {
+  if (!pickMat) pickMat = new THREE.MeshBasicMaterial({ visible: false })
+  return pickMat
 }

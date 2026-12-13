@@ -16,12 +16,15 @@ import type { ItemState } from '@/engine/types'
 import { growthScale } from '@/lib/grow'
 import { plantSurface, sizeOf, worldPos } from '@/lib/layout'
 import { usePlay } from '@/lib/play'
+import { QUALITY, useQuality } from '@/lib/quality'
 import { useGarden } from '@/lib/store'
 import type { Garden, Item, Pipe } from '@/model/garden'
 import { pipeCurve } from './Pipes'
 import { plantMaterial } from './plantGeo'
 
 const noRay = () => null
+/** how much water, rain and spray this tier can afford (1 = the full effect) */
+const scaleOf = (particles: number) => particles / 160
 const Y = new THREE.Vector3(0, 1, 0)
 const dummy = new THREE.Object3D()
 const clamp = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x))
@@ -54,7 +57,8 @@ export const stateOf = (id: string): ItemState | undefined => usePlay.getState()
 /** the glowing dashes that ride on top of a pipe, moving the way the water goes */
 function Flow({ pipe, curve, len, r }: { pipe: Pipe; curve: THREE.CatmullRomCurve3; len: number; r: number }) {
   const ref = useRef<THREE.InstancedMesh>(null)
-  const n = clamp(Math.floor(len / 0.16), 2, 150)
+  const particles = useQuality((s) => QUALITY[s.tier].particles)
+  const n = clamp(Math.floor((len / 0.16) * scaleOf(particles)), 2, 150)
   const table = useMemo(() => {
     const N = Math.max(8, Math.ceil(len / 0.05))
     const pos = new Float32Array((N + 1) * 3)
@@ -161,7 +165,8 @@ function Drips({ curve, len, pipeId, spacing, r }: { curve: THREE.CatmullRomCurv
 /** water thrown out of an open end: a hose sputtering, or a sprinkler spraying round */
 function Spout({ at, dir, kind, pipeId }: { at: THREE.Vector3; dir: THREE.Vector3; kind: 'hose' | 'sprinkler'; pipeId: string }) {
   const ref = useRef<THREE.InstancedMesh>(null)
-  const N = kind === 'sprinkler' ? 90 : 46
+  const particles = useQuality((s) => QUALITY[s.tier].particles)
+  const N = Math.max(8, Math.round((kind === 'sprinkler' ? 90 : 46) * scaleOf(particles)))
   const base = useMemo(() => Math.atan2(dir.x, dir.z), [dir])
   useFrame(() => {
     const m = ref.current
@@ -619,7 +624,8 @@ export function SimSun({ g }: { g: Garden }) {
 
 /** rain falling over the plot while it rains */
 export function Rain({ g }: { g: Garden }) {
-  const MAX = typeof window !== 'undefined' && window.innerWidth < 768 ? 700 : 1800
+  const particles = useQuality((s) => QUALITY[s.tier].particles)
+  const MAX = Math.max(120, Math.round((typeof window !== 'undefined' && window.innerWidth < 768 ? 700 : 1800) * scaleOf(particles)))
   const cam = useThree((s) => s.camera)
   const lines = useRef<THREE.LineSegments>(null)
   const geo = useMemo(() => {

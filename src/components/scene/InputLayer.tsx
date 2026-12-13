@@ -19,6 +19,7 @@ import { rootsOf } from '@/lib/input/clipboard'
 import { useGarden } from '@/lib/store'
 import { useWalk } from '@/lib/walk'
 import type { Garden, Item } from '@/model/garden'
+import { itemIdOf, pipeIdOf } from './pick'
 
 const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
 const v3 = new THREE.Vector3()
@@ -269,12 +270,11 @@ export function pickAt(scene: THREE.Object3D, camera: THREE.Camera, rect: DOMRec
   const hits = ray.intersectObjects(scene.children, true)
   for (const h of hits) {
     if (h.object.type === 'Line2' || !(h.object as THREE.Mesh).isMesh) continue
-    let o: THREE.Object3D | null = h.object
-    while (o) {
-      if (o.userData?.itemId) return { kind: 'item', id: o.userData.itemId as string }
-      if (o.userData?.pipeId) return { kind: 'pipe', id: o.userData.pipeId as string }
-      o = o.parent
-    }
+    // instanced plants: the hit carries the instance, the mesh carries the id per instance
+    const id = itemIdOf(h.object, h.instanceId)
+    if (id) return { kind: 'item', id }
+    const pipe = pipeIdOf(h.object)
+    if (pipe) return { kind: 'pipe', id: pipe }
     return { kind: 'ground' }
   }
   return { kind: 'ground' }

@@ -1,10 +1,36 @@
 'use client'
 import { Edges, RoundedBox } from '@react-three/drei'
-import { useMemo } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { usePbr } from './materials'
 
 const D = THREE.DoubleSide
+
+/** one 1 m box, scaled per instance: fences, greenhouse frames and towers are all rows of boxes */
+const UNIT = new THREE.BoxGeometry(1, 1, 1)
+const _m = new THREE.Matrix4()
+const _q = new THREE.Quaternion()
+const _p = new THREE.Vector3()
+const _s = new THREE.Vector3()
+
+/** a row of boxes as one instanced draw instead of one per slat */
+function Slats({ boxes, material, castShadow, receiveShadow }: { boxes: [number, number, number, number, number, number][]; material: THREE.Material; castShadow?: boolean; receiveShadow?: boolean }) {
+  const ref = useRef<THREE.InstancedMesh>(null)
+  useLayoutEffect(() => {
+    const m = ref.current
+    if (!m) return
+    for (let i = 0; i < boxes.length; i++) {
+      const b = boxes[i] as [number, number, number, number, number, number]
+      _p.set(b[0], b[1], b[2])
+      _s.set(b[3], b[4], b[5])
+      _m.compose(_p, _q.identity(), _s)
+      m.setMatrixAt(i, _m)
+    }
+    m.instanceMatrix.needsUpdate = true
+    m.computeBoundingSphere()
+  }, [boxes])
+  return <instancedMesh ref={ref} args={[UNIT, material, boxes.length]} castShadow={castShadow} receiveShadow={receiveShadow} />
+}
 
 function lookColor(look: string | undefined, fallback: string) {
   const m: Record<string, string> = {
@@ -258,35 +284,30 @@ function Greenhouse({ w, d, h, look }: { w: number; d: number; h: number; look?:
     out.push([0, wallH, d / 2, w, 0.04, 0.04], [0, wallH, -d / 2, w, 0.04, 0.04], [w / 2, wallH, 0, 0.04, 0.04, d], [-w / 2, wallH, 0, 0.04, 0.04, d], [0, h, 0, w, 0.04, 0.04])
     return out
   }, [w, d, h, wallH])
+  const frameMat = useMemo(() => new THREE.MeshStandardMaterial({ color: frame, metalness: 0.6, roughness: 0.4 }), [frame])
+  const glassMat = useMemo(() => new THREE.MeshPhysicalMaterial({ color: '#DDEFF5', transparent: true, opacity: 0.16, roughness: 0.05, side: D, depthWrite: false }), [])
+  useEffect(() => () => {
+    frameMat.dispose()
+    glassMat.dispose()
+  }, [frameMat, glassMat])
   const roofLen = Math.hypot(d / 2, h - wallH)
   const roofAng = Math.atan2(h - wallH, d / 2)
-  const glass = (
-    <meshPhysicalMaterial color="#DDEFF5" transparent opacity={0.16} roughness={0.05} side={D} depthWrite={false} />
-  )
   return (
     <group>
-      {bars.map(([x, y, z, bw, bh, bd], i) => (
-        <mesh key={i} position={[x, y, z]} castShadow>
-          <boxGeometry args={[bw, bh, bd]} />
-          <meshStandardMaterial color={frame} metalness={0.6} roughness={0.4} />
-        </mesh>
-      ))}
+      <Slats boxes={bars} material={frameMat} castShadow />
       {[d / 2, -d / 2].map((z) => (
-        <mesh key={z} position={[0, wallH / 2, z]}>
+        <mesh key={z} position={[0, wallH / 2, z]} material={glassMat}>
           <planeGeometry args={[w, wallH]} />
-          {glass}
         </mesh>
       ))}
       {[w / 2, -w / 2].map((x) => (
-        <mesh key={x} position={[x, wallH / 2, 0]} rotation-y={Math.PI / 2}>
+        <mesh key={x} position={[x, wallH / 2, 0]} rotation-y={Math.PI / 2} material={glassMat}>
           <planeGeometry args={[d, wallH]} />
-          {glass}
         </mesh>
       ))}
       {[1, -1].map((s) => (
-        <mesh key={s} position={[0, wallH + (h - wallH) / 2, (s * d) / 4]} rotation-x={s > 0 ? -(Math.PI / 2 - roofAng) : Math.PI / 2 - roofAng}>
+        <mesh key={s} position={[0, wallH + (h - wallH) / 2, (s * d) / 4]} rotation-x={s > 0 ? -(Math.PI / 2 - roofAng) : Math.PI / 2 - roofAng} material={glassMat}>
           <planeGeometry args={[w, roofLen]} />
-          {glass}
         </mesh>
       ))}
     </group>
@@ -343,25 +364,14 @@ function Path({ w, d, look }: { w: number; d: number; look?: string }) {
 function Fence({ w, h, look }: { w: number; h: number; look?: string }) {
   const mat = usePbr('wood', [1, 2], { tint: look === 'dark' ? '#5A4030' : '#ffffff' })
   const n = Math.max(4, Math.round(w / 0.12))
-  return (
-    <group>
-      {Array.from({ length: n }, (_, i) => (
-        <mesh key={i} position={[-w / 2 + (i + 0.5) * (w / n), h / 2, 0]} castShadow receiveShadow material={mat}>
-          <boxGeometry args={[w / n - 0.012, h, 0.02]} />
-        </mesh>
-      ))}
-      {[0.2, h - 0.2].map((y) => (
-        <mesh key={y} position={[0, y, -0.025]} castShadow material={mat}>
-          <boxGeometry args={[w, 0.07, 0.03]} />
-        </mesh>
-      ))}
-      {[-w / 2, w / 2].map((x) => (
-        <mesh key={x} position={[x, h / 2 + 0.05, -0.03]} castShadow material={mat}>
-          <boxGeometry args={[0.08, h + 0.1, 0.08]} />
-        </mesh>
-      ))}
-    </group>
-  )
+  const boxes = useMemo(() => {
+    const out: [number, number, number, number, number, number][] = []
+    for (let i = 0; i < n; i++) out.push([-w / 2 + (i + 0.5) * (w / n), h / 2, 0, w / n - 0.012, h, 0.02])
+    for (const y of [0.2, h - 0.2]) out.push([0, y, -0.025, w, 0.07, 0.03])
+    for (const x of [-w / 2, w / 2]) out.push([x, h / 2 + 0.05, -0.03, 0.08, h + 0.1, 0.08])
+    return out
+  }, [w, h, n])
+  return <Slats boxes={boxes} material={mat} castShadow receiveShadow />
 }
 
 function Bench({ w, d, h, look }: { w: number; d: number; h: number; look?: string }) {

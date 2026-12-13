@@ -228,7 +228,7 @@ export function PlayBar() {
   const seg = (on: boolean) => `min-h-10 px-2 text-[11px] font-bold whitespace-nowrap sm:min-h-0 sm:px-2.5 sm:py-1 sm:text-xs ${on ? 'bg-ink text-paper' : 'bg-white hover:bg-sprout/40'}`
   return (
     // phone: under the top bar (the bottom is taken by the rail and the sheets); desktop: bottom centre, feed above the bar
-    <div className={`pointer-events-none fixed inset-x-0 top-[4.3rem] z-30 flex flex-col-reverse items-center gap-2 px-2 md:top-auto md:bottom-3 md:flex-col ${busy ? 'max-md:hidden' : ''}`} data-testid="play-dock" style={brain ? { right: 'min(840px, 66vw)' } : undefined}>
+    <div className={`pointer-events-none fixed inset-x-0 top-[7.5rem] z-30 flex flex-col-reverse items-center gap-2 px-2 md:top-auto md:bottom-3 md:flex-col ${busy ? 'max-md:hidden' : ''}`} data-testid="play-dock" style={brain ? { right: 'min(840px, 66vw)' } : undefined}>
       {live && <EventFeed />}
       <div className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1.5 rounded-3xl border-2 border-ink bg-paper px-2 py-1.5 shadow-[var(--shadow-tile)]">
         <button
