@@ -35,6 +35,8 @@ type Controls = { enabled: boolean; target: THREE.Vector3; update: () => void } 
 /** radians of turn per pixel of mouse (or finger) travel */
 const SENS = 0.0026
 /** how far the thumb stick has to travel for full speed, page pixels */
+/** radians a second the on-screen turn and look buttons rotate the head */
+const PAD_TURN = 1.8
 const STICK_R = 56
 /** the eye-level lens; the planning camera uses 45 */
 const WALK_FOV = 58
@@ -323,11 +325,11 @@ function WalkRig() {
       const keyY = (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 1 : 0)
       const up = (k.has(' ') || k.has('q') ? 1 : 0) - (k.has('control') || k.has('z') ? 1 : 0)
       const input = {
-        fwd: clamp(keyY + -stickY, -1, 1),
-        side: clamp(keyX + stickX, -1, 1),
+        fwd: clamp(keyY + -stickY + st.pad.fwd, -1, 1),
+        side: clamp(keyX + stickX + st.pad.side, -1, 1),
         up,
-        lookX: look.current.x * SENS,
-        lookY: look.current.y * SENS,
+        lookX: look.current.x * SENS + st.pad.turn * PAD_TURN * dt,
+        lookY: look.current.y * SENS + st.pad.tilt * PAD_TURN * 0.6 * dt,
         run: k.has('shift'),
         noclip: st.noclip,
       }
