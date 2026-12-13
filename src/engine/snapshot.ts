@@ -3,7 +3,22 @@ import { getSmart } from '@/catalog/smart'
 import { readSensor, sensorChannels } from './electronics'
 import { clockLabel, dateLabel } from './events'
 import { moisturePct } from './soil'
-import type { Gauge, ItemState, Snapshot, World } from './types'
+import { type Chem, ppmOf, NUTRIENTS } from './hydro/chem'
+import type { Gauge, ItemState, Snapshot, WaterReport, World } from './types'
+
+const reportOf = (c: Chem | undefined): WaterReport | undefined =>
+  c
+    ? {
+        ppm: Object.fromEntries(NUTRIENTS.map((n) => [n, r2(ppmOf(c, n))])),
+        no3: r1(c.ions.NO3),
+        nh4: r1(c.ions.NH4),
+        alkMgL: Math.round(c.alk * 50.04),
+        h2o2: r1(c.h2o2),
+        pathogen: r2(c.pathogen),
+        algae: r2(c.algae),
+        benefic: r2(c.benefic),
+      }
+    : undefined
 
 /** a stable 0..1 from an id */
 function jitter(id: string): number {
@@ -24,12 +39,12 @@ export function makeSnapshot(w: World, o: { speed: number; running: boolean; sin
   for (const c of w.containers) {
     if (c.virtual) continue
     if (c.kind === 'soil') set(c.id, { moisture: r1(moisturePct(c)), waterL: r1(c.waterL - c.wiltL), ppfd: Math.round(c.ppfd), puddleL: c.puddleL > 0.05 ? r1(c.puddleL) : undefined })
-    else if (c.hydro === 'bucket') set(c.id, { level: r2(c.volumeL / c.capacityL), volumeL: r1(c.volumeL), ec: r2(c.ec), ph: r2(c.ph), tempC: r1(c.tempC), doMgL: r1(c.doMgL), ppfd: Math.round(c.ppfd) })
+    else if (c.hydro === 'bucket') set(c.id, { level: r2(c.volumeL / c.capacityL), volumeL: r1(c.volumeL), ec: r2(c.ec), ph: r2(c.ph), tempC: r1(c.tempC), doMgL: r1(c.doMgL), ppfd: Math.round(c.ppfd), water: reportOf(c.chem) })
     else set(c.id, { ec: r2(c.ec), ph: r2(c.ph), ppfd: Math.round(c.ppfd), note: c.supply ? undefined : 'No pump is feeding this channel' })
   }
   for (const t of Object.values(w.tanks)) {
     const frac = t.volumeL / t.capacityL
-    set(t.id, { level: r2(frac), volumeL: r1(t.volumeL), ec: r2(t.ec), ph: r2(t.ph), tempC: r1(t.tempC), doMgL: r1(t.doMgL), puddleL: t.puddleL > 0.05 ? r1(t.puddleL) : undefined })
+    set(t.id, { level: r2(frac), volumeL: r1(t.volumeL), ec: r2(t.ec), ph: r2(t.ph), tempC: r1(t.tempC), doMgL: r1(t.doMgL), puddleL: t.puddleL > 0.05 ? r1(t.puddleL) : undefined, water: reportOf(t.chem) })
     gauges.push({ item: t.id, label: t.name, value: Math.round(frac * 100), unit: '%', frac, tone: frac < 0.15 ? 'bad' : frac < 0.3 ? 'low' : 'ok' })
   }
   for (const p of w.plants) {
@@ -46,6 +61,7 @@ export function makeSnapshot(w: World, o: { speed: number; running: boolean; sin
         yieldG,
         dead: p.dead || undefined,
         problem: p.problem,
+        signs: p.signs?.length ? p.signs : undefined,
       }
     }
   }

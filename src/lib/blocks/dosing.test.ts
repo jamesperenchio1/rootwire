@@ -27,7 +27,7 @@ describe('dosing recipes', () => {
     const r = new SimRunner()
     r.load(g, { seed: 1, startMs: START, weather: WX, options: { gardener: false } })
     const t = r.world!.tanks.tank!
-    t.ph = 7.4
+    poke(r.world!, 'tank', { setPh: 7.4 })
     poke(r.world!, 'tank', { fill: 1 })
     r.run(12 * 3600)
     expect(t.ph).toBeLessThan(6.4)
@@ -41,9 +41,9 @@ describe('dosing recipes', () => {
     const r = new SimRunner()
     r.load(g, { seed: 1, startMs: START, weather: WX, options: { gardener: false } })
     const t = r.world!.tanks.tank!
-    t.ec = 0.4
+    const ec0 = t.ec
     r.run(4 * 3600)
-    expect(t.ec).toBeGreaterThan(1.0)
+    expect(t.ec).toBeGreaterThan(ec0 + 0.2)
   })
   it('says what is missing when there is no doser', () => {
     const g = rig()

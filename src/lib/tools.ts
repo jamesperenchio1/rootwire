@@ -9,7 +9,7 @@
  */
 import { create } from 'zustand'
 import { digUp, type Held, plantOut, prune, takeCutting, train } from './care'
-import { DOSE_INFO, type DoseKind } from './dosing'
+import { DOSE_INFO, type DoseKind, dosePours } from './dosing'
 import { pickPlant } from './schedule'
 import { useSim } from './sim'
 import { useGarden } from './store'
@@ -42,9 +42,9 @@ export const TOOLS: ToolDef[] = [
   { id: 'thermometer', name: 'Thermometer', kind: 'meter', does: 'Reads water or air temperature.', spec: '−10–60 °C · ±0.5 °C' },
   { id: 'par-meter', name: 'Light meter (PAR)', kind: 'meter', does: 'Hold it at the canopy to read light.', spec: '0–2000 µmol/m²/s · ±5 %' },
   { id: 'moisture-probe', name: 'Moisture probe', kind: 'meter', does: 'Push it into a bed or pot to read how wet the soil is.', spec: '0–100 % volumetric · ±3 %' },
-  { id: 'bottle-nutrient', name: 'Nutrients A+B', kind: 'bottle', does: 'Pours nutrient concentrate into a tank: raises EC.', spec: '1 L · 2-part concentrate · about +0.7 mS/cm per mL/L' },
-  { id: 'bottle-ph-down', name: 'pH Down', kind: 'bottle', does: 'Pours acid into a tank: lowers pH.', spec: '500 mL · phosphoric acid · about −2 pH per mL/L' },
-  { id: 'bottle-ph-up', name: 'pH Up', kind: 'bottle', does: 'Pours base into a tank: raises pH.', spec: '500 mL · potassium hydroxide · about +2 pH per mL/L' },
+  { id: 'bottle-nutrient', name: 'Nutrients A+B', kind: 'bottle', does: 'Pours nutrient concentrate into a tank: raises EC.', spec: '1 L · 2-part concentrate, half A and half B · adds nitrogen, calcium, phosphorus, potassium' },
+  { id: 'bottle-ph-down', name: 'pH Down', kind: 'bottle', does: 'Pours acid into a tank: lowers pH.', spec: '500 mL · phosphoric acid 25 % · adds phosphorus' },
+  { id: 'bottle-ph-up', name: 'pH Up', kind: 'bottle', does: 'Pours base into a tank: raises pH.', spec: '500 mL · potassium hydroxide, diluted · adds potassium' },
   { id: 'jug', name: 'Water jug', kind: 'bottle', does: 'Tops a tank up with plain water: dilutes EC.', spec: '10 L · plain water' },
   { id: 'scissors', name: 'Pruning scissors', kind: 'tool', does: 'Harvest a ripe plant, or prune a grown one for a bigger crop.', spec: 'Bypass blades · 60 mm cut' },
   { id: 'ties', name: 'Plant ties', kind: 'tool', does: 'Tie a plant to its support so it catches more light.', spec: 'Soft garden twine' },
@@ -282,7 +282,7 @@ export const useTools = create<ToolStore>((set, get) => ({
         useSim.getState().poke(it.id, { topUpL: ml / 1000 })
       } else {
         if (volumeL < 0.5) return say(`${it.label ?? it.thing} is empty: there is nothing to dose.`, true)
-        useSim.getState().poke(it.id, { doseMl: { kind: BOTTLE_KIND[b] as DoseKind, ml } })
+        for (const d of dosePours(BOTTLE_KIND[b] as DoseKind, ml)) useSim.getState().poke(it.id, { dose: d })
       }
       set((s) => ({ ml: { ...s.ml, [b]: Math.max(0, s.ml[b] - ml) } }))
       save(get())

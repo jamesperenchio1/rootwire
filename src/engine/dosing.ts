@@ -4,7 +4,9 @@
  * (and says so once); an empty reservoir takes nothing.
  */
 import { getSmart } from '@/catalog/smart'
-import { doseResult, DOSE_INFO, nearestReservoir } from '@/lib/dosing'
+import { DOSE_INFO, dosePours, nearestReservoir } from '@/lib/dosing'
+import { addProduct } from './hydro/products'
+import { syncMeters } from './hydro/solution'
 import { emit, emitOnce } from './events'
 import type { World } from './types'
 
@@ -48,9 +50,10 @@ export function runDosers(w: World, dt: number): void {
       const ml = sm.dose.mlPerS * d * dt
       const s = (sess[a.item] ??= { ml: 0, ph0: sol.ph, ec0: sol.ec })
       s.ml += ml
-      const r = doseResult(sol, sm.dose.kind, ml)
-      sol.ph = r.ph
-      sol.ec = r.ec
+      if (sol.chem) {
+        for (const d of dosePours(sm.dose.kind, ml)) addProduct(sol.chem, d.product, d.amount, Math.max(1, sol.volumeL))
+        syncMeters(sol, w.zones[w.zoneOf[tid] ?? 0]?.co2ppm ?? 420)
+      }
     } else {
       const s = sess[a.item]
       if (s && sol && tid) {

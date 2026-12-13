@@ -4,6 +4,8 @@
  */
 import type { Solution } from '@/lib/hydraulics'
 import type { Garden, Item } from '@/model/garden'
+import type { Chem } from './hydro/chem'
+import type { Sign } from './hydro/crops'
 import type { Wx, WeatherModel } from './weather'
 
 /* =========================================================================================
@@ -101,6 +103,26 @@ export interface ItemState {
   burnt?: boolean
   /** hydro / tank: a short note */
   note?: string
+  /** reservoir/bucket: ppm of each nutrient, alkalinity, peroxide and the water's health, as a lab test would give */
+  water?: WaterReport
+  /** plant: what a grower sees, worst first (hands-on inspection) */
+  signs?: Sign[]
+}
+
+/** everything a lab strip or a close-up inspection of a reservoir can show */
+export interface WaterReport {
+  /** mg/L of each element (N is NO3-N + NH4-N) */
+  ppm: Record<string, number>
+  /** nitrogen forms, mg/L as N */
+  no3: number
+  nh4: number
+  /** alkalinity as mg/L CaCO3 (what a test kit reports) */
+  alkMgL: number
+  h2o2: number
+  /** 0..1: root pathogen load, algae, beneficial microbes */
+  pathogen: number
+  algae: number
+  benefic: number
 }
 
 export type SensorFault = 'stuck' | 'dead' | 'drift' | 'noisy'
@@ -176,6 +198,8 @@ export interface Zone {
   heatW: number
   /** air moved out by running fans this step, m3/h */
   fanM3h?: number
+  /** CO2 in the air, ppm (undefined: outdoor 420, a room 550) */
+  co2ppm?: number
 }
 
 export interface Container {
@@ -199,6 +223,8 @@ export interface Container {
   ph: number
   tempC: number
   doMgL: number
+  /** what is dissolved in the water (hydro bucket). NFT channels read the tank that feeds them. */
+  chem?: Chem
   /** NFT: the tank that feeds it (when plumbed) */
   supply?: string
   /** sim seconds since water last flowed into it (recirculating hydro) */
@@ -236,6 +262,8 @@ export interface Tank {
   ph: number
   tempC: number
   doMgL: number
+  /** what is dissolved in the water (hydro systems); plain water tanks carry the tap profile */
+  chem?: Chem
   zone: number
   low: boolean
   empty: boolean
@@ -261,7 +289,13 @@ export interface PlantState {
   /** fresh grams standing on one plant of this cohort; saturates at the catalogue yield */
   harvestG: number
   stage: string
-  stress: { temp: number; water: number; light: number; ec: number; ph: number; root: number }
+  stress: { temp: number; water: number; light: number; ec: number; ph: number; root: number; nut: number }
+  /** hydroponic crops: how well fed the tissue is per nutrient, 0 = starved, 1 = fine (lags the water by a day or two) */
+  tissue?: Record<string, number>
+  /** what a grower would see on the leaves and roots right now, worst first */
+  signs?: Sign[]
+  /** root rot severity from the water, 0..1 */
+  rot?: number
   health: number
   droughtS: number
   wilt: number
@@ -439,6 +473,8 @@ export interface World {
   itemFlow: Record<string, number>
   /** plant update accumulator, seconds */
   plantAcc: number
+  /** fresh grams of roots standing in each body of solution (tank or bucket id), recomputed with the plants */
+  rootG: Record<string, number>
   /** run sessions for the "pump ran 12 s" events */
   sessions: Record<string, RunSession>
   /** emulated boards (real code mode). Left out = the rule runner drives everything */
@@ -496,6 +532,8 @@ export interface SimOptions {
   gardenerHour: number
   /** noise on sensor readings (1 = typical) */
   noise: number
+  /** the water from the tap, see WATERS in hydro/products.ts */
+  tapWater: string
 }
 
-export const DEFAULT_OPTIONS: SimOptions = { gardener: true, gardenerHour: 7, noise: 1 }
+export const DEFAULT_OPTIONS: SimOptions = { gardener: true, gardenerHour: 7, noise: 1, tapWater: 'tap' }
