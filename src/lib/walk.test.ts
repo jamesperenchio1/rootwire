@@ -1,3 +1,4 @@
+import { useCloseUp } from './closeup'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { newGarden, type Garden, type Item } from '@/model/garden'
 import {
@@ -295,16 +296,11 @@ describe('the walk store', () => {
     expect(useWalk.getState().on).toBe(true)
   })
 
-  it('remembers where it stood so a close-up can be undone', () => {
-    useWalk.getState().enter()
-    const stand = { x: 1, y: EYE, z: 2, yaw: 0.4, pitch: 0 }
-    useWalk.getState().setPose(stand)
+  it('opens the flat close-up panel for a part and closes it again', () => {
     useWalk.getState().focusOn('barrel')
-    expect(useWalk.getState().focus).toBe('barrel')
-    useWalk.getState().setPose({ ...stand, x: 9 })
+    expect(useCloseUp.getState().id).toBe('barrel')
     useWalk.getState().focusOn(undefined)
-    expect(useWalk.getState().focus).toBeUndefined()
-    expect(useWalk.getState().pose).toEqual(stand)
+    expect(useCloseUp.getState().id).toBeUndefined()
   })
 
   it('turns a held key into a pose over several frames', () => {

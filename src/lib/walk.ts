@@ -506,13 +506,6 @@ export const useWalk = create<WalkStore>((set, get) => ({
   focusOn: (id) => {
     // inspecting a part opens its flat close-up panel; the orbit camera below is kept only for the 3D walk rig
     useCloseUp.getState().open(id)
-    return
-    if (!id) {
-      const back = get().back
-      set({ focus: undefined, back: undefined, ...(back ? { pose: back } : {}) })
-      return
-    }
-    set({ focus: id, angle: get().focus === id ? get().angle : 'angle', back: get().on ? get().pose : undefined })
   },
 }))
 
