@@ -64,12 +64,20 @@ export function loadOpts(startMs?: number): LoadOptions {
 let loaded: Garden | undefined
 export const loadedGarden = () => loaded
 
+/** does the running world still match this garden? Renaming it or changing game bookkeeping needs no rebuild. */
+export function sameWorld(a: Garden | undefined, b: Garden | undefined): boolean {
+  if (a === b) return true
+  if (!a || !b) return false
+  return a.items === b.items && a.pipes === b.pipes && a.wires === b.wires && a.program === b.program && a.soil === b.soil && a.watering === b.watering && a.size === b.size && a.kind === b.kind && a.place === b.place
+}
+
 /**
  * Load the garden into the sim. A garden in code mode first gets its boards' programs ready (the Uno sketch is compiled in
  * the browser); boards that cannot run real code are left to the rule runner and the notes say why.
  */
-async function loadGarden(g: Garden, startMs?: number) {
+async function loadGarden(g: Garden, startMs?: number, carry?: boolean) {
   const o = loadOpts(startMs)
+  if (carry) o.carry = true
   if (g.program.mode === 'code') {
     usePlay.setState({ emuBusy: true })
     try {
@@ -116,14 +124,14 @@ export function reloadSim() {
   const speed = sim.speed
   loaded = g
   if (g.program.mode === 'code') {
-    void loadGarden(g, snap.time).then((ok) => {
+    void loadGarden(g, snap.time, true).then((ok) => {
       if (!ok) return
       if (wasRunning) useSim.getState().play(speed)
       else useSim.getState().setSpeed(speed)
     })
     return
   }
-  void loadGarden(g, snap.time)
+  void loadGarden(g, snap.time, true)
   if (wasRunning) sim.play(speed)
   else sim.setSpeed(speed)
 }
