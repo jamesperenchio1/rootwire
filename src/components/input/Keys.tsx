@@ -24,6 +24,9 @@ const TAB_KEYS: Record<string, Tab> = { p: 'plants', b: 'beds', h: 'hydro', i: '
 const TAB_ORDER: Tab[] = ['plants', 'beds', 'hydro', 'water', 'structures', 'smart', 'today']
 const ARROWS: Record<string, [number, number]> = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }
 
+/** the rail is a sheet on phones, so Esc has to close it first there */
+const phone = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches
+
 /** is the key going to a text box, a Blockly field or something else that wants the keyboard */
 export function isTyping(t: EventTarget | null) {
   const el = t as HTMLElement | null
@@ -62,6 +65,9 @@ export function useInputKeys() {
         if (s.placing) return void s.place(undefined)
         if (s.selectedPipe) return void s.selectPipe(undefined)
         if (ui.info) return void ui.setInfo(undefined)
+        // the left rail is a panel, not a dialog: on a computer Esc drops the selection first and
+        // only closes the panel on the next press; on a phone the panel is a sheet, so it goes first
+        if (s.selection.length && !phone()) return void s.select(undefined)
         if (s.tab) return void s.openTab(s.tab)
         if (s.selection.length) return void s.select(undefined)
         return

@@ -58,7 +58,8 @@ async function run(label, viewport, touch) {
   L.check(ps[0].from.item !== f0, 'flip swaps the ends')
   await page.getByRole('button', { name: /Flip direction/ }).click()
 
-  // retype to hose
+  // retype to hose (the bore picker lives in a collapsed section now)
+  await page.locator('summary', { hasText: 'Pipe type and bore' }).click()
   await page.getByRole('button', { name: /Garden hose/i }).first().click()
   ps = await pipes()
   L.check(/hose/.test(ps[0].kind), 'retyped to a hose (' + ps[0].kind + ')')
