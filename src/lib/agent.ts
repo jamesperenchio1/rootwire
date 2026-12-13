@@ -17,7 +17,9 @@ import { applyKit } from './kits'
 import { clampToPlot, fillContainer, removeItem, sizeOf, worldPos } from './layout'
 import { freeGroundNear, itemsFor, validSpots } from './mount'
 import { connectPipe } from './pipes'
+import { getQuickStart, QUICKSTARTS } from './quickstart'
 import { type Training, tiePlants } from './support'
+import { buildTent, TENT_METHODS, type TentConfig, tentDefaults, tentFit, tentSpot } from './tent'
 import { validateGarden } from './validate'
 import { autowireGarden } from './wiring/apply'
 import { isBoardItem } from './wiring/circuit'
@@ -33,6 +35,9 @@ export type Action =
   | { type: 'ADD_PLANT'; plantId: string; target?: string }
   | { type: 'ADD_TRELLIS'; target?: string; net?: boolean; training?: Training }
   | { type: 'AUTOMATE_WATERING'; target: string }
+  | { type: 'BUILD_TENT'; config: Partial<TentConfig> }
+  | { type: 'QUICK_START'; id: string }
+  | { type: 'RESIZE_OBJECT'; id: string; w?: number; d?: number; h?: number; scale?: number }
   | { type: 'VALIDATE_SYSTEM' }
 
 export interface ActionResult {
@@ -186,6 +191,37 @@ export function runAction(g: Garden, a: Action): ActionResult {
       const k = applyKit(g, 'auto-water', t.id)
       return { ok: k.ok, say: k.say, added: k.added }
     }
+    case 'BUILD_TENT': {
+      const c = { ...tentDefaults(), ...a.config }
+      const at = tentSpot(g, c)
+      if (!at) return fail(tentFit(c)[0] ?? 'There is no room for that tent in this garden.')
+      const r = buildTent(g, c, at)
+      if (!r.ok) return fail(r.reason ?? 'That tent does not fit.')
+      const bits = [`${c.plants} plant${c.plants === 1 ? '' : 's'}`, `${c.lights} light${c.lights === 1 ? '' : 's'}`, `${c.fans} fan${c.fans === 1 ? '' : 's'}`, TENT_METHODS.find((m) => m.id === c.method)?.label ?? c.method]
+      if (c.trellis) bits.push('a trellis net')
+      if (c.airSensor) bits.push('a climate sensor')
+      return { ok: true, say: `Built a ${c.size} m grow tent with ${bits.join(', ')}, and wired it. ${r.notes.join(' ')}`.trim(), added: r.ids }
+    }
+    case 'QUICK_START': {
+      const q = getQuickStart(a.id)
+      if (!q) return fail('I don’t know that setup.')
+      const r = q.build(g)
+      return { ok: r.ok, say: r.say, added: [] }
+    }
+    case 'RESIZE_OBJECT': {
+      const it = find(g, a.id)
+      if (!it) return fail('I can’t find that anymore.')
+      const t = getThing(it.thing)
+      if (!t?.resizable) return fail(`${label(it)} cannot be resized.`)
+      const sz = sizeOf(it)
+      const k = a.scale ?? 1
+      const max = t.group === 'structures' ? 20 : 5
+      it.w = Math.min(max, Math.max(0.1, a.w ?? sz.w * k))
+      it.d = Math.min(max, Math.max(0.1, a.d ?? sz.d * k))
+      if (a.h || a.scale) it.h = Math.min(max, Math.max(0.1, a.h ?? sz.h * (it.thing === 'tent' ? 1 : k)))
+      clampToPlot(g, it)
+      return { ok: true, say: `${label(it)} is now ${it.w.toFixed(1)} × ${it.d.toFixed(1)} m.`, added: [] }
+    }
     case 'VALIDATE_SYSTEM':
       return { ok: true, say: '', added: [] }
   }
@@ -241,9 +277,17 @@ function referent(ctx: ParseContext, want: string[]): Item | undefined {
 export function parseRequest(text: string, ctx: ParseContext): { actions: Action[]; reply?: string } {
   const t = text.toLowerCase().trim()
   if (!t) return { actions: [] }
+  const sel = ctx.selected ? find(ctx.garden, ctx.selected) : undefined
+  // a whole tent in one sentence: "a 4x4 grow tent with 4 plants, two lights, DWC, a trellis, a fan and sensors"
+  if (/\btent\b/.test(t) && /\b(want|build|make|create|set ?up|add|need|give me|get)\b/.test(t) && !/\b(this|selected)\b.*\btent\b/.test(t)) return { actions: [{ type: 'BUILD_TENT', config: parseTent(t) }] }
+  const quick = QUICKSTARTS.find((q) => t.includes(q.name.toLowerCase()) || (/quick ?start|starter|template/.test(t) && q.id.split('-').every((w) => t.includes(w))))
+  if (quick) return { actions: [{ type: 'QUICK_START', id: quick.id }] }
+  if (/\b(bigger|larger|huge|enormous|smaller|tiny|shrink|grow|enlarge|resize)\b/.test(t) && sel && getThing(sel.thing)?.resizable) {
+    const k = /\b(huge|enormous)\b/.test(t) ? 2 : /\b(smaller|tiny|shrink)\b/.test(t) ? 0.6 : 1.5
+    return { actions: [{ type: 'RESIZE_OBJECT', id: sel.id, scale: k }] }
+  }
   if (/\b(check|validate|verify|is (it|this|my garden) (ok|okay|working|right|valid)|what'?s wrong|any problems)\b/.test(t)) return { actions: [{ type: 'VALIDATE_SYSTEM' }] }
 
-  const sel = ctx.selected ? find(ctx.garden, ctx.selected) : undefined
   if (/\b(delete|remove|get rid of)\b/.test(t) && /\b(this|it|selected)\b/.test(t)) return sel ? { actions: [{ type: 'REMOVE_OBJECT', id: sel.id }] } : { actions: [], reply: 'Select what you want removed first.' }
 
   if (/\b(trellis|net|scrog|climb)/.test(t)) {
@@ -277,4 +321,34 @@ export function parseRequest(text: string, ctx: ParseContext): { actions: Action
     if (pick) return { actions: [{ type: 'ADD_OBJECT', thing: pick, count: countIn(rest), target: sel?.id }] }
   }
   return { actions: [], reply: 'I didn’t catch that. Try “add a pump here”, “two lights in this tent”, “automate watering for this bed”, “add a water tank” or “check my garden”.' }
+}
+
+/** pull a tent setup out of a sentence; anything not mentioned keeps its default */
+export function parseTent(t: string): Partial<TentConfig> {
+  const c: Partial<TentConfig> = {}
+  const dim = t.match(/(\d+(?:\.\d+)?)\s*(?:x|×|by)\s*\d+(?:\.\d+)?\s*(ft|feet|foot|m|metres?|meters?)?/)
+  if (dim) {
+    const n = Number(dim[1])
+    const feet = /ft|feet|foot/.test(dim[2] ?? '') || (!dim[2] && n >= 2.5)
+    c.size = Math.round((feet ? n * 0.3048 : n) * 10) / 10
+  }
+  const num = (re: RegExp) => {
+    const m = t.match(re)
+    return m ? countIn(m[1] ?? '') : undefined
+  }
+  const plants = num(/\b(\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:\w+\s+)?(?:plants?|buckets?|pots?)\b/)
+  if (plants) c.plants = plants
+  const lights = num(/\b(\d+|a|an|one|two|three|four|five|six)\s+(?:\w+\s+)?(?:lights?|lamps?)\b/)
+  if (lights !== undefined) c.lights = lights
+  const fans = num(/\b(\d+|a|an|one|two|three|four)\s+(?:\w+\s+)?fans?\b/)
+  if (fans !== undefined) c.fans = fans
+  if (/\bno fans?\b/.test(t)) c.fans = 0
+  if (/\bdwc|deep water|water culture\b/.test(t)) c.method = 'dwc'
+  if (/\bbato|dutch\b/.test(t)) c.method = 'dutch-bucket'
+  if (/\bsoil|pots? of soil\b/.test(t)) c.method = 'soil-container'
+  if (/\bkratky\b/.test(t)) c.method = 'kratky'
+  if (/\btrellis|net\b|scrog/.test(t)) c.trellis = true
+  if (/\b(temperature|humidity|climate|sensors?)\b/.test(t)) c.airSensor = true
+  if (/\b(water level|level sensor)\b/.test(t)) c.waterSensor = true
+  return c
 }

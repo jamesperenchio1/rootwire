@@ -30,6 +30,7 @@ import {
 } from '@/lib/irrigation'
 import { type KitId, kitsFor, applyKit } from '@/lib/kits'
 import { fillContainer, removeItem, sizeOf, snap, tankLitres } from '@/lib/layout'
+import { PlantStatus } from './PlantStatus'
 import { canHouse } from '@/lib/domain'
 import { needsSupport, supportProblem, TRAININGS, tieOne, type Training, untiePlant } from '@/lib/support'
 import { addToBox, boxContents, boxInterior, fitsInBox, takeOutOfBox } from '@/lib/mount'
@@ -248,6 +249,7 @@ export function Inspector({ onInfo }: { onInfo: (id: string) => void }) {
         </div>
         <PlantHarvest it={it} p={p} />
         <PlantSupport it={it} />
+        <PlantStatus it={it} />
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-semibold">Planted on</span>
           <input

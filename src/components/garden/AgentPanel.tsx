@@ -14,7 +14,7 @@ interface Msg {
   undoable?: boolean
 }
 
-const IDEAS = ['Check my garden', 'Add a water tank', 'Put a pump here', 'Two lights in this tent', 'Automate watering for this bed']
+const IDEAS = ['Check my garden', 'Build a 4x4 grow tent with 4 plants and two lights', 'Put a pump here', 'Two lights in this tent', 'Automate watering for this bed', 'Add a trellis', 'Make this tent huge']
 
 export function AgentButton() {
   const [open, setOpen] = useState(false)

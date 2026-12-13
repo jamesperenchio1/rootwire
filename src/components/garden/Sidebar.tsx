@@ -23,6 +23,7 @@ import { SHORTCUTS, titled } from '@/lib/input/keymap'
 import { type Tab, useGarden } from '@/lib/store'
 import { useThumbs } from '@/lib/thumbs'
 import { HydroBuildCard } from './HydroPanel'
+import { QuickStartCard } from './QuickStartCard'
 import { TentBuildCard } from './TentPanel'
 import { Today } from './Today'
 
@@ -147,6 +148,7 @@ function ThingsPanel({ group }: { group: ThingGroup }) {
   const connect = useGarden((s) => s.connect)
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
+      {group === 'beds' && <QuickStartCard />}
       {group === 'hydro' && <HydroBuildCard />}
       {group === 'structures' && <TentBuildCard />}
       <div className="grid auto-rows-max grid-cols-2 gap-2 overflow-y-auto pb-4">

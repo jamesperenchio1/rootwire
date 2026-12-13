@@ -67,4 +67,26 @@ describe('agent: plain requests become real edits', () => {
     runActions(g, [{ type: 'REMOVE_OBJECT', id: 'bed' }])
     expect(g.items.find((i) => i.id === 'bed')).toBeUndefined()
   })
+
+  it('builds a whole tent from one sentence', () => {
+    const g = newGarden('backyard', { w: 12, d: 10 })
+    const text = 'I want a 4x4 grow tent with 4 plants, two lights, a DWC setup, a trellis, a fan, temperature/humidity sensors'
+    const { actions } = parseRequest(text, { garden: g })
+    expect(actions).toHaveLength(1)
+    expect(actions[0]).toMatchObject({ type: 'BUILD_TENT', config: { size: 1.2, plants: 4, lights: 2, fans: 1, method: 'dwc', trellis: true, airSensor: true } })
+    const r = runActions(g, actions)
+    expect(r.ok).toBe(true)
+    const n = (t: string) => g.items.filter((i) => i.thing === t).length
+    expect([n('tent'), n('plant'), n('light-bar'), n('fan-tent'), n('net-trellis')]).toEqual([1, 4, 2, 1, 1])
+    expect(r.say).toMatch(/grow tent/)
+  })
+
+  it('runs a quick start and resizes the selected tent', () => {
+    const g = garden()
+    expect(parseRequest('set up a balcony herb garden', { garden: g }).actions).toEqual([{ type: 'QUICK_START', id: 'herb-balcony' }])
+    const big = parseRequest('make this tent huge', { garden: g, selected: 'tent' }).actions
+    expect(big).toEqual([{ type: 'RESIZE_OBJECT', id: 'tent', scale: 2 }])
+    runActions(g, big)
+    expect(g.items.find((i) => i.id === 'tent')!.w).toBeCloseTo(2.4, 1)
+  })
 })
