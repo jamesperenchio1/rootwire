@@ -100,6 +100,30 @@ export async function renameProject(id: string, name: string, kv: Kv = idbKv): P
   await saveProject({ ...g, name, updatedAt: new Date().toISOString() }, kv)
 }
 
+/** where an earlier "My gardens" switcher parked the gardens you were not editing (one map of id → garden) */
+export const LEGACY_LIBRARY_KEY = 'rootwire:library'
+
+/**
+ * Move gardens parked by the old switcher into the project list, once. A garden already in the list keeps
+ * whichever copy was edited last. Unreadable entries are left out, as `Garden.safeParse` drops them elsewhere.
+ * Returns how many were moved.
+ */
+export async function migrateLegacyLibrary(kv: Kv = idbKv): Promise<number> {
+  const raw = (await kv.get(LEGACY_LIBRARY_KEY).catch(() => undefined)) as Record<string, unknown> | undefined
+  if (!raw || typeof raw !== 'object') return 0
+  let moved = 0
+  for (const v of Object.values(raw)) {
+    const p = Garden.safeParse(v)
+    if (!p.success) continue
+    const have = await openProject(p.data.id, kv)
+    if (have && have.updatedAt >= p.data.updatedAt) continue
+    await saveProject(p.data, kv)
+    moved++
+  }
+  await kv.del(LEGACY_LIBRARY_KEY)
+  return moved
+}
+
 /** a Map-backed store for tests */
 export function memoryKv(): Kv & { data: Map<string, unknown> } {
   const data = new Map<string, unknown>()

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { newGarden } from '@/model/garden'
 import { starterProperty } from './property/starter'
-import { deleteProject, duplicateProject, INDEX_KEY, listProjects, memoryKv, openProject, renameProject, saveProject, summarize, upsert } from './projects'
+import { LEGACY_LIBRARY_KEY, migrateLegacyLibrary, deleteProject, duplicateProject, INDEX_KEY, listProjects, memoryKv, openProject, renameProject, saveProject, summarize, upsert } from './projects'
 
 describe('projects', () => {
   it('saves, lists newest first, opens, renames, duplicates and deletes', async () => {
@@ -39,5 +39,17 @@ describe('projects', () => {
     expect(summarize(starterProperty().garden)).toMatch(/11 rooms · 8 outdoor areas · 30 × 40 m/)
     expect(summarize(newGarden('balcony', { w: 2, d: 1 }))).toBe('2 × 1 m')
     expect(upsert([{ id: 'a', name: 'A', kind: 'x', updatedAt: '1' }], { id: 'a', name: 'B', kind: 'x', updatedAt: '2' })).toHaveLength(1)
+  })
+
+  it('moves gardens parked by the old switcher into the list once, keeping the newer copy', async () => {
+    const kv = memoryKv()
+    const old = { ...newGarden('balcony', { w: 2, d: 1 }), name: 'Parked', updatedAt: '2026-03-01T00:00:00.000Z' }
+    const mine = { ...newGarden('backyard', { w: 8, d: 6 }), name: 'Newer here', updatedAt: '2026-05-01T00:00:00.000Z' }
+    await saveProject(mine, kv)
+    await kv.set(LEGACY_LIBRARY_KEY, { [old.id]: old, [mine.id]: { ...mine, name: 'Stale', updatedAt: '2026-01-01T00:00:00.000Z' }, junk: { nope: 1 } })
+    expect(await migrateLegacyLibrary(kv)).toBe(1)
+    expect((await listProjects(kv)).map((m) => m.name).sort()).toEqual(['Newer here', 'Parked'])
+    expect(kv.data.has(LEGACY_LIBRARY_KEY)).toBe(false)
+    expect(await migrateLegacyLibrary(kv)).toBe(0)
   })
 })

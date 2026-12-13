@@ -2,7 +2,8 @@
 import { CloudIcon, CopyIcon, FolderOpenIcon, PencilSimpleIcon, PlusIcon, TrashIcon, XIcon } from '@phosphor-icons/react'
 import { useCallback, useEffect, useState } from 'react'
 import { useUi } from '@/lib/input/ui'
-import { deleteProject, duplicateProject, listProjects, openProject, type ProjectMeta, renameProject, saveProject } from '@/lib/projects'
+import { createGarden, switchGarden } from '@/lib/library'
+import { deleteProject, duplicateProject, listProjects, type ProjectMeta, renameProject, saveProject } from '@/lib/projects'
 import { useGarden } from '@/lib/store'
 import { fmtWhen, syncReady, useSync } from '@/lib/sync'
 import { KIND_INFO, type GardenKind } from '@/model/garden'
@@ -10,18 +11,11 @@ import { KIND_INFO, type GardenKind } from '@/model/garden'
 const pill = 'flex min-h-9 items-center justify-center gap-1 rounded-full border-2 border-ink px-2.5 text-xs font-semibold disabled:opacity-40'
 const btn = `${pill} bg-white hover:bg-sprout/40`
 
-/** open a stored project in place of the one on screen (the one on screen is saved first) */
+/** open a stored project in place of the one on screen (the one on screen is saved first, and a reload opens the new one) */
 export async function switchTo(id: string): Promise<boolean> {
-  const s = useGarden.getState()
-  if (s.garden?.id === id) return true
-  if (s.garden) await saveProject(s.garden).catch(() => {})
-  const g = await openProject(id)
-  if (!g) {
-    s.say('That project could not be read.', true)
-    return false
-  }
-  s.set(g)
-  return true
+  const ok = await switchGarden(id).catch(() => false)
+  if (!ok) useGarden.getState().say('That project could not be read.', true)
+  return ok
 }
 
 /** every project on this device, plus the ones on the account when signed in */
@@ -59,7 +53,7 @@ export function ProjectList({ onOpen }: { onOpen?: () => void }) {
       {list.length === 0 && <p className="text-sm opacity-70">No projects on this device yet.</p>}
       <ul className="flex flex-col divide-y-2 divide-ink/10 overflow-hidden rounded-[var(--radius-tile)] border-2 border-ink bg-white" data-testid="project-list">
         {list.map((m) => (
-          <li key={m.id} className={`flex flex-wrap items-center gap-2 p-3 ${m.id === current ? 'bg-sprout/30' : ''}`}>
+          <li key={m.id} data-testid={`project-row-${m.id}`} className={`flex flex-wrap items-center gap-2 p-3 ${m.id === current ? 'bg-sprout/30' : ''}`}>
             <div className="min-w-0 flex-1">
               {renaming?.id === m.id ? (
                 <form
@@ -67,8 +61,12 @@ export function ProjectList({ onOpen }: { onOpen?: () => void }) {
                     e.preventDefault()
                     const name = renaming.name.trim()
                     if (!name) return
-                    if (m.id === current) useGarden.getState().edit((d) => void (d.name = name), { label: 'Rename project' })
-                    else await renameProject(m.id, name)
+                    if (m.id === current) {
+                      useGarden.getState().edit((d) => void (d.name = name), { label: 'Rename project' })
+                      // save now rather than waiting for the autosave, so the list shows the new name
+                      const g = useGarden.getState().garden
+                      if (g) await saveProject(g)
+                    } else await renameProject(m.id, name)
                     setRenaming(undefined)
                     refresh()
                   }}
@@ -203,6 +201,14 @@ export function ProjectsSheet() {
             <XIcon size={16} />
           </button>
         </header>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs font-semibold opacity-70">Quick start, empty:</span>
+          {(Object.keys(KIND_INFO) as GardenKind[]).map((k) => (
+            <button key={k} type="button" data-testid={`new-garden-${k}`} className={btn} onClick={() => void createGarden(k).then(close)}>
+              <PlusIcon size={12} weight="bold" /> {KIND_INFO[k].label}
+            </button>
+          ))}
+        </div>
         <ProjectList onOpen={close} />
       </div>
     </div>

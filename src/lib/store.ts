@@ -4,7 +4,7 @@ import { produce } from 'immer'
 import { create } from 'zustand'
 import { Garden, type Item } from '@/model/garden'
 import { reattachPipes } from './pipes'
-import { saveProject } from './projects'
+import { migrateLegacyLibrary, saveProject } from './projects'
 import { pruneDone } from './schedule'
 import { pruneWiring } from './wiring/apply'
 
@@ -129,6 +129,8 @@ export const useGarden = create<State>((set, get) => ({
   closeBrain: () => set({ brain: undefined }),
 
   load: async () => {
+    // gardens parked by the old "My gardens" switcher join the project list (once)
+    await migrateLegacyLibrary().catch(() => 0)
     const raw = await idbGet(KEY).catch(() => undefined)
     const parsed = Garden.safeParse(raw)
     if (parsed.success) {
