@@ -30,6 +30,7 @@ import {
 } from '@/lib/irrigation'
 import { type KitId, kitsFor, applyKit } from '@/lib/kits'
 import { fillContainer, removeItem, sizeOf, snap, tankLitres } from '@/lib/layout'
+import { canHouse } from '@/lib/domain'
 import { addToBox, boxContents, boxInterior, fitsInBox, takeOutOfBox } from '@/lib/mount'
 import { overlapping } from '@/lib/placement'
 import { fmtGrams, pickPlant, waterPlan } from '@/lib/schedule'
@@ -478,8 +479,9 @@ export function Inspector({ onInfo }: { onInfo: (id: string) => void }) {
 }
 
 /**
- * The inside of a weatherproof box: what is in it and what can go in. Any board or module that
- * physically fits the inside (its own size less the walls) can be added, whatever the board is.
+ * The inside of a weatherproof box: what is in it and what can go in. Only electronics belong in it
+ * (boards, relays, power supplies, protection parts) and they must physically fit the inside. A pump,
+ * light or sensor is installed in the garden and wired to the box, never put inside it (`canHouse`).
  */
 const BOX_GROUPS: { id: string; label: string }[] = [
   { id: 'boards', label: 'boards' },
@@ -496,7 +498,7 @@ function BoxInside({ g, box }: { g: Garden; box: Item }) {
   const inside = boxContents(g, box.id)
   const [adding, setAdding] = useState(inside.length === 0)
   const room = boxInterior(box)
-  const options = smartParts.filter((p) => !p.helper && p.role !== 'box' && fitsInBox(box, p.size))
+  const options = smartParts.filter((p) => !p.helper && canHouse(box.thing, p.id) && fitsInBox(box, p.size))
   const board = inside.find((c) => getSmart(c.thing)?.isBoard) ?? inside[0]
   const name = (box.label ?? getSmart(box.thing)?.name ?? 'box').toLowerCase()
 

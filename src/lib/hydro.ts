@@ -341,7 +341,7 @@ const BUILD: Record<HydroShape, Build> = {
     notes: ['Water is pumped to the top and trickles down through the pockets.'],
   },
   dutch: {
-    thing: 'dwc-bucket',
+    thing: 'bato-bucket',
     label: 'Dutch bucket',
     perSite: true,
     pump: 'in-tank',

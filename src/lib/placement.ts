@@ -21,13 +21,13 @@ export interface Preview {
   adds: Item[]
 }
 
-const PASS_THROUGH = new Set(['greenhouse', 'tent'])
+export const PASS_THROUGH = new Set(['greenhouse', 'tent'])
 const isTree = (plantId: string) => {
   const c = getPlant(plantId)?.category
   return c === 'tree' || c === 'tree-fruit' || plantId === 'banana-dwarf'
 }
 
-function footprint(it: Pick<Item, 'x' | 'z' | 'rot'> & { w: number; d: number }) {
+export function footprint(it: Pick<Item, 'x' | 'z' | 'rot'> & { w: number; d: number }) {
   // axis-aligned box of the rotated rectangle
   const c = Math.abs(Math.cos(it.rot))
   const s = Math.abs(Math.sin(it.rot))
