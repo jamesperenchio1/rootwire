@@ -18,7 +18,8 @@ import { ThingModel } from '@/components/scene/ThingModel'
 import { type HydroConfig, hydroGardenItems } from '@/lib/hydro'
 import { plantSurface, sizeOf } from '@/lib/layout'
 import { pipePoints } from '@/lib/pipes'
-import { type Garden, type Item, newGarden, type Pipe } from '@/model/garden'
+import { cablePath } from '@/lib/wiring/route'
+import { type Garden, type Item, newGarden, type Pipe, type Wire } from '@/model/garden'
 
 /** the scene the preview draws: the real build, placed at the origin of a roomy empty plot */
 export function previewGarden(config: HydroConfig): Garden | undefined {
@@ -46,6 +47,20 @@ function PipeTube({ pipe }: { pipe: Pipe }) {
   )
 }
 
+function WireTube({ g, w }: { g: Garden; w: Wire }) {
+  const geo = useMemo(() => {
+    const path = cablePath(g, w)
+    if (!path || path.length < 2) return undefined
+    return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path.map((p) => new THREE.Vector3(p[0], p[1], p[2]))), path.length * 3, 0.004, 5, false)
+  }, [g, w])
+  if (!geo) return null
+  return (
+    <mesh geometry={geo}>
+      <meshStandardMaterial color={w.color} roughness={0.6} />
+    </mesh>
+  )
+}
+
 function Node({ it, g }: { it: Item; g: Garden }) {
   const kids = g.items.filter((c) => c.parent === it.id)
   const sz = sizeOf(it)
@@ -58,7 +73,7 @@ function Node({ it, g }: { it: Item; g: Garden }) {
       ) : smart ? (
         <SmartModel smartId={it.thing} h={it.h} size={sz} />
       ) : (
-        <ThingModel thing={it.thing} w={sz.w} d={sz.d} h={sz.h} look={it.look} />
+        <ThingModel thing={it.thing} w={sz.w} d={sz.d} h={sz.h} look={it.look} see />
       )}
       {kids.filter((c) => getSmart(c.thing)).map((c) => (
         <Node key={c.id} it={c} g={g} />
@@ -78,13 +93,18 @@ function Node({ it, g }: { it: Item; g: Garden }) {
 
 export const HydroPreview3D = memo(function HydroPreview3D({ config }: { config: HydroConfig }) {
   const g = useMemo(() => previewGarden(config), [config])
+  return <GardenPreview3D garden={g} empty="This build does not fit a plot, so there is nothing to show." />
+})
+
+/** orbit view of any scratch garden: the one preview used by the hydro and tent builders */
+export const GardenPreview3D = memo(function GardenPreview3D({ garden: g, empty }: { garden?: Garden; empty: string }) {
   const span = useMemo(() => {
     if (!g) return 2
     let m = 1
     for (const it of g.items) if (!it.parent) m = Math.max(m, Math.abs(it.x) + sizeOf(it).w / 2, Math.abs(it.z) + sizeOf(it).d / 2)
     return m
   }, [g])
-  if (!g) return <div className="flex h-60 items-center justify-center rounded-xl border-2 border-ink bg-white text-xs opacity-70">This build does not fit a plot, so there is nothing to show.</div>
+  if (!g) return <div className="flex h-60 items-center justify-center rounded-xl border-2 border-ink bg-white text-xs opacity-70">{empty}</div>
   const dist = Math.max(2.2, span * 2.4)
   const tops = g.items.filter((i) => !i.parent)
   return (
@@ -104,6 +124,9 @@ export const HydroPreview3D = memo(function HydroPreview3D({ config }: { config:
           ))}
           {g.pipes.map((p) => (
             <PipeTube key={p.id} pipe={p} />
+          ))}
+          {g.wires.map((w) => (
+            <WireTube key={w.id} g={g} w={w} />
           ))}
         </Suspense>
         <OrbitControls makeDefault enablePan={false} minDistance={0.8} maxDistance={dist * 3} maxPolarAngle={Math.PI / 2.05} target={[0, 0.3, 0]} />

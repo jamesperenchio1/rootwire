@@ -46,7 +46,7 @@ const label = (it: Item) => it.label ?? getSmart(it.thing)?.name ?? getThing(it.
 const find = (g: Garden, id?: string) => (id ? g.items.find((i) => i.id === id) : undefined)
 
 /** put `count` smart parts where they belong, preferring the target as their host */
-function putSmart(g: Garden, smartId: string, count: number, target?: Item): { added: string[]; short: string } {
+export function putSmart(g: Garden, smartId: string, count: number, target?: Item): { added: string[]; short: string } {
   const added: string[] = []
   for (let n = 0; n < count; n++) {
     const spots = validSpots(g, smartId)
@@ -60,7 +60,7 @@ function putSmart(g: Garden, smartId: string, count: number, target?: Item): { a
 }
 
 /** wire everything the nearest board looks after (no board: say so rather than invent one) */
-function wireUp(g: Garden): string {
+export function wireUp(g: Garden): string {
   const boards = g.items.filter(isBoardItem)
   if (!boards.length) return 'There is no controller board yet, so nothing is wired.'
   const notes: string[] = []

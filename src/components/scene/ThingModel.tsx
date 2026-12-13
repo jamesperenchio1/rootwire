@@ -314,23 +314,24 @@ function Greenhouse({ w, d, h, look }: { w: number; d: number; h: number; look?:
   )
 }
 
-function Tent({ w, d, h }: { w: number; d: number; h: number }) {
+function Tent({ w, d, h, see }: { w: number; d: number; h: number; see?: boolean }) {
+  const fabric = see ? { transparent: true, opacity: 0.22, depthWrite: false } : {}
   return (
     <group>
       {/* back + sides; front left open so you can see in */}
       <mesh position={[0, h / 2, -d / 2]} receiveShadow castShadow>
         <boxGeometry args={[w, h, 0.01]} />
-        <meshStandardMaterial color="#1B1B1B" roughness={0.9} />
+        <meshStandardMaterial color="#1B1B1B" roughness={0.9} {...fabric} />
       </mesh>
       {[w / 2, -w / 2].map((x) => (
         <mesh key={x} position={[x, h / 2, 0]} receiveShadow castShadow>
           <boxGeometry args={[0.01, h, d]} />
-          <meshStandardMaterial color="#1B1B1B" roughness={0.9} />
+          <meshStandardMaterial color="#1B1B1B" roughness={0.9} {...fabric} />
         </mesh>
       ))}
       <mesh position={[0, h, 0]} castShadow>
         <boxGeometry args={[w, 0.01, d]} />
-        <meshStandardMaterial color="#1B1B1B" roughness={0.9} />
+        <meshStandardMaterial color="#1B1B1B" roughness={0.9} {...fabric} />
       </mesh>
       {/* silver lining */}
       <mesh position={[0, h / 2, -d / 2 + 0.008]}>
@@ -340,7 +341,7 @@ function Tent({ w, d, h }: { w: number; d: number; h: number }) {
       {/* rolled-up front flap */}
       <mesh position={[0, h - 0.06, d / 2]} rotation-z={Math.PI / 2}>
         <cylinderGeometry args={[0.05, 0.05, w, 12]} />
-        <meshStandardMaterial color="#1B1B1B" roughness={0.9} />
+        <meshStandardMaterial color="#1B1B1B" roughness={0.9} {...fabric} />
       </mesh>
       {/* grow light */}
       <mesh position={[0, h - 0.25, 0]}>
@@ -591,7 +592,7 @@ export function ThingModel({ thing, w, d, h, look, see, live }: { thing: string;
     case 'greenhouse':
       return <Greenhouse w={w} d={d} h={h} look={look} />
     case 'tent':
-      return <Tent w={w} d={d} h={h} />
+      return <Tent w={w} d={d} h={h} see={see} />
     case 'trellis':
     case 'net-trellis':
       return <Trellis w={w} d={d} h={h} look={look} net={thing === 'net-trellis'} />

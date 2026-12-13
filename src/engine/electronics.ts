@@ -74,6 +74,7 @@ function actuatorKind(sm: SmartPart): ActuatorBind['kind'] {
   if (sm.id === 'pump-air') return 'airpump'
   if (sm.id.startsWith('pump')) return 'pump'
   if (sm.id === 'light-bar') return 'light'
+  if (sm.id === 'fan-tent') return 'fan'
   return 'other'
 }
 

@@ -731,8 +731,9 @@ export function hydroPlan(config: HydroConfig): HydroPlan {
       key: pumpKey,
       thing: 'pump-air',
       label: 'Air pump',
-      x: r3((first?.x ?? 0) + (first?.w ?? 0.3) / 2 + size.w / 2 + 0.08),
-      z: first?.z ?? 0,
+      // beside the first bucket on its outer side (never between it and its neighbour), clear of the row
+      x: r3(first?.x ?? 0),
+      z: r3((first?.z ?? 0) - (first?.d ?? 0.3) / 2 - size.d / 2 - 0.08),
       rot: 0,
     })
   }

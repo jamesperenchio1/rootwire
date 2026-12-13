@@ -45,14 +45,14 @@ function distTo(g: Garden, sup: Item, x: number, z: number): number {
 export const tiesFor = (plantId?: string) => Math.max(2, Math.round(((getPlant(plantId ?? '')?.heightCm ?? 100) / 100) / 0.3))
 
 /** tie every climber within reach to this support (mutates a draft); returns how many were tied */
-export function tiePlants(g: Garden, supportId: string, training: Training = 'vertical'): number {
+export function tiePlants(g: Garden, supportId: string, training: Training = 'vertical', reach = TIE_REACH): number {
   const sup = g.items.find((i) => i.id === supportId)
   if (!sup) return 0
   let n = 0
   for (const p of g.items) {
     if (p.thing !== 'plant' || !needsSupport(p.plantId)) continue
     const w = worldPos(g, p)
-    if (distTo(g, sup, w.x, w.z) > TIE_REACH) continue
+    if (distTo(g, sup, w.x, w.z) > reach) continue
     p.params = { ...(p.params ?? {}), supportId, ties: tiesFor(p.plantId), training }
     n++
   }

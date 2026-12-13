@@ -23,6 +23,7 @@ import { SHORTCUTS, titled } from '@/lib/input/keymap'
 import { type Tab, useGarden } from '@/lib/store'
 import { useThumbs } from '@/lib/thumbs'
 import { HydroBuildCard } from './HydroPanel'
+import { TentBuildCard } from './TentPanel'
 import { Today } from './Today'
 
 /** on phones the sheet covers the garden, so picking something folds it away to let you tap the garden */
@@ -147,6 +148,7 @@ function ThingsPanel({ group }: { group: ThingGroup }) {
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
       {group === 'hydro' && <HydroBuildCard />}
+      {group === 'structures' && <TentBuildCard />}
       <div className="grid auto-rows-max grid-cols-2 gap-2 overflow-y-auto pb-4">
         {group === 'water' && (
           <button

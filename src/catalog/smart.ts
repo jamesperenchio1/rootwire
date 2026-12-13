@@ -7,7 +7,7 @@ import type { PumpSpec } from './ports'
 import type { Port } from './ports'
 import { setSmartWaterLookup } from './ports'
 
-export type SmartGroup = 'boards' | 'sensors' | 'water' | 'lights' | 'power'
+export type SmartGroup = 'boards' | 'sensors' | 'water' | 'lights' | 'air' | 'power'
 
 /** things a smart part can live in or next to (ids from the things catalog) */
 export const TANKS = ['tank', 'rain-barrel']
@@ -31,7 +31,7 @@ export type MountRule =
   /** pushed into the soil at root depth, between plants */
   | { kind: 'in-soil'; none: string }
   /** above plants, plant height plus a gap */
-  | { kind: 'over-plants'; hosts: string[]; gap: number; none: string }
+  | { kind: 'over-plants'; hosts: string[]; gap: number; none: string; /** hang in the corners, high up, not over the middle */ corners?: boolean }
   /** on a stake at canopy height, in or beside a bed */
   | { kind: 'canopy'; none: string }
   /** open ground, not under a greenhouse or tent */
@@ -189,7 +189,19 @@ export const smartParts: SmartPart[] = [
     does: 'A full-spectrum light that hangs above your plants and gives them daylight.', measures: '30 W of plant light', hint: 'Hangs above plants',
   },
 
+  // ---------------- air ----------------
+  {
+    id: 'fan-tent', catalogId: 'fan-12v-120mm', name: 'Tent fan', group: 'air', size: { w: 0.12, d: 0.04, h: 0.12 },
+    mount: { kind: 'over-plants', hosts: ['tent'], gap: 0.3, corners: true, none: 'A fan hangs inside a grow tent. Add a tent first.' }, role: 'actuator', color: '#5D4037',
+    does: 'Moves air through the tent so it does not get hot, damp or stale.', measures: '120 m³ of air an hour', hint: 'Cools and dries a tent',
+  },
+
   // ---------------- power ----------------
+  {
+    id: 'outlet-mains', catalogId: 'mains-inlet', name: 'Mains socket', group: 'power', size: { w: 0.09, d: 0.05, h: 0.09 },
+    mount: { kind: 'ground', none: 'A socket goes on free ground, by a wall or post.' }, role: 'power', color: '#FAFAFA',
+    does: 'Where the garden plugs into the mains. Power supplies and chargers plug in here.', measures: 'Mains supply point', hint: 'Where power comes in',
+  },
   {
     id: 'relay-1ch', catalogId: 'relay-module-1ch-5v', name: 'Relay module', group: 'power', size: { w: 0.051, d: 0.026, h: 0.019 },
     mount: { kind: 'dry-box', none: 'Relays stay dry in a box.' }, role: 'driver', color: '#1565C0',
@@ -249,6 +261,7 @@ export const SMART_GROUPS: { id: SmartGroup; name: string }[] = [
   { id: 'sensors', name: 'Sensors' },
   { id: 'water', name: 'Water' },
   { id: 'lights', name: 'Lights' },
+  { id: 'air', name: 'Air' },
   { id: 'power', name: 'Power' },
 ]
 

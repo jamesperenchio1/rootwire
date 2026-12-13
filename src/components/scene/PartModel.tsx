@@ -437,6 +437,50 @@ function Enclosure({ w, d, h, see }: { w: number; d: number; h: number; see?: bo
   )
 }
 
+/** a 120 mm case fan on a bracket: square frame, round opening, hub and blades */
+function TentFan() {
+  return (
+    <group position={[0, 0.06, 0]} rotation-x={Math.PI / 2}>
+      <mesh castShadow>
+        <boxGeometry args={[0.12, 0.12, 0.03]} />
+        <meshStandardMaterial color="#5D4037" roughness={0.6} />
+      </mesh>
+      <mesh position={[0, 0, 0.016]} rotation-x={Math.PI / 2}>
+        <cylinderGeometry args={[0.052, 0.052, 0.004, 24]} />
+        <meshStandardMaterial color="#111" />
+      </mesh>
+      <mesh position={[0, 0, 0.019]} rotation-x={Math.PI / 2}>
+        <cylinderGeometry args={[0.018, 0.018, 0.012, 16]} />
+        <meshStandardMaterial color="#222" />
+      </mesh>
+      {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+        <mesh key={i} position={[Math.cos((i * 2 * Math.PI) / 7) * 0.03, Math.sin((i * 2 * Math.PI) / 7) * 0.03, 0.019]} rotation-z={(i * 2 * Math.PI) / 7}>
+          <boxGeometry args={[0.04, 0.012, 0.003]} />
+          <meshStandardMaterial color="#EFEFEF" />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+/** a surface mains socket: white plate with two round sockets */
+function MainsSocket() {
+  return (
+    <group>
+      <mesh position={[0, 0.045, 0]} castShadow>
+        <boxGeometry args={[0.09, 0.09, 0.03]} />
+        <meshStandardMaterial color="#FAFAFA" roughness={0.5} />
+      </mesh>
+      {[-0.02, 0.02].map((x) => (
+        <mesh key={x} position={[x, 0.045, 0.016]} rotation-x={Math.PI / 2}>
+          <cylinderGeometry args={[0.012, 0.012, 0.004, 16]} />
+          <meshStandardMaterial color="#222" />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
 /* ------------------------------------------------------------------ picker */
 
 /**
@@ -479,6 +523,10 @@ export function SmartModel({ smartId, h, size, see }: { smartId: string; h?: num
       return <AirPump />
     case 'light-bar':
       return <LightBar />
+    case 'fan-tent':
+      return <TentFan />
+    case 'outlet-mains':
+      return <MainsSocket />
     case 'relay-1ch':
       return <Relay />
     case 'mosfet-driver':

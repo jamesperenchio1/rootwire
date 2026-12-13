@@ -77,7 +77,7 @@ function boxes(g: Garden): Finding[] {
 function power(g: Garden): Finding[] {
   const out: Finding[] = []
   const boards = g.items.filter(isBoardItem)
-  const consumers = g.items.filter((i) => ['pump', 'valve', 'light'].includes(kindOf(i.thing)))
+  const consumers = g.items.filter((i) => ['pump', 'valve', 'light', 'fan'].includes(kindOf(i.thing)))
   if (consumers.length && !boards.length && !g.items.some((i) => kindOf(i.thing) === 'power-supply'))
     out.push({
       id: 'power:no-source',
