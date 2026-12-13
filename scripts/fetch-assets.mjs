@@ -6,7 +6,7 @@ import { unzipSync } from 'fflate'
 import sharp from 'sharp'
 
 const OUT = join(import.meta.dirname, '..', 'public')
-const TEX = { grass: 'Grass004', soil: 'Ground048', wood: 'Planks037A', concrete: 'Concrete034', gravel: 'Gravel043', paving: 'PavingStones138', bark: 'Bark012', plastic: 'Plastic010' }
+const TEX = { grass: 'Grass004', soil: 'Ground048', wood: 'Planks037A', concrete: 'Concrete034', gravel: 'Gravel043', paving: 'PavingStones138', bark: 'Bark012', plastic: 'Plastic010', woodfloor: 'WoodFloor051', tiles: 'Tiles107', bricks: 'Bricks076C', marble: 'Marble012', plaster: 'PaintedPlaster017', fabric: 'Fabric030', roof: 'RoofingTiles013A', stone: 'Rock030' }
 const MAPS = { Color: 'color', NormalGL: 'normal', Roughness: 'rough' }
 const UA = { 'User-Agent': 'rootwire-build/0.1' }
 

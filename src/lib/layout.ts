@@ -1,6 +1,7 @@
 import { getPlant } from '@/catalog'
 import { getSmart } from '@/catalog/smart'
 import { getThing } from '@/catalog/things'
+import { getObject } from '@/catalog/design'
 import { type Garden, type Item, uid } from '@/model/garden'
 
 const r3 = (x: number) => Math.round(x * 1000) / 1000
@@ -15,7 +16,9 @@ export function sizeOf(it: Item): { w: number; d: number; h: number } {
   const sm = getSmart(it.thing)
   if (sm) return { w: it.w ?? sm.size.w, d: it.d ?? sm.size.d, h: it.h ?? sm.size.h }
   const t = getThing(it.thing)
-  return { w: it.w ?? t?.size.w ?? 0.5, d: it.d ?? t?.size.d ?? 0.5, h: it.h ?? t?.size.h ?? 0.3 }
+  const o = t ? undefined : getObject(it.thing)
+  const size = t?.size ?? o?.size
+  return { w: it.w ?? size?.w ?? 0.5, d: it.d ?? size?.d ?? 0.5, h: it.h ?? size?.h ?? 0.3 }
 }
 
 /** litres a tank or barrel holds (the catalogue figure, scaled by its size) */

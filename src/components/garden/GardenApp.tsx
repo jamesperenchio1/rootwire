@@ -1,4 +1,6 @@
 'use client'
+import { HouseViewBar } from '@/components/studio/HouseViewBar'
+import { useHouseView } from '@/lib/property/view'
 import { ArrowLeftIcon, CrosshairIcon, EyeIcon, PersonSimpleWalkIcon, XIcon } from '@phosphor-icons/react'
 import dynamic from 'next/dynamic'
 import { useEffect, useRef, useState } from 'react'
@@ -103,6 +105,8 @@ if (typeof window !== 'undefined')
   Object.assign(window, {
     __garden: useGarden,
     __template: templateGarden,
+    // how the house is shown (exterior / dollhouse / cutaway, floor, hour of day)
+    __houseView: useHouseView,
     // dev/test helpers (load-bearing for e2e): geometry, and the pipe/fitting edits the water tool makes
     __lib: { worldPos, sizeOf, validSpots, spotWorld, portWorld, pointAt, connectPipe, addFitting, setFittingOpen, setFittingLph, addWire },
   })
@@ -244,6 +248,7 @@ export function GardenApp() {
         <GardenCanvas />
       </div>
       <Topbar />
+      <HouseViewBar />
       <AutoSync />
       <SidebarWhileStanding onInfo={setInfo} />
       <Inspector onInfo={setInfo} />
