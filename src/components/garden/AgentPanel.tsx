@@ -5,7 +5,7 @@
  */
 import { PaperPlaneRightIcon, SparkleIcon, XIcon } from '@phosphor-icons/react'
 import { useRef, useState } from 'react'
-import { type AgentReport, parseRequest, runActions } from '@/lib/agent'
+import { type AgentReport, askModel, parseRequest, runActions } from '@/lib/agent'
 import { useGarden } from '@/lib/store'
 
 interface Msg {
@@ -31,27 +31,36 @@ export function AgentButton() {
 function AgentPanel({ onClose }: { onClose: () => void }) {
   const [msgs, setMsgs] = useState<Msg[]>([{ from: 'bot', text: 'Tell me what to build or change, like “put a pump here” or “two lights in this tent”. Select something first so I know what “here” means.' }])
   const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
   const end = useRef<HTMLDivElement>(null)
 
-  const send = (raw: string) => {
+  const send = async (raw: string) => {
     const q = raw.trim()
     if (!q) return
     const s = useGarden.getState()
     if (!s.garden) return
-    const { actions, reply } = parseRequest(q, { garden: s.garden, selected: s.selected })
+    setText('')
+    // the built-in parser answers first-class phrases instantly; the language model handles everything else
+    let parsed = parseRequest(q, { garden: s.garden, selected: s.selected })
+    if (!parsed.actions.length) {
+      setBusy(true)
+      const m = await askModel(q, s.garden, s.selected)
+      setBusy(false)
+      if (m) parsed = m
+    }
+    const { actions, reply } = parsed
     const next: Msg[] = [{ from: 'me', text: q }]
     if (!actions.length) next.push({ from: 'bot', text: reply ?? 'Tell me what to do.' })
     else {
       let report: AgentReport | undefined
       // one edit = one undo step, however many things the request touched
-      s.edit((d) => {
+      useGarden.getState().edit((d) => {
         report = runActions(d, actions)
       })
       const mutating = actions.some((a) => a.type !== 'VALIDATE_SYSTEM')
       next.push({ from: 'bot', text: report?.say || 'Done.', undoable: mutating && !!report?.ok })
     }
     setMsgs((m) => [...m, ...next])
-    setText('')
     setTimeout(() => end.current?.scrollIntoView({ block: 'end' }), 30)
   }
 
@@ -76,6 +85,7 @@ function AgentPanel({ onClose }: { onClose: () => void }) {
             )}
           </div>
         ))}
+        {busy && <div className="self-start text-xs italic text-ink/60">Thinking…</div>}
         <div ref={end} />
       </div>
       <div className="flex flex-wrap gap-1">
