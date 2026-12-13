@@ -105,11 +105,25 @@ function SmartNode({ it, g, hidden }: { it: Item; g: Garden; hidden?: string }) 
   )
 }
 
-function ItemNode({ it, g, hidden }: { it: Item; g: Garden; hidden?: string }) {
+const NO_KIDS: Item[] = []
+
+/**
+ * One top-level item and what sits in it. Memoised on the item, its children and `hidden`: immer keeps the
+ * reference of every item an edit did not touch, so adding or moving one thing re-renders that thing only,
+ * not the whole garden. `g` only matters to smart parts (a grow light asks which lights come first), so it
+ * is part of the comparison only for a subtree that holds one.
+ */
+const ItemNode = memo(ItemNodeBody, (a, b) => {
+  if (a.it !== b.it || a.hidden !== b.hidden || a.children.length !== b.children.length) return false
+  for (let i = 0; i < a.children.length; i++) if (a.children[i] !== b.children[i]) return false
+  if (a.g === b.g) return true
+  return !getSmart(a.it.thing) && !a.children.some((c) => getSmart(c.thing))
+})
+
+function ItemNodeBody({ it, g, hidden, children }: { it: Item; g: Garden; hidden?: string; children: Item[] }) {
   const live = useLive()
   const selected = useGarden((s) => s.selected)
   const focus = useWalk((s) => s.focus)
-  const children = useMemo(() => g.items.filter((c) => c.parent === it.id), [g.items, it.id])
   const sz = sizeOf(it)
   if (it.id === hidden) return null
   const smart = !!getSmart(it.thing)
@@ -592,6 +606,20 @@ function Scene() {
       bus.cancelDrag = () => false
     }
   }, [])
+  // one pass over the items: who sits at the top, and what each of them holds. Plants on the ground are drawn
+  // by PlantField (trees excepted), so they get no node of their own: a farm is thousands of them.
+  const { top, kidsOf } = useMemo(() => {
+    const kidsOf = new Map<string, Item[]>()
+    const top: Item[] = []
+    for (const i of g?.items ?? []) {
+      if (i.parent) {
+        const l = kidsOf.get(i.parent)
+        if (l) l.push(i)
+        else kidsOf.set(i.parent, [i])
+      } else if (i.thing !== 'plant' || isTreePlant(i.plantId)) top.push(i)
+    }
+    return { top, kidsOf }
+  }, [g?.items])
   if (!g) return null
 
   const groundPoint = (e: ThreeEvent<PointerEvent | MouseEvent>) => {
@@ -717,7 +745,6 @@ function Scene() {
   }
 
   const hidden = copyMode ? undefined : dragging
-  const top = g.items.filter((i) => !i.parent)
   return (
     <>
       <Cameras g={g} />
@@ -727,7 +754,7 @@ function Scene() {
         <Ground kind={g.kind} w={g.size.w} d={g.size.d} />
         <PlantField g={g} />
         {top.map((it) => (
-          <ItemNode key={it.id} it={it} g={g} hidden={hidden} />
+          <ItemNode key={it.id} it={it} g={g} hidden={hidden} children={kidsOf.get(it.id) ?? NO_KIDS} />
         ))}
         {/* catches the pointer beyond the plot so dragging never gets stuck */}
         <mesh rotation-x={-Math.PI / 2} position-y={-0.02}>

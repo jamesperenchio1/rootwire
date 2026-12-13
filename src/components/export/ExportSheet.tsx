@@ -18,8 +18,14 @@ import { useGarden } from '@/lib/store'
 const btn = 'flex min-h-10 items-center justify-center gap-1.5 rounded-full border-2 border-ink bg-white px-3 py-1 text-sm font-bold shadow-[var(--shadow-tile)] active:translate-y-px disabled:opacity-40 md:min-h-0'
 const primary = 'flex min-h-10 items-center justify-center gap-1.5 rounded-full border-2 border-ink bg-ink px-3 py-1 text-sm font-bold text-paper shadow-[var(--shadow-tile)] active:translate-y-px md:min-h-0'
 
+/** closed, this costs nothing: the bill of materials, wiring, sketches and the printable page are only built while the sheet is open */
 export function ExportSheet() {
   const open = useExportUi((s) => s.open)
+  return open ? <ExportSheetOpen /> : null
+}
+
+function ExportSheetOpen() {
+  const open = true
   const hide = useExportUi((s) => s.hide)
   const g = useGarden((s) => s.garden)
   const say = useGarden((s) => s.say)
