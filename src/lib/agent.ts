@@ -17,6 +17,7 @@ import { applyKit } from './kits'
 import { clampToPlot, fillContainer, removeItem, sizeOf, worldPos } from './layout'
 import { freeGroundNear, itemsFor, validSpots } from './mount'
 import { connectPipe } from './pipes'
+import { type Training, tiePlants } from './support'
 import { validateGarden } from './validate'
 import { autowireGarden } from './wiring/apply'
 import { isBoardItem } from './wiring/circuit'
@@ -30,6 +31,7 @@ export type Action =
   | { type: 'ADD_PUMP'; target?: string }
   | { type: 'ADD_LIGHT'; target?: string; count?: number }
   | { type: 'ADD_PLANT'; plantId: string; target?: string }
+  | { type: 'ADD_TRELLIS'; target?: string; net?: boolean; training?: Training }
   | { type: 'AUTOMATE_WATERING'; target: string }
   | { type: 'VALIDATE_SYSTEM' }
 
@@ -160,6 +162,24 @@ export function runAction(g: Garden, a: Action): ActionResult {
       const n = fillContainer(g, t, a.plantId, new Date().toISOString())
       return n > 0 ? { ok: true, say: `Planted ${n} in ${label(t).toLowerCase()}.`, added: [] } : fail(`There’s no room for more in ${label(t).toLowerCase()}.`)
     }
+    case 'ADD_TRELLIS': {
+      const t = find(g, a.target)
+      if (!t || !getThing(t.thing)?.holdsPlants) return fail('Which bed or pot should the trellis go beside? Select it first.')
+      const w = worldPos(g, t)
+      const sz = sizeOf(t)
+      const thing = a.net ? 'net-trellis' : 'trellis'
+      const long = sz.w >= sz.d
+      // along the back (-z) edge of the bed, as wide as the bed, turned with it
+      const off = (long ? sz.d : sz.w) / 2 + 0.06
+      const c = Math.cos(w.rot)
+      const sn = Math.sin(w.rot)
+      const lx = long ? 0 : -off
+      const lz = long ? -off : 0
+      const it: Item = { id: uid('t'), thing, x: Math.round((w.x + lx * c + lz * sn) * 100) / 100, z: Math.round((w.z - lx * sn + lz * c) * 100) / 100, rot: w.rot + (long ? 0 : Math.PI / 2), w: Math.max(0.6, long ? sz.w : sz.d) }
+      g.items.push(it)
+      const n = tiePlants(g, it.id, a.training ?? (a.net ? 'scrog' : 'vertical'))
+      return { ok: true, say: `Put a ${a.net ? 'net trellis' : 'trellis'} behind ${label(t).toLowerCase()}${n ? ` and tied ${n} plant${n === 1 ? '' : 's'} to it` : ''}.`, added: [it.id] }
+    }
     case 'AUTOMATE_WATERING': {
       const t = find(g, a.target)
       if (!t) return fail('Select the bed you want watered first.')
@@ -226,6 +246,10 @@ export function parseRequest(text: string, ctx: ParseContext): { actions: Action
   const sel = ctx.selected ? find(ctx.garden, ctx.selected) : undefined
   if (/\b(delete|remove|get rid of)\b/.test(t) && /\b(this|it|selected)\b/.test(t)) return sel ? { actions: [{ type: 'REMOVE_OBJECT', id: sel.id }] } : { actions: [], reply: 'Select what you want removed first.' }
 
+  if (/\b(trellis|net|scrog|climb)/.test(t)) {
+    const bed = referent(ctx, ['bed', 'container'])
+    return bed ? { actions: [{ type: 'ADD_TRELLIS', target: bed.id, net: /\b(net|scrog)/.test(t) }] } : { actions: [], reply: 'Which bed or pot is it for? Select it first.' }
+  }
   if (/\b(automat|auto[- ]?water|water(ing)? system|irrigat)/.test(t)) {
     const bed = referent(ctx, ['bed', 'container'])
     return bed ? { actions: [{ type: 'AUTOMATE_WATERING', target: bed.id }] } : { actions: [], reply: 'Which bed or pot should I water? Select it and ask again.' }

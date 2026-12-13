@@ -56,7 +56,7 @@ function AgentPanel({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div data-testid="agent-panel" className="pointer-events-auto fixed inset-x-0 bottom-[4.1rem] z-40 flex max-h-[60dvh] flex-col gap-2 rounded-t-2xl border-2 border-ink bg-paper p-3 shadow-[var(--shadow-tile)] md:top-auto md:right-3 md:bottom-20 md:left-auto md:w-[24rem] md:rounded-2xl">
+    <div data-testid="agent-panel" className="pointer-events-auto fixed inset-x-0 bottom-[4.1rem] z-40 flex max-h-[60dvh] flex-col gap-2 rounded-t-2xl border-2 border-ink bg-paper p-3 shadow-[var(--shadow-tile)] md:right-auto md:bottom-24 md:left-1/2 md:w-[24rem] md:-translate-x-1/2 md:rounded-2xl">
       <div className="flex items-center justify-between">
         <h2 className="font-display flex items-center gap-1.5 text-base font-extrabold">
           <SparkleIcon size={16} weight="fill" /> Garden assistant

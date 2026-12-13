@@ -31,6 +31,7 @@ import {
 import { type KitId, kitsFor, applyKit } from '@/lib/kits'
 import { fillContainer, removeItem, sizeOf, snap, tankLitres } from '@/lib/layout'
 import { canHouse } from '@/lib/domain'
+import { needsSupport, supportProblem, TRAININGS, tieOne, type Training, untiePlant } from '@/lib/support'
 import { addToBox, boxContents, boxInterior, fitsInBox, takeOutOfBox } from '@/lib/mount'
 import { overlapping } from '@/lib/placement'
 import { fmtGrams, pickPlant, waterPlan } from '@/lib/schedule'
@@ -76,6 +77,50 @@ function LookCloser({ id }: { id: string }) {
  * One plant's progress and, when it is ripe, the pick itself. Its own component so the live readings can be narrow
  * selectors instead of subscribing the whole inspector to the snapshot.
  */
+/** how this plant is held up: what it is tied to, how, and a button to tie or untie it */
+function PlantSupport({ it }: { it: Item }) {
+  const g = useGarden((s) => s.garden)
+  const edit = useGarden((s) => s.edit)
+  const say = useGarden((s) => s.say)
+  if (!g || !needsSupport(it.plantId)) return null
+  const problem = supportProblem(g, it)
+  const sup = typeof it.params?.supportId === 'string' ? g.items.find((i) => i.id === it.params?.supportId) : undefined
+  const training = (it.params?.training as Training | undefined) ?? 'vertical'
+  return (
+    <div className="flex flex-col gap-1.5 rounded-xl border-2 border-ink bg-white p-2 text-sm" data-testid="plant-support">
+      <span className="font-semibold">Support</span>
+      <p className="text-xs">{problem ?? `Tied to ${getThing(sup?.thing ?? '')?.name.toLowerCase() ?? 'a support'} at ${it.params?.ties} points.`}</p>
+      {sup && !problem && (
+        <div className="flex flex-wrap gap-1">
+          {TRAININGS.map((t) => (
+            <button key={t.id} type="button" title={t.hint} onClick={() => edit((d) => void tieOne(d, it.id, t.id, sup.id))} className={`rounded-full border-2 border-ink px-2 py-0.5 text-[11px] font-semibold ${training === t.id ? 'bg-sprout' : 'bg-paper'}`}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="flex gap-1.5">
+        <button
+          type="button"
+          onClick={() => {
+            let ok = false
+            edit((d) => void (ok = tieOne(d, it.id)))
+            if (!ok) say('There is no trellis within reach. Add one beside it.', true)
+          }}
+          className="rounded-full border-2 border-ink bg-paper px-2.5 py-0.5 text-xs font-semibold"
+        >
+          {sup ? 'Re-tie to nearest' : 'Tie to nearest trellis'}
+        </button>
+        {sup && (
+          <button type="button" onClick={() => edit((d) => untiePlant(d, it.id))} className="rounded-full border-2 border-ink bg-paper px-2.5 py-0.5 text-xs font-semibold">
+            Untie
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function PlantHarvest({ it, p }: { it: Item; p: Plant }) {
   const itemId = it.id
   const live = useLive()
@@ -202,6 +247,7 @@ export function Inspector({ onInfo }: { onInfo: (id: string) => void }) {
           <div className="font-mono text-xs opacity-60">{p.scientific}</div>
         </div>
         <PlantHarvest it={it} p={p} />
+        <PlantSupport it={it} />
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-semibold">Planted on</span>
           <input

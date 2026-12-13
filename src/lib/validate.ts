@@ -13,6 +13,7 @@ import { hasCap, kindOf, whyNotHoused } from './domain'
 import { allOn, solveNetwork } from './hydraulics'
 import { sizeOf, worldPos } from './layout'
 import { isTreePlant } from './plants'
+import { supportProblem } from './support'
 import { footprint, PASS_THROUGH } from './placement'
 import { checksFor } from './wiring/checks'
 import { isBoardItem } from './wiring/circuit'
@@ -109,6 +110,8 @@ function plants(g: Garden): Finding[] {
   const out: Finding[] = []
   for (const it of g.items) {
     if (it.thing !== 'plant' || isTreePlant(it.plantId)) continue // trees go straight into the ground
+    const sp = supportProblem(g, it)
+    if (sp) out.push({ id: `plant:support:${it.id}`, level: 'warning', title: sp, items: [it.id], area: 'plants' })
     const host = it.parent ? g.items.find((p) => p.id === it.parent) : undefined
     if (!host && !hasCap(it.thing, 'plant-host'))
       out.push({ id: `plant:loose:${it.id}`, level: 'warning', title: `A plant is standing loose, not in a pot, bed or bucket.`, items: [it.id], area: 'plants' })
