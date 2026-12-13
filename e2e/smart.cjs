@@ -10,7 +10,7 @@ async function run(label, viewport, touch) {
   await page.evaluate(() => window.__garden.getState().edit((d) => { d.items = []; d.pipes = []; d.wires = [] }))
   await page.waitForTimeout(400)
   const pickPump = async () => {
-    await page.locator('nav').getByRole('button', { name: /Smart parts/ }).click()
+    await page.locator('nav').getByRole('button', { name: /Electronics/ }).click()
     await page.locator('aside').getByRole('button', { name: 'Water', exact: true }).click()
     await page.getByRole('button', { name: /Submersible pump/ }).click()
   }
@@ -30,7 +30,7 @@ async function run(label, viewport, touch) {
   await page.getByRole('button', { name: /Done/ }).click()
 
   // B. add a tank with the mouse
-  await page.locator('nav').getByRole('button', { name: /^Water/ }).click()
+  await page.locator('nav').getByRole('button', { name: /Plumbing/ }).click()
   await page.getByRole('button', { name: /^Water tank/ }).first().click()
   await L.clickWorld(page, 0, 0, 0)
   await page.waitForTimeout(500)

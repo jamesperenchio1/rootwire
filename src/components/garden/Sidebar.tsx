@@ -38,13 +38,11 @@ function usePick() {
 }
 
 const TABS: { id: Tab; label: string; Icon: typeof PlantIcon }[] = [
-  { id: 'plants', label: 'Plants', Icon: PlantIcon },
-  { id: 'beds', label: 'Beds & pots', Icon: FlowerTulipIcon },
-  { id: 'hydro', label: 'Hydro', Icon: CubeIcon },
-  { id: 'water', label: 'Water', Icon: DropIcon },
-  { id: 'structures', label: 'Build', Icon: HouseLineIcon },
-  { id: 'smart', label: 'Smart parts', Icon: CircuitryIcon },
-  { id: 'today', label: 'Today', Icon: CalendarCheckIcon },
+  { id: 'hydro', label: 'Systems', Icon: CubeIcon },
+  { id: 'plants', label: 'Crops', Icon: PlantIcon },
+  { id: 'water', label: 'Plumbing', Icon: DropIcon },
+  { id: 'smart', label: 'Electronics', Icon: CircuitryIcon },
+  { id: 'structures', label: 'Space', Icon: HouseLineIcon },
 ]
 
 const TAB_HINT: Record<Tab, string> = { plants: 'tabPlants', beds: 'tabBeds', hydro: 'tabHydro', water: 'tabWater', structures: 'tabBuild', smart: 'tabSmart', today: 'tabToday' }
@@ -167,9 +165,13 @@ function ThingsPanel({ group }: { group: ThingGroup }) {
   const connect = useGarden((s) => s.connect)
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
-      {group === 'beds' && <QuickStartCard />}
-      {group === 'hydro' && <HydroBuildCard />}
-      {group === 'structures' && <TentBuildCard />}
+      {group === 'hydro' && (
+        <>
+          <HydroBuildCard />
+          <TentBuildCard />
+          <QuickStartCard />
+        </>
+      )}
       <div className="grid auto-rows-max grid-cols-2 gap-2 overflow-y-auto pb-4">
         {group === 'water' && (
           <button

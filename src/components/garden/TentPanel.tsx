@@ -8,6 +8,7 @@ import { TentIcon, XIcon } from '@phosphor-icons/react'
 import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { type TentConfig, TENT_METHODS, buildTent, tentDefaults, tentFit, tentGarden, tentSpot } from '@/lib/tent'
+import { useBuilder } from '@/lib/builder'
 import { useGarden } from '@/lib/store'
 import { setBlueprint } from '@/lib/blueprint'
 import { NumberField } from './HydroPanel'
@@ -101,10 +102,10 @@ export function TentPanel({ onClose, start }: { onClose: () => void; start?: Par
 }
 
 export function TentBuildCard() {
-  const [open, setOpen] = useState(false)
+  const show = useBuilder((s) => s.show)
   return (
     <>
-      <button type="button" data-testid="build-tent" onClick={() => setOpen(true)} className="col-span-2 flex w-full items-center gap-2 rounded-xl border-2 border-ink bg-leaf/25 px-2.5 py-2 text-left shadow-[var(--shadow-tile)] active:bg-leaf/40">
+      <button type="button" data-testid="build-tent" onClick={() => show('tent')} className="col-span-2 flex w-full items-center gap-2 rounded-xl border-2 border-ink bg-leaf/25 px-2.5 py-2 text-left shadow-[var(--shadow-tile)] active:bg-leaf/40">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border-2 border-ink bg-leaf">
           <TentIcon size={18} weight="fill" />
         </span>
@@ -113,7 +114,6 @@ export function TentBuildCard() {
           <span className="block text-[11px] opacity-70">Plants, lights, fans and sensors, wired up. Preview it in 3D first.</span>
         </span>
       </button>
-      {open && typeof document !== 'undefined' && createPortal(<TentPanel onClose={() => setOpen(false)} />, document.body)}
     </>
   )
 }

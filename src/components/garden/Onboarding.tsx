@@ -3,23 +3,9 @@ import { ArrowRightIcon, CrosshairIcon, MagnifyingGlassIcon, MapPinIcon } from '
 import { useEffect, useRef, useState } from 'react'
 import { Logo } from '@/components/logo'
 import { locate, searchPlaces } from '@/lib/geo'
-import { useWikiTitle } from '@/lib/photos'
-import { templateGarden } from '@/lib/templates'
+import { useBuilder } from '@/lib/builder'
 import { useGarden } from '@/lib/store'
 import { type GardenKind, KIND_INFO, newGarden, type Place } from '@/model/garden'
-
-const KIND_PIC: Record<GardenKind, string> = {
-  balcony: 'Container garden',
-  backyard: 'Kitchen garden',
-  indoor: 'Grow box',
-  greenhouse: 'Greenhouse',
-  farm: 'Hydroponics',
-}
-
-function KindPic({ kind }: { kind: GardenKind }) {
-  const info = useWikiTitle(KIND_PIC[kind])
-  return <div className="aspect-[4/3] bg-loam/20 bg-cover bg-center" style={{ backgroundImage: info?.thumb ? `url(${info.thumb})` : undefined }} />
-}
 
 export function PlaceSearch({ onPick, autoFocus }: { onPick: (p: Place) => void; autoFocus?: boolean }) {
   const [q, setQ] = useState('')
@@ -53,15 +39,31 @@ export function PlaceSearch({ onPick, autoFocus }: { onPick: (p: Place) => void;
   )
 }
 
+const SPACES: { kind: GardenKind; label: string; hint: string }[] = [
+  { kind: 'indoor', label: 'Tent or room', hint: 'Indoor, lights and fans' },
+  { kind: 'greenhouse', label: 'Greenhouse', hint: 'Benches and tanks' },
+  { kind: 'farm', label: 'Farm hall', hint: 'Dozens of systems' },
+]
+
+const SYSTEMS: { id: string; kind: 'hydro' | 'tent' | 'none'; method?: string; label: string; hint: string }[] = [
+  { id: 'dwc', kind: 'hydro', method: 'dwc', label: 'Deep water culture', hint: 'Roots in aerated buckets' },
+  { id: 'nft', kind: 'hydro', method: 'nft', label: 'NFT channels', hint: 'A thin film of feed in gutters' },
+  { id: 'ebb', kind: 'hydro', method: 'ebb-flow', label: 'Ebb and flow', hint: 'Flood and drain table' },
+  { id: 'drip', kind: 'hydro', method: 'drip', label: 'Drip', hint: 'Pots on a drip line' },
+  { id: 'tower', kind: 'hydro', method: 'vertical-tower', label: 'Vertical tower', hint: 'Upright, small footprint' },
+  { id: 'tent', kind: 'tent', label: 'Grow tent', hint: 'Lights, fans, sensors, wired' },
+  { id: 'blank', kind: 'none', label: 'Empty room', hint: 'I will design it myself' },
+]
+
 export function Onboarding() {
   const set = useGarden((s) => s.set)
+  const show = useBuilder((s) => s.show)
   const [place, setPlace] = useState<Place | undefined>()
   const [finding, setFinding] = useState(true)
   const [searching, setSearching] = useState(false)
-  const [kind, setKind] = useState<GardenKind>('backyard')
-  const [size, setSize] = useState(KIND_INFO.backyard.size)
-  // a brand-new visitor should land in a garden they can press Play on, not an empty plot
-  const [example, setExample] = useState(true)
+  const [kind, setKind] = useState<GardenKind>('indoor')
+  const [size, setSize] = useState(KIND_INFO.indoor.size)
+  const [system, setSystem] = useState('dwc')
   const asked = useRef(false)
 
   const find = () => {
@@ -81,110 +83,74 @@ export function Onboarding() {
     setSize(KIND_INFO[k].size)
   }
   const info = KIND_INFO[kind]
-  const ratio = info.size.d / info.size.w
-  const area = size.w * size.d
+  const sys = SYSTEMS.find((x) => x.id === system) ?? (SYSTEMS[0] as (typeof SYSTEMS)[number])
+  const tile = (on: boolean) => `rounded-[var(--radius-tile)] border-2 border-ink bg-white p-3 text-left shadow-[var(--shadow-tile)] transition-transform hover:-translate-y-0.5 ${on ? 'ring-4 ring-leaf' : ''}`
+
+  const start = () => {
+    set({ ...newGarden(kind, size, place), name: sys.kind === 'none' ? 'My hydroponics' : `My ${sys.label.toLowerCase()}` })
+    // the template opens as an editable preview; nothing is in the room until you place it
+    if (sys.kind !== 'none') show(sys.kind, sys.method)
+  }
 
   return (
     <main className="paper-grid min-h-dvh overflow-y-auto">
-      <div className="mx-auto flex max-w-3xl flex-col gap-8 px-5 py-8">
+      <div className="mx-auto flex max-w-3xl flex-col gap-7 px-5 py-8">
         <header className="flex items-center gap-3">
           <Logo />
           <span className="font-display text-2xl font-extrabold tracking-tight">Rootwire</span>
+          <span className="text-sm opacity-60">hydroponics simulator</span>
         </header>
 
         <section className="flex flex-col gap-3">
-          <h2 className="font-display text-3xl font-extrabold">1. Your garden is here</h2>
-          <div className="flex flex-wrap items-center gap-3 rounded-[var(--radius-tile)] border-2 border-ink bg-white p-4 shadow-[var(--shadow-tile)]">
-            <MapPinIcon size={28} weight="duotone" className="text-bloom" />
-            <div className="min-w-0 flex-1">
-              <div className="font-display text-xl font-bold">{finding ? 'Finding you…' : (place?.name ?? 'Where are you?')}</div>
-              <div className="font-mono text-xs opacity-60">
-                {place ? `${place.lat.toFixed(3)}, ${place.lon.toFixed(3)} · used for weather, frost dates and sunlight` : 'Search for your town, or let your browser tell us'}
-              </div>
-            </div>
-            <button type="button" onClick={find} className="flex items-center gap-1 rounded-full border-2 border-ink px-3 py-1 text-sm font-semibold hover:bg-sprout/40">
-              <CrosshairIcon size={16} /> Use my location
-            </button>
-            <button type="button" onClick={() => setSearching((s) => !s)} className="rounded-full border-2 border-ink px-3 py-1 text-sm font-semibold hover:bg-sprout/40">
-              Change
-            </button>
-            {searching && (
-              <div className="w-full">
-                <PlaceSearch autoFocus onPick={(p) => (setPlace(p), setSearching(false))} />
-              </div>
-            )}
-          </div>
-        </section>
-
-        <section className="flex flex-col gap-3">
-          <h2 className="font-display text-3xl font-extrabold">2. What are you growing in?</h2>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-            {(Object.keys(KIND_INFO) as GardenKind[]).map((k) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => pickKind(k)}
-                className={`overflow-hidden rounded-[var(--radius-tile)] border-2 border-ink bg-white text-left shadow-[var(--shadow-tile)] transition-transform hover:-translate-y-0.5 ${kind === k ? 'ring-4 ring-leaf' : ''}`}
-              >
-                <KindPic kind={k} />
-                <div className="p-2">
-                  <div className="font-display text-lg font-bold">{KIND_INFO[k].label}</div>
-                  <div className="text-xs opacity-70">{KIND_INFO[k].hint}</div>
-                </div>
+          <h2 className="font-display text-2xl font-extrabold">What do you want to build first?</h2>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" role="radiogroup" aria-label="First system">
+            {SYSTEMS.map((x) => (
+              <button key={x.id} type="button" role="radio" aria-checked={system === x.id} data-testid={`start-system-${x.id}`} onClick={() => setSystem(x.id)} className={tile(system === x.id)}>
+                <div className="font-display text-base font-bold leading-tight">{x.label}</div>
+                <div className="mt-0.5 text-xs opacity-70">{x.hint}</div>
               </button>
             ))}
           </div>
+          <p className="text-xs opacity-60">You tune it in a live 3D preview first and drop it in the room when you are happy. Everything stays editable after.</p>
         </section>
 
         <section className="flex flex-col gap-3">
-          <h2 className="font-display text-3xl font-extrabold">3. How big is it?</h2>
-          <div className="flex flex-col items-center gap-4 rounded-[var(--radius-tile)] border-2 border-ink bg-white p-5 shadow-[var(--shadow-tile)] sm:flex-row">
-            <div className="flex h-40 w-full items-center justify-center sm:w-56">
-              <div
-                className="relative border-2 border-dashed border-ink bg-leaf/25"
-                style={{ width: `${Math.min(100, (size.w / info.max) * 100 + 25)}%`, aspectRatio: `${size.w} / ${size.d}`, maxHeight: '100%' }}
-              >
-                <span className="absolute -top-5 left-1/2 -translate-x-1/2 font-mono text-xs">{size.w} m</span>
-                <span className="absolute top-1/2 -right-10 -translate-y-1/2 font-mono text-xs">{size.d} m</span>
-              </div>
-            </div>
-            <div className="flex w-full flex-1 flex-col gap-3">
-              <label className="flex flex-col gap-1">
-                <span className="text-sm font-semibold">Width {size.w} m</span>
-                <input
-                  type="range"
-                  min={1}
-                  max={info.max}
-                  step={info.max > 50 ? 1 : 0.5}
-                  value={size.w}
-                  onChange={(e) => {
-                    const w = Number(e.target.value)
-                    setSize({ w, d: Math.max(1, Math.round(w * ratio * 2) / 2) })
-                  }}
-                  className="accent-leaf"
-                />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="text-sm font-semibold">Depth {size.d} m</span>
-                <input type="range" min={1} max={info.max} step={info.max > 50 ? 1 : 0.5} value={size.d} onChange={(e) => setSize({ ...size, d: Number(e.target.value) })} className="accent-leaf" />
-              </label>
-              <div className="font-mono text-xs opacity-60">
-                {area.toFixed(area < 10 ? 1 : 0)} m² · you can change this later
-              </div>
-            </div>
+          <h2 className="font-display text-2xl font-extrabold">Where does it go?</h2>
+          <div className="grid grid-cols-3 gap-3" role="radiogroup" aria-label="Space">
+            {SPACES.map((x) => (
+              <button key={x.kind} type="button" role="radio" aria-checked={kind === x.kind} data-testid={`start-space-${x.kind}`} onClick={() => pickKind(x.kind)} className={tile(kind === x.kind)}>
+                <div className="font-display text-base font-bold">{x.label}</div>
+                <div className="text-xs opacity-70">{x.hint}</div>
+              </button>
+            ))}
           </div>
+          <div className="flex flex-col gap-3 rounded-[var(--radius-tile)] border-2 border-ink bg-white p-4 shadow-[var(--shadow-tile)] sm:flex-row sm:gap-6">
+            <label className="flex flex-1 flex-col gap-1">
+              <span className="text-sm font-semibold">Width {size.w} m</span>
+              <input type="range" min={1} max={info.max} step={info.max > 50 ? 1 : 0.5} value={size.w} onChange={(e) => setSize({ ...size, w: Number(e.target.value) })} className="accent-leaf" />
+            </label>
+            <label className="flex flex-1 flex-col gap-1">
+              <span className="text-sm font-semibold">Depth {size.d} m</span>
+              <input type="range" min={1} max={info.max} step={info.max > 50 ? 1 : 0.5} value={size.d} onChange={(e) => setSize({ ...size, d: Number(e.target.value) })} className="accent-leaf" />
+            </label>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs opacity-70">
+            <MapPinIcon size={14} weight="fill" className="text-bloom" />
+            <span>
+              Weather and daylight from {finding ? 'finding you…' : (place?.name ?? 'a default location')}
+            </span>
+            <button type="button" onClick={find} className="flex items-center gap-1 underline">
+              <CrosshairIcon size={12} /> use my location
+            </button>
+            <button type="button" onClick={() => setSearching((v) => !v)} className="underline">
+              change
+            </button>
+          </div>
+          {searching && <PlaceSearch autoFocus onPick={(p) => (setPlace(p), setSearching(false))} />}
         </section>
 
-        <label className="flex items-center gap-2 self-center text-sm font-semibold">
-          <input type="checkbox" checked={example} onChange={(e) => setExample(e.target.checked)} className="h-4 w-4 accent-leaf" />
-          Start with an example {KIND_INFO[kind].label.toLowerCase()} I can change
-        </label>
-        <button
-          type="button"
-          onClick={() => set(example ? { ...templateGarden(kind, place), size: { w: Math.max(size.w, KIND_INFO[kind].size.w), d: Math.max(size.d, KIND_INFO[kind].size.d) } } : { ...newGarden(kind, size, place), name: `My ${KIND_INFO[kind].label.toLowerCase()}` })}
-          className="flex items-center justify-center gap-3 rounded-full border-2 border-ink bg-ink px-5 py-4 font-display text-lg font-bold text-paper shadow-[var(--shadow-tile)]"
-        >
-          Open my garden <ArrowRightIcon size={20} weight="bold" />
+        <button type="button" data-testid="start-go" onClick={start} className="flex items-center justify-center gap-3 rounded-full border-2 border-ink bg-ink px-5 py-4 font-display text-lg font-bold text-paper shadow-[var(--shadow-tile)]">
+          {sys.kind === 'none' ? 'Open the empty room' : `Design my ${sys.label.toLowerCase()}`} <ArrowRightIcon size={20} weight="bold" />
         </button>
       </div>
     </main>
