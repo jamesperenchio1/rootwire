@@ -55,7 +55,8 @@ interface State {
   set: (g: Garden) => void
   /** throw this garden away and start again from onboarding (also clears what is stored) */
   startOver: () => void
-  edit: (fn: (g: Garden) => void, opts?: { coalesce?: string }) => void
+  /** every change to the garden goes through here; `label` names the undo step ("Move wall", "AI: warmer living room") */
+  edit: (fn: (g: Garden) => void, opts?: { coalesce?: string; label?: string }) => void
   undo: () => void
   redo: () => void
   select: (id?: string) => void
@@ -64,7 +65,7 @@ interface State {
   setPlaceRot: (r: number) => void
   /** start/stop one undo step that covers many live edits (dragging a ring or handle) */
   beginGesture: () => void
-  endGesture: () => void
+  endGesture: (label?: string) => void
   selectPipe: (id?: string) => void
   connect: (c?: State['connecting']) => void
   place: (p: Placing) => void
@@ -78,6 +79,16 @@ let gestureBase: Garden | undefined
 /** consecutive edits with the same key within this time (arrow-key nudges) become one undo step */
 let lastCoalesce: { key: string; at: number } | undefined
 const COALESCE_MS = 700
+
+/** the label of the change that produced each garden state (keyed by the immutable state, so undo/redo need no bookkeeping) */
+const labels = new WeakMap<Garden, string>()
+export const labelOf = (g: Garden | undefined) => (g ? labels.get(g) : undefined)
+/** the undo history, oldest first: each entry is the change that led to that state */
+export function historyOf(s: { past: Garden[]; garden?: Garden; future: Garden[] }) {
+  const done = [...s.past.slice(1), ...(s.garden ? [s.garden] : [])].map((g) => labels.get(g) ?? 'Edit')
+  const undone = s.future.map((g) => labels.get(g) ?? 'Edit')
+  return { done: s.past.length ? done : [], undone }
+}
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined
 /** only shout about a refused write once per session, not on every keystroke */
@@ -159,6 +170,8 @@ export const useGarden = create<State>((set, get) => ({
       d.updatedAt = new Date().toISOString()
     })
     if (next === g) return
+    if (opts?.label) labels.set(next, opts.label)
+    else if (gestureBase) labels.set(next, labels.get(g) ?? 'Edit')
     save(next)
     if (gestureBase) return set({ garden: next, future: [] })
     const now = Date.now()
@@ -170,10 +183,11 @@ export const useGarden = create<State>((set, get) => ({
     if (!gestureBase) gestureBase = get().garden
     lastCoalesce = undefined
   },
-  endGesture: () => {
+  endGesture: (label) => {
     const base = gestureBase
     gestureBase = undefined
     const g = get().garden
+    if (g && label) labels.set(g, label)
     if (base && g && base !== g) set({ past: [...get().past, base].slice(-LIMIT), future: [] })
   },
   undo: () => {

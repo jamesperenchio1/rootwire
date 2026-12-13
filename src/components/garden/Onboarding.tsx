@@ -14,6 +14,7 @@ const KIND_PIC: Record<GardenKind, string> = {
   indoor: 'Grow box',
   greenhouse: 'Greenhouse',
   farm: 'Hydroponics',
+  property: 'Landscape architecture',
 }
 
 function KindPic({ kind }: { kind: GardenKind }) {

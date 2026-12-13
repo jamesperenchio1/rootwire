@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { Property } from './property'
 
 /** Where the garden is. Set once from the browser (or a search); templates never change it. */
 export const Place = z.object({
@@ -10,7 +11,7 @@ export const Place = z.object({
   source: z.enum(['gps', 'search', 'default']),
 })
 
-export const GardenKind = z.enum(['balcony', 'backyard', 'indoor', 'greenhouse', 'farm'])
+export const GardenKind = z.enum(['balcony', 'backyard', 'indoor', 'greenhouse', 'farm', 'property'])
 
 /** Anything placed in the garden. Plants sit inside a bed/pot via `parent`. */
 export const Item = z.object({
@@ -35,6 +36,12 @@ export const Item = z.object({
   params: z.record(z.string(), z.union([z.number(), z.string(), z.boolean()])).optional(),
   plantId: z.string().optional(),
   plantedAt: z.string().optional(),
+  /** the building floor this object stands on (absent: outdoors, on the lot) */
+  floor: z.string().optional(),
+  /** design objects: chosen material id per catalog slot (slot → material id) */
+  mats: z.record(z.string(), z.string()).optional(),
+  /** design objects: colour override for the main slot (hex) */
+  color: z.string().optional(),
 })
 
 /** One end of a pipe: a port on an item (pump outlet, tank outlet, tap, emitter...) or a bare point */
@@ -121,6 +128,8 @@ export const Garden = z.object({
   done: z.record(z.string(), z.string()).default({}),
   /** every picking so far (optional: gardens saved before harvesting existed have none) */
   harvested: z.array(Harvest).optional(),
+  /** the house, rooms, outdoor zones and landscape: absent for a plain garden */
+  property: Property.optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 })
@@ -165,4 +174,5 @@ export const KIND_INFO: Record<GardenKind, { label: string; hint: string; size: 
   indoor: { label: 'Indoor', hint: 'Grow tent or room', size: { w: 2.4, d: 2.4 }, max: 12 },
   greenhouse: { label: 'Greenhouse', hint: 'Benches and beds', size: { w: 4, d: 3 }, max: 30 },
   farm: { label: 'Farm', hint: 'Rows, hydro, scale', size: { w: 40, d: 25 }, max: 500 },
+  property: { label: 'Whole property', hint: 'Lot, house, rooms, garden', size: { w: 30, d: 40 }, max: 400 },
 }
