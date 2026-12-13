@@ -78,6 +78,8 @@ export interface ItemState {
    */
   yieldG?: number
   dead?: boolean
+  /** seed tray: is the dome on */
+  dome?: boolean
   /** a short plain reason when something is wrong ("soil too dry", "too hot") */
   problem?: string
   /** light: PPFD reaching the plants, umol/m2/s. Containers: PPFD at the canopy */
@@ -115,6 +117,8 @@ export interface ItemState {
   water?: WaterReport
   /** plant: what a grower sees, worst first (hands-on inspection) */
   signs?: Sign[]
+  /** plant: how good the harvest would be right now */
+  quality?: { score: number; grade: 'A' | 'B' | 'C' | 'cull'; notes: string[] }
 }
 
 /** everything a lab strip or a close-up inspection of a reservoir can show */
@@ -263,6 +267,8 @@ export interface Container {
   stressW: number
   /** a virtual gardener waters it (no automatic supply) */
   handWatered: boolean
+  /** a seed tray's humid dome is on: 88 % humidity under it, still air, and it overheats in strong light */
+  dome?: boolean
   /** hours of light the plants got today / yesterday */
   lightH?: number
   lightHY?: number
@@ -324,6 +330,11 @@ export interface PlantState {
   ail?: Record<string, number>
   /** until when (sim ms) a treatment keeps an ailment off, by ailment id; `traps` for sticky cards */
   shield?: Record<string, number>
+  /** cuttings: days of rooting left under a humid dome, and how long the cutting has been too dry */
+  rooting?: number
+  dryS?: number
+  /** the canopy is open (pruned) until this sim time, ms */
+  openUntil?: number
   /** running vigour, 0..1: how well it has grown over its life (feeds harvest quality) */
   vig?: number
   health: number

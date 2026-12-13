@@ -669,7 +669,12 @@ function updatePlants(w: World, dtP: number) {
     const z = w.zones[c.zone]
     // fleece or a cloche: about 3 degrees warmer for outdoor plants
     const covered = !!w.cover && w.t <= w.cover.until && z?.env === 'outdoor'
-    const temp = (z?.tempC ?? w.now.tempC) + (covered ? COVER_C : 0)
+    // under a seed-tray dome the air is humid and still, and strong light cooks it a little
+    const domed = !!c.dome
+    const temp = (z?.tempC ?? w.now.tempC) + (covered ? COVER_C : 0) + (domed ? (c.ppfd > 50 ? 4 : 1.5) : 0)
+    const rhHere = domed ? Math.max(z?.rhPct ?? w.now.rhPct, 88) : z?.rhPct ?? w.now.rhPct
+    const openCanopy = ps.openUntil !== undefined && w.t < ps.openUntil
+    const airHere = domed ? 0.05 : Math.min(1, (z?.airflow ?? 0.4) + (openCanopy ? 0.15 : 0))
     let feed: Feeding | undefined
     const night = c.ppfd < 5
     const tOpt: [number, number] = night ? [pl.tempNightC[0], Math.max(pl.tempNightC[1], pl.tempDayC[0])] : pl.tempDayC
@@ -737,8 +742,8 @@ function updatePlants(w: World, dtP: number) {
       plant: pl,
       env: {
         tempC: temp,
-        rhPct: z?.rhPct ?? w.now.rhPct,
-        airflow: z?.airflow ?? 0.4,
+        rhPct: rhHere,
+        airflow: airHere,
         outdoors,
         algae: sbNow?.body.chem?.algae ?? 0,
         wet: c.kind === 'hydro' ? 0.9 : clamp01(availFrac(c)),
@@ -763,6 +768,36 @@ function updatePlants(w: World, dtP: number) {
       if (e.started) emitOnce(w, `ail:${ps.id}:${e.id}`, 3 * 86400, `${al.name} showing on ${lcFirst(who(ps))} in ${lcFirst(c.name)}. ${al.fix}`, 'warn', ps.itemId)
       if (e.bad) emitOnce(w, `ailbad:${ps.id}:${e.id}`, 3 * 86400, `${al.name} is getting bad on ${lcFirst(who(ps))} in ${lcFirst(c.name)}.`, 'bad', ps.itemId)
     }
+    // a cutting has no roots yet: it lives on humidity and a damp medium until it strikes
+    let rootingNow = false
+    if ((ps.rooting ?? 0) > 0) {
+      const damp = c.kind === 'soil' ? availFrac(c) > 0.3 : true
+      const humid = rhHere >= 70
+      if (humid && damp) {
+        ps.dryS = 0
+        ps.rooting = Math.max(0, (ps.rooting ?? 0) - (dtP / 86400) * (clamp(temp - 10, 0, 14) / 14))
+      } else {
+        ps.dryS = (ps.dryS ?? 0) + dtP
+      }
+      rootingNow = (ps.rooting ?? 0) > 0
+      if ((ps.dryS ?? 0) > 3 * 86400) {
+        ps.dead = true
+        ps.stage = 'dead'
+        ps.wilt = 1
+        ps.problem = 'cutting dried out'
+        emit(w, `${cap(who(ps))} in ${lcFirst(c.name)} dried out before it rooted. Cuttings need a humid dome and damp medium.`, 'bad', ps.itemId)
+        continue
+      }
+      if (!rootingNow) emitOnce(w, `rooted:${ps.id}`, 86400, `${cap(who(ps))} in ${lcFirst(c.name)} ${ps.count === 1 ? 'has' : 'have'} rooted. Time to harden off and pot on.`, 'good', ps.itemId)
+    }
+    if ((ail['damping-off'] ?? 0) > 0.85) {
+      ps.dead = true
+      ps.stage = 'dead'
+      ps.wilt = 1
+      ps.problem = 'damping off'
+      emit(w, `${cap(who(ps))} in ${lcFirst(c.name)} collapsed with damping off. Wet, cool, still air is the cause.`, 'bad', ps.itemId)
+      continue
+    }
     const factor = Math.min(ps.stress.temp, ps.stress.water, ps.stress.root) * ps.stress.ec * ps.stress.ph * ps.stress.light * ps.stress.nut * growthFactor(ail)
     ps.vig = (ps.vig ?? 1) + (Math.min(1, factor) - (ps.vig ?? 1)) * (1 - Math.exp(-dtP / (10 * 86400)))
     const seen = [...(feed?.signs ?? []), ...ailmentSigns(ail)].sort((x, y) => y.sev - x.sev).slice(0, 5)
@@ -781,7 +816,7 @@ function updatePlants(w: World, dtP: number) {
     const molAbsorbed = c.ppfd * 1e-6 * dtP * ps.spacingM2 * clamp(0.005, 0.97, cover)
     const headroom = clamp01(1 - ps.biomassG / (ps.maxBiomassG * 1.15))
     const co2f = z && z.env !== 'outdoor' ? co2Factor(z.co2ppm ?? 550) : 1
-    const dB = pl.lue * molAbsorbed * factor * headroom * co2f
+    const dB = pl.lue * molAbsorbed * factor * headroom * co2f * (rootingNow ? 0.15 : 1)
     co2mg[c.zone] = (co2mg[c.zone] ?? 0) + dB * ps.count * 1470
     ps.biomassG += dB
     if (feed) {
@@ -790,7 +825,7 @@ function updatePlants(w: World, dtP: number) {
     }
     // what is standing on the plant to pick: it grows with the crop and stops at the catalogue yield
     ps.harvestG = readyGrams(ps.biomassG, ps.maxBiomassG, pl.yieldG * (ps.careMul ?? 1))
-    ps.stage = pl.stageName(ps.devDays)
+    ps.stage = rootingNow ? 'rooting' : pl.stageName(ps.devDays)
     // how it looks
     const waterWilt = 1 - Math.min(ps.stress.water, ps.stress.root)
     ps.wilt = clamp01(Math.max(waterWilt, (1 - ps.stress.temp) * 0.6))

@@ -47,6 +47,7 @@ export const things: Thing[] = [
   { id: 'pot-m', name: 'Medium pot', group: 'beds', size: { w: 0.35, d: 0.35, h: 0.32 }, round: true, holdsPlants: true, soilDepth: 0.3, looks: POT_LOOKS, hint: '35 cm · peppers' },
   { id: 'pot-l', name: 'Large pot', group: 'beds', size: { w: 0.5, d: 0.5, h: 0.45 }, round: true, holdsPlants: true, soilDepth: 0.42, looks: POT_LOOKS, hint: '50 cm · tomatoes' },
   { id: 'grow-bag', name: 'Grow bag', group: 'beds', size: { w: 0.4, d: 0.4, h: 0.3 }, round: true, holdsPlants: true, soilDepth: 0.28, looks: [ { id: 'felt', name: 'Black felt', swatch: '#2E2E2E' }, { id: 'tan', name: 'Tan felt', swatch: '#B59C77' } ], hint: '40 cm fabric' },
+  { id: 'seed-tray', name: 'Seed tray with dome', group: 'beds', size: { w: 0.54, d: 0.28, h: 0.08 }, resizable: false, holdsPlants: true, soilDepth: 0.04, looks: [ { id: 'black', name: 'Black tray, clear dome', swatch: '#222222' } ], hint: 'Seeds and cuttings, under a humid dome' },
   { id: 'planter', name: 'Planter box', group: 'beds', size: { w: 0.9, d: 0.3, h: 0.3 }, resizable: true, holdsPlants: true, soilDepth: 0.26, looks: TIMBER_LOOKS, hint: 'Balcony rail' },
   { id: 'raised-bed', name: 'Raised bed', group: 'beds', size: { w: 1.2, d: 0.6, h: 0.3 }, resizable: true, holdsPlants: true, soilDepth: 0.3, looks: TIMBER_LOOKS, hint: 'Resizable' },
   { id: 'raised-bed-xl', name: 'Big raised bed', group: 'beds', size: { w: 2.4, d: 1.2, h: 0.4 }, resizable: true, holdsPlants: true, soilDepth: 0.4, looks: TIMBER_LOOKS, hint: '2.4 × 1.2 m' },

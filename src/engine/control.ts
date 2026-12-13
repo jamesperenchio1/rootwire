@@ -46,6 +46,8 @@ export interface Poke {
   /** hands-on fixes: clean a jam or clogged line, seal a leak, recalibrate a probe */
   clean?: boolean
   seal?: boolean
+  /** seed tray: put the humid dome on or take it off */
+  dome?: boolean
   calibrate?: boolean
   /** a treatment for the plant (or every plant in the bed/bucket): 'neem', 'soap', 'predators', 'sticky-cards', 'bti', 'sulfur', 'fungicide', 'prune-leaves' */
   treat?: string
@@ -178,6 +180,7 @@ export function poke(w: World, id: string, p: Poke): void {
   const ci = w.cIndex[id]
   const c = ci !== undefined ? w.containers[ci] : undefined
   if (c) {
+    if (p.dome !== undefined && c.dome !== undefined) c.dome = p.dome
     if (p.fill !== undefined && c.hydro === 'bucket') c.volumeL = Math.max(0, Math.min(1, p.fill)) * c.capacityL
     if (p.moisture !== undefined && c.kind === 'soil') {
       const x = (Math.max(0, Math.min(100, p.moisture)) - 10) / 90

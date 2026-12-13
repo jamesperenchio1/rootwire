@@ -35,6 +35,7 @@ export const AILMENTS: Ailment[] = [
   { id: 'fungus-gnats', name: 'Fungus gnats', kind: 'pest', sign: 'Small black flies hovering around wet media and the reservoir; seedling roots eaten.', early: 'A few flies on sticky cards near the pots.', fix: 'Let media dry, cover reservoirs, Bti (mosquito dunks), sticky traps, stop algae.', hosts: CATS('microgreen', 'herb', 'houseplant', 'leafy', 'fruiting-veg'), growthHit: 0.35, qualityHit: 0.2 },
   { id: 'powdery-mildew', name: 'Powdery mildew', kind: 'disease', sign: 'White flour-like patches on leaves that spread, leaves yellow and dry.', early: 'A few white dusty spots on older leaves.', fix: 'More air movement, humidity under 60 %, sulfur or potassium bicarbonate, pick off the worst leaves.', hosts: CATS('cucurbit', 'fruiting-veg', 'legume', 'berry', 'herb', 'flower', 'vine-fruit'), growthHit: 0.5, qualityHit: 0.6 },
   { id: 'botrytis', name: 'Grey mould (botrytis)', kind: 'disease', sign: 'Fuzzy grey mould on leaves, flowers, fruit and soft stems, in damp still air.', early: 'Soft brown patches on lower leaves and flowers.', fix: 'Humidity under 70 %, strong air movement, remove dead leaves, never wet the leaves.', hosts: CATS('leafy', 'fruiting-veg', 'berry', 'flower', 'vine-fruit', 'herb', 'cucurbit'), growthHit: 0.6, qualityHit: 0.9 },
+  { id: 'damping-off', name: 'Damping off', kind: 'disease', sign: 'Seedlings pinch at the soil line, flop over and die in patches.', early: 'A few seedlings leaning, stems thin and water-soaked at the base.', fix: 'Take the dome off, move air over the tray, let the surface dry, keep it warm and do not overwater.', hosts: () => true, growthHit: 1, qualityHit: 0.5 },
   { id: 'tipburn', name: 'Tipburn', kind: 'disorder', sign: 'Brown, crisp edges on the inner young leaves of lettuce and cabbage.', early: 'Slightly translucent, browning leaf edges deep in the heart.', fix: 'Move the air over the leaves (circulation fan), keep calcium up, avoid very high EC and a hot, humid, bright room.', hosts: CATS('leafy', 'brassica'), growthHit: 0.1, qualityHit: 0.85 },
   { id: 'blossom-end-rot', name: 'Blossom end rot', kind: 'disorder', sign: 'Dark, sunken leathery patch at the bottom of the fruit.', early: 'Pale water-soaked spot at the tip of young fruit.', fix: 'Even watering and enough calcium in the water, not too much potassium or ammonium, a moderate EC.', hosts: (p) => /tomato|pepper|eggplant|chili|zucchini|cucumber|melon|squash/.test(p.id), growthHit: 0.05, qualityHit: 0.9 },
   { id: 'bolting', name: 'Bolting', kind: 'disorder', sign: 'A flower stalk shoots up, leaves turn bitter and the plant stops being worth harvesting.', early: 'The centre of the plant starts to stretch.', fix: 'Harvest now. Keep leafy crops cool (under about 24 C), give 12-14 h of light rather than 18.', hosts: (p) => (p.category === 'leafy' || p.category === 'herb' || p.category === 'brassica') && BOLTERS.test(p.id), growthHit: 0.3, qualityHit: 1 },
@@ -83,6 +84,10 @@ function rateOf(id: string, e: AilmentEnv, p: Plant): number {
       return 0.4 * ramp(e.rhPct, 55, 85) * (1 - ramp(e.rhPct, 96, 100)) * ramp(e.tempC, 15, 24) * (1 - ramp(e.tempC, 30, 36)) * (1 - 0.8 * e.airflow) - 0.05
     case 'botrytis':
       return 0.55 * ramp(e.rhPct, 82, 97) * (1 - ramp(e.tempC, 24, 30)) * ramp(e.tempC, 8, 16) * (1 - e.airflow) ** 2 - 0.04
+    case 'damping-off': {
+      if (!/germ|seedl/.test(e.stage)) return -0.5
+      return 0.8 * ramp(e.wet, 0.7, 0.95) * ramp(e.rhPct, 75, 95) * ramp(e.tempC, 10, 20) * (1 - ramp(e.tempC, 24, 30)) * (1 - e.airflow) ** 1.5 - 0.1
+    }
     case 'tipburn': {
       // inner leaves grow fast, transpiration is low: calcium cannot reach them
       const humid = ramp(e.rhPct, 70, 95)
@@ -192,8 +197,8 @@ export interface AilmentSign {
   cause: string
 }
 
-const PART: Record<string, AilmentSign['part']> = { aphids: 'new leaves', 'spider-mites': 'old leaves', whitefly: 'old leaves', thrips: 'new leaves', 'fungus-gnats': 'roots', 'powdery-mildew': 'old leaves', botrytis: 'old leaves', tipburn: 'new leaves', 'blossom-end-rot': 'fruit', bolting: 'whole plant' }
-const TINT: Record<string, string> = { aphids: '#8fbf5a', 'spider-mites': '#c9c07a', whitefly: '#e9e6d0', thrips: '#b9b7aa', 'fungus-gnats': '#5c4a30', 'powdery-mildew': '#f1f1ea', botrytis: '#8a8a82', tipburn: '#8a6234', 'blossom-end-rot': '#3a2a1a', bolting: '#d6e08a' }
+const PART: Record<string, AilmentSign['part']> = { aphids: 'new leaves', 'spider-mites': 'old leaves', whitefly: 'old leaves', thrips: 'new leaves', 'fungus-gnats': 'roots', 'powdery-mildew': 'old leaves', botrytis: 'old leaves', 'damping-off': 'stems', tipburn: 'new leaves', 'blossom-end-rot': 'fruit', bolting: 'whole plant' }
+const TINT: Record<string, string> = { aphids: '#8fbf5a', 'spider-mites': '#c9c07a', whitefly: '#e9e6d0', thrips: '#b9b7aa', 'fungus-gnats': '#5c4a30', 'powdery-mildew': '#f1f1ea', botrytis: '#8a8a82', 'damping-off': '#6a7a4a', tipburn: '#8a6234', 'blossom-end-rot': '#3a2a1a', bolting: '#d6e08a' }
 
 /** what shows on the plant: early signs only under close inspection, plain signs once it is established */
 export function ailmentSigns(ail: Record<string, number>): AilmentSign[] {

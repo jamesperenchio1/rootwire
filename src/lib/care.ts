@@ -120,6 +120,6 @@ export function plantOut(g: Garden, held: Held, targetId: string): CareResult {
 
 function place(g: Garden, held: Held, container: Item, spot: { x: number; z: number }): CareResult {
   const p = getPlant(held.plantId)
-  g.items.push({ id: uid('p'), thing: 'plant', plantId: held.plantId, plantedAt: held.plantedAt, parent: container.id, x: spot.x, z: spot.z, rot: Math.random() * Math.PI * 2, care: held.care })
+  g.items.push({ id: uid('p'), thing: 'plant', plantId: held.plantId, plantedAt: held.plantedAt, parent: container.id, x: spot.x, z: spot.z, rot: Math.random() * Math.PI * 2, care: held.care, ...(held.kind === 'cutting' ? { propagation: 'clone' as const } : {}) })
   return yes(`Planted the ${p?.common.toLowerCase() ?? 'plant'}.`)
 }

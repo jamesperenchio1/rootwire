@@ -34,7 +34,16 @@ export interface DailyWeather {
   code?: number
 }
 
+/** climate normals of a place, for typical weather: yearly mean and swing (deg C), mean humidity, share of wet days */
+export interface Normals {
+  tMeanC: number
+  tAmpC: number
+  rhPct: number
+  wetFrac: number
+}
+
 export interface WeatherInput {
+  normals?: Normals
   hourly?: HourlyWeather
   days?: DailyWeather[]
 }
@@ -140,16 +149,18 @@ interface DayWx {
 }
 
 /** a typical day: seasonal mean and swing from latitude, plus a seeded dry/wet spell */
-export function typicalDay(lat: number, dayIndex: number, doy: number, seed: number): DayWx {
+export function typicalDay(lat: number, dayIndex: number, doy: number, seed: number, n?: Normals): DayWx {
   const r = rngFrom(hashSeed(seed, 'day', dayIndex))
-  const amp = 0.2 * Math.abs(lat)
+  const amp = n ? n.tAmpC : 0.2 * Math.abs(lat)
+  const wetK = n ? n.wetFrac / 0.3 : 1
+  const rhK = n ? n.rhPct - 62 : 0
   const peak = lat >= 0 ? 202 : 20
   const season = Math.cos(((doy - peak) / 365) * 2 * Math.PI)
   // a slow weather drift across days (smooth noise from nearby days)
   const drift = (unit(seed, 'drift', Math.floor(dayIndex / 4)) * (1 - ((dayIndex % 4) / 4)) + unit(seed, 'drift', Math.floor(dayIndex / 4) + 1) * ((dayIndex % 4) / 4) - 0.5) * 8
-  const wetSpell = unit(seed, 'wet', Math.floor(dayIndex / 3)) < 0.28
-  const wet = wetSpell ? r() < 0.7 : r() < 0.06
-  const tMean = meanTempC(lat) + amp * season + drift + (wet ? -1.5 : 0)
+  const wetSpell = unit(seed, 'wet', Math.floor(dayIndex / 3)) < 0.28 * wetK
+  const wet = wetSpell ? r() < 0.7 : r() < 0.06 * wetK
+  const tMean = (n ? n.tMeanC : meanTempC(lat)) + amp * season + drift + (wet ? -1.5 : 0)
   const cloud = wet ? 0.7 + r() * 0.3 : Math.min(0.85, r() * r() * 1.2)
   const rainMm = wet ? 2 + r() * r() * 22 : 0
   return {
@@ -159,7 +170,7 @@ export function typicalDay(lat: number, dayIndex: number, doy: number, seed: num
     rainMm,
     rainStartH: 4 + r() * 14,
     rainLenH: 2 + r() * 6,
-    rhMean: wet ? 85 : 55 + 15 * r(),
+    rhMean: Math.max(20, Math.min(98, (wet ? 85 : 55 + 15 * r()) + rhK * (wet ? 0.3 : 1))),
     wind: 6 + r() * 14,
   }
 }
@@ -194,12 +205,12 @@ function finish(lat: number, lon: number, ms: number, c: { tempC: number; rhPct:
 /** the "mild temperate spring" day of the year used when there is no real place: mid June in the north, mid December in the south */
 const MILD_DOY = (lat: number) => (lat >= 0 ? 160 : 342)
 
-function typicalModel(lat: number, lon: number, seed: number, mild = false): WeatherModel {
+function typicalModel(lat: number, lon: number, seed: number, mild = false, normals?: Normals): WeatherModel {
   const cache = new Map<number, DayWx>()
   const day = (di: number, ms: number) => {
     let d = cache.get(di)
     if (!d) {
-      d = typicalDay(lat, di, mild ? MILD_DOY(lat) : doyOf(ms), seed)
+      d = typicalDay(lat, di, mild ? MILD_DOY(lat) : doyOf(ms), seed, normals)
       if (cache.size > 40) cache.clear()
       cache.set(di, d)
     }
@@ -287,7 +298,7 @@ function dailyModel(lat: number, lon: number, days: DailyWeather[], fallback: We
  * calendar says (a first impression in December should not be a frozen garden).
  */
 export function makeWeather(lat: number, lon: number, seed: number, input?: WeatherInput, mild = false): WeatherModel {
-  const typ = typicalModel(lat, lon, seed, mild)
+  const typ = typicalModel(lat, lon, seed, mild, input?.normals)
   const daily = input?.days?.length ? dailyModel(lat, lon, input.days, typ, seed) : typ
   return input?.hourly?.tempC.length ? hourlyModel(lat, lon, input.hourly, daily) : daily
 }

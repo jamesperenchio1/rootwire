@@ -36,6 +36,8 @@ export interface LoadOptions {
   /** UTC ms the run starts at (default: now) */
   startMs?: number
   weather?: WeatherInput
+  /** simulate the climate of this place (a city preset) instead of where the garden is */
+  climate?: { lat: number; lon: number; timezone?: string; normals?: import('./weather').Normals }
   options?: Partial<SimOptions>
   /** override the rules (default: the garden's program, else kit defaults) */
   rules?: Rule[]
@@ -127,13 +129,13 @@ function findSupply(g: Garden, byId: Map<string, Item>, id: string, depth = 0): 
 export function createWorld(g: Garden, lo: LoadOptions = {}): World {
   const seed = (lo.seed ?? 1) >>> 0
   const startT = lo.startMs ?? Date.now()
-  const lat = g.place?.lat ?? 45
-  const lon = g.place?.lon ?? 0
-  const tz = g.place?.timezone
+  const lat = lo.climate?.lat ?? g.place?.lat ?? 45
+  const lon = lo.climate?.lon ?? g.place?.lon ?? 0
+  const tz = lo.climate?.timezone ?? g.place?.timezone
   const options: SimOptions = { ...DEFAULT_OPTIONS, ...lo.options }
   // no place chosen and no weather loaded: a mild spring day (a real place keeps the real season)
-  const mild = !lo.weather?.hourly?.tempC.length && !lo.weather?.days?.length && (!g.place || g.place.source === 'default')
-  const wx = makeWeather(lat, lon, seed, lo.weather, mild)
+  const mild = !lo.weather?.hourly?.tempC.length && !lo.weather?.days?.length && (!g.place || g.place.source === 'default') && !lo.climate
+  const wx = makeWeather(lat, lon, seed, lo.climate?.normals ? { ...lo.weather, normals: lo.climate.normals } : lo.weather, mild)
   const offsetMin = tzOffsetMin(tz, startT)
   const names = nameItems(g)
   const byId = new Map(g.items.map((i) => [i.id, i]))
@@ -224,6 +226,7 @@ export function createWorld(g: Garden, lo: LoadOptions = {}): World {
       tempC: zones[zone]?.tempC ?? 20,
       doMgL: 8,
       chem: undefined,
+      dome: it.thing === 'seed-tray' || undefined,
       sinceFlowS: 0,
       rainFed: env === 'outdoor' && !isHydroBucket(it.thing) && it.thing !== 'nft-channel',
       demandArea: 0,
@@ -349,6 +352,9 @@ export function createWorld(g: Garden, lo: LoadOptions = {}): World {
       ail: undefined,
       shield: undefined,
       vig: undefined,
+      rooting: it.propagation === 'clone' && devDays < 10 ? 10 - devDays : undefined,
+      dryS: undefined,
+      openUntil: it.care?.lastPruneAt ? Date.parse(it.care.lastPruneAt) + 10 * 86_400_000 : undefined,
       health: 1,
       droughtS: 0,
       wilt: 0,

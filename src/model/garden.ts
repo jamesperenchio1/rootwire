@@ -35,6 +35,8 @@ export const Item = z.object({
   params: z.record(z.string(), z.union([z.number(), z.string(), z.boolean()])).optional(),
   plantId: z.string().optional(),
   plantedAt: z.string().optional(),
+  /** how this plant started: from seed (default) or as a cutting, which has to root under a humid dome first */
+  propagation: z.enum(['seed', 'clone']).optional(),
   /** hands-on care this plant has had (prune, train); optional so older gardens load as they were */
   care: z.object({ pruned: z.number().default(0), trained: z.number().default(0), lastPruneAt: z.string().optional() }).optional(),
 })

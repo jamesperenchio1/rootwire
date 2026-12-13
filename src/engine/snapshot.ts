@@ -3,9 +3,10 @@ import { getSmart } from '@/catalog/smart'
 import { readSensor, sensorChannels } from './electronics'
 import { clockLabel, dateLabel } from './events'
 import { downReason } from './hydro/faults'
+import { AILMENTS, qualityDamage } from './hydro/problems'
 import { moisturePct } from './soil'
 import { type Chem, ppmOf, NUTRIENTS } from './hydro/chem'
-import type { Gauge, ItemState, Snapshot, WaterReport, World } from './types'
+import type { Gauge, ItemState, PlantState, Snapshot, WaterReport, World } from './types'
 
 const reportOf = (c: Chem | undefined): WaterReport | undefined =>
   c
@@ -22,6 +23,15 @@ const reportOf = (c: Chem | undefined): WaterReport | undefined =>
     : undefined
 
 /** a stable 0..1 from an id */
+function qualityOf(p: PlantState): NonNullable<ItemState['quality']> {
+  const dmg = qualityDamage(p.ail ?? {})
+  const score = r2(Math.max(0, Math.min(1, (0.55 + 0.45 * Math.min(1, p.vig ?? 1)) * (1 - dmg))))
+  const notes: string[] = []
+  for (const al of AILMENTS) if ((p.ail?.[al.id] ?? 0) > 0.15 && al.qualityHit > 0.3) notes.push(`${al.name.toLowerCase()} marks the crop`)
+  if ((p.vig ?? 1) < 0.7) notes.push('stressed growth: small and tough')
+  return { score, grade: score > 0.85 ? 'A' : score > 0.65 ? 'B' : score > 0.4 ? 'C' : 'cull', notes }
+}
+
 function jitter(id: string): number {
   let h = 2166136261
   for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619)
@@ -39,7 +49,7 @@ export function makeSnapshot(w: World, o: { speed: number; running: boolean; sin
 
   for (const c of w.containers) {
     if (c.virtual) continue
-    if (c.kind === 'soil') set(c.id, { moisture: r1(moisturePct(c)), waterL: r1(c.waterL - c.wiltL), ppfd: Math.round(c.ppfd), puddleL: c.puddleL > 0.05 ? r1(c.puddleL) : undefined })
+    if (c.kind === 'soil') set(c.id, { dome: c.dome, moisture: r1(moisturePct(c)), waterL: r1(c.waterL - c.wiltL), ppfd: Math.round(c.ppfd), puddleL: c.puddleL > 0.05 ? r1(c.puddleL) : undefined })
     else if (c.hydro === 'bucket') set(c.id, { level: r2(c.volumeL / c.capacityL), volumeL: r1(c.volumeL), ec: r2(c.ec), ph: r2(c.ph), tempC: r1(c.tempC), doMgL: r1(c.doMgL), ppfd: Math.round(c.ppfd), water: reportOf(c.chem) })
     else set(c.id, { ec: r2(c.ec), ph: r2(c.ph), ppfd: Math.round(c.ppfd), note: c.supply ? undefined : 'No pump is feeding this channel' })
   }
@@ -64,6 +74,7 @@ export function makeSnapshot(w: World, o: { speed: number; running: boolean; sin
         dead: p.dead || undefined,
         problem: p.problem,
         signs: p.signs?.length ? p.signs : undefined,
+        quality: p.future || p.dead ? undefined : qualityOf(p),
       }
     }
   }

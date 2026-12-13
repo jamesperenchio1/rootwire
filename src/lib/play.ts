@@ -9,6 +9,7 @@ import type { LoadOptions } from '@/engine/world'
 import type { Garden } from '@/model/garden'
 import { useGarden } from './store'
 import { useSim } from './sim'
+import { getCity } from '@/engine/cities'
 import { useClimate } from './useClimate'
 
 interface PlayUi {
@@ -28,6 +29,11 @@ interface PlayUi {
   /** the water from the tap: see WATERS in engine/hydro/products.ts */
   tapWater: string
   setTapWater: (id: string) => void
+  /** simulate a city's climate (undefined = where the garden is) and whether to use real forecast/history there */
+  cityId?: string
+  realWeather: boolean
+  setCity: (id: string | undefined) => void
+  setRealWeather: (on: boolean) => void
   /** real code (M4): what the emulators are doing, in plain words, and whether a build is under way */
   emuNotes: string[]
   emuBusy: boolean
@@ -44,6 +50,10 @@ export const usePlay = create<PlayUi>((set) => ({
   setFaultRate: (faultRate) => set({ faultRate }),
   tapWater: 'tap',
   setTapWater: (tapWater) => set({ tapWater }),
+  cityId: undefined,
+  realWeather: true,
+  setCity: (cityId) => set({ cityId }),
+  setRealWeather: (realWeather) => set({ realWeather }),
   emuNotes: [],
   emuBusy: false,
   setGardener: (gardener) => set({ gardener }),
@@ -56,8 +66,11 @@ if (typeof window !== 'undefined') {
   })
 }
 
-/** the weather the engine should use: what climate.ts already fetched (or its own typical weather) */
+/** the weather the engine should use: what climate.ts already fetched (or its own typical weather); toggled off, a chosen city's typical climate */
 export function weatherOpts(): LoadOptions['weather'] {
+  const { cityId, realWeather } = usePlay.getState()
+  // a chosen city with real weather off: its typical weather, whatever the garden's own place says
+  if (cityId && !realWeather) return undefined
   const wx = useClimate.getState().wx
   if (!wx) return undefined
   return { days: [...wx.past, ...wx.days] }
@@ -66,6 +79,8 @@ export function weatherOpts(): LoadOptions['weather'] {
 /** the options every load of the garden uses */
 export function loadOpts(startMs?: number): LoadOptions {
   const o: LoadOptions = { weather: weatherOpts(), options: { gardener: usePlay.getState().gardener, faultRate: usePlay.getState().faultRate, tapWater: usePlay.getState().tapWater } }
+  const city = getCity(usePlay.getState().cityId ?? '')
+  if (city && !usePlay.getState().realWeather) o.climate = { lat: city.lat, lon: city.lon, timezone: city.timezone, normals: city.normals }
   if (startMs !== undefined) o.startMs = startMs
   return o
 }
