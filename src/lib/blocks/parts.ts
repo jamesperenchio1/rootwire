@@ -75,7 +75,9 @@ export interface ActuatorChoice {
   label: string
   /** inside a sentence ("the submersible pump") */
   phrase: string
-  kind: 'pump' | 'valve' | 'light' | 'air' | 'fan'
+  kind: 'pump' | 'valve' | 'light' | 'air' | 'fan' | 'doser'
+  /** a dosing pump: what is in its bottle */
+  dose?: 'ph-down' | 'ph-up' | 'nutrient'
 }
 
 export interface GardenParts {
@@ -94,6 +96,7 @@ const baseName = (it: Item): string => it.label ?? getSmart(it.thing)?.name ?? g
 export function actuatorKind(it: Item): ActuatorChoice['kind'] | undefined {
   const sm = getSmart(it.thing)
   if (sm) {
+    if (sm.dose) return 'doser'
     if (sm.id === 'pump-air') return 'air'
     if (sm.id === 'valve-solenoid') return 'valve'
     if (sm.id === 'light-bar') return 'light'
@@ -172,7 +175,7 @@ export function partsOf(g: Garden): GardenParts {
     const kind = actuatorKind(it)
     if (!kind) continue
     const nm = nameOf(it.id)
-    actuators.push({ item: it.id, label: nm, phrase: `the ${lower(nm)}`, kind })
+    actuators.push({ item: it.id, label: nm, phrase: `the ${lower(nm)}`, kind, dose: getSmart(it.thing)?.dose?.kind })
   }
   return { sensors, actuators, nameOf, boards: g.items.filter(isBoardItem) }
 }

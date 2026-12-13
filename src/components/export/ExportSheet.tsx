@@ -196,6 +196,7 @@ function ExportSheetOpen() {
                         <span className="block truncate font-semibold">{r.name}</span>
                         {(r.vendor || r.model) && <span className="block truncate font-mono text-[10px] opacity-60">{[r.vendor, r.model].filter(Boolean).join(' ')}</span>}
                         {r.note && !r.model && <span className="block truncate text-[10px] opacity-60">{r.note}</span>}
+                        {r.spec && <span className="block truncate text-[10px] opacity-60">{r.spec}</span>}
                       </span>
                       <span className="font-mono text-xs font-bold tabular-nums">×{r.qty}</span>
                     </li>

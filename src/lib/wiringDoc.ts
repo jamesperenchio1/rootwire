@@ -134,12 +134,12 @@ export interface HtmlOptions {
   madeAt?: Date
 }
 
-const groupRows = (group: { rows: { key: string; name: string; model?: string; vendor?: string; qty: number; thumb?: string; note?: string }[] }, images: Record<string, string>) =>
+const groupRows = (group: { rows: { key: string; name: string; model?: string; vendor?: string; spec?: string; qty: number; thumb?: string; note?: string }[] }, images: Record<string, string>) =>
   group.rows
     .map((r) => {
       const src = r.thumb ? images[r.thumb] : undefined
       const pic = src ? `<img src="${esc(src)}" alt="">` : '<span class="nopic"></span>'
-      const model = [r.vendor, r.model].filter(Boolean).join(' ')
+      const model = [[r.vendor, r.model].filter(Boolean).join(' '), r.spec].filter(Boolean).join(' · ')
       return `<tr><td class="pic">${pic}</td><td><b>${esc(r.name)}</b>${r.note ? `<br><span class="dim">${esc(r.note)}</span>` : ''}</td><td class="dim">${esc(model)}</td><td class="qty">${r.qty}</td></tr>`
     })
     .join('\n')

@@ -8,7 +8,9 @@ import { useSim } from '@/lib/sim'
 import { useGarden } from '@/lib/store'
 import { type BottleId, toolOf, useTools } from '@/lib/tools'
 import { labelFor, readingsFor } from '@/lib/walk'
+import { getSmart } from '@/catalog/smart'
 import type { Item } from '@/model/garden'
+import { ControllerPanel } from './ControllerPanel'
 
 /** where a healthy reading sits, for the colour of each gauge */
 const BANDS = {
@@ -106,7 +108,7 @@ function ReservoirPanel({ it, st, live }: { it: Item; st?: ItemState; live: bool
     if (sensor && probes.has(sensor)) return { value: truth, note: 'Reading from the probe in the tank' }
     const meter = toolOf(METER_FOR[k]).name
     const r = seen[`${it.id}:${METER_FOR[k]}`]
-    return { value: r?.value, note: r ? `Last dip: ${meter}` : `Not measured yet`, onDip: live ? () => dip(k) : undefined, dipLabel: `Dip ${meter.toLowerCase()}` }
+    return { value: r?.value, note: r ? `Last dip: ${meter}` : `Not measured yet`, onDip: live ? () => dip(k) : undefined, dipLabel: `Dip ${meter}` }
   }
   const pourBtn = (b: BottleId, Icon: typeof FlaskIcon, label: string) => {
     const amt = pour[b]
@@ -230,7 +232,7 @@ export function CloseUp() {
     if (id && !item) close()
   }, [id, item, close])
   if (!id || !item) return null
-  const kind = RESERVOIR_THINGS.includes(item.thing) ? 'reservoir' : st?.on !== undefined ? 'device' : 'other'
+  const kind = RESERVOIR_THINGS.includes(item.thing) ? 'reservoir' : getSmart(item.thing)?.isBoard ? 'controller' : st?.on !== undefined ? 'device' : 'other'
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-[#0f1b26] text-white" data-testid="closeup" role="dialog" aria-label={`${labelFor(item)} close-up`}>
       <div className="flex items-center gap-3 border-b border-white/15 px-5 py-3">
@@ -242,6 +244,8 @@ export function CloseUp() {
       </div>
       {kind === 'reservoir' ? (
         <ReservoirPanel it={item} st={st} live={live} />
+      ) : kind === 'controller' ? (
+        <ControllerPanel it={item} live={live} />
       ) : kind === 'device' ? (
         <DevicePanel it={item} st={st} live={live} />
       ) : (

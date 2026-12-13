@@ -51,6 +51,36 @@ function kitFor(g: Garden, id: KitId): RecipeKit | undefined {
 const bySmart = (g: Garden, smartId: string): Item[] => g.items.filter((i) => getSmart(i.thing)?.id === smartId)
 const rid = () => uid('r')
 
+/** "when a reading crosses a line, dose for a few seconds, then wait for it to mix" */
+function doseRecipe(o: { id: string; name: string; hint: string; channel: 'ph' | 'ec'; op: '<' | '>'; value: number; dose: 'ph-down' | 'ph-up' | 'nutrient'; forS: number; cooldownS: number; say: string; probe: string; pump: string }): Recipe {
+  return {
+    id: o.id,
+    name: o.name,
+    hint: o.hint,
+    icon: 'flask',
+    build(g, boardId) {
+      const p = partsOf(g)
+      const probe = prefer(g, p.sensors.filter((s) => s.channel === o.channel), boardId)[0]
+      const pump = prefer(g, p.actuators.filter((a) => a.dose === o.dose), boardId)[0]
+      if (!probe || !pump) {
+        const need = [!probe && o.probe, !pump && o.pump].filter(Boolean).join(' and ')
+        return { ok: false, rules: [], missing: `Needs ${need}. Add them from Smart parts (the pump stands beside the tank), then wire them to the board.` }
+      }
+      const rule: Rule = {
+        id: rid(),
+        name: o.name,
+        when: { type: 'sensor', sensor: { item: probe.item, channel: o.channel }, op: o.op, value: o.value },
+        do: [
+          { do: 'notify', text: o.say, tone: 'warn' },
+          { do: 'run', target: { item: pump.item }, forS: o.forS, maxRunS: 60 },
+        ],
+        cooldownS: o.cooldownS,
+      }
+      return { ok: true, rules: [rule], note: `Uses ${probe.label} and ${pump.label}.` }
+    },
+  }
+}
+
 export const RECIPES: Recipe[] = [
   {
     id: 'water-when-dry',
@@ -98,34 +128,48 @@ export const RECIPES: Recipe[] = [
       return { ok: true, rules, note: `Uses ${(level ?? float)?.label}.` }
     },
   },
-  {
+  doseRecipe({
     id: 'keep-ph',
-    name: 'Keep pH steady',
-    hint: 'If the nutrient water drifts above pH 6.5, warn you and dose for a few seconds.',
-    icon: 'flask',
-    build(g, boardId) {
-      const p = partsOf(g)
-      const ph = prefer(g, p.sensors.filter((s) => s.channel === 'ph'), boardId)[0]
-      const watering = new Set((g.intents ?? []).filter((k) => k.kind === 'auto-water').flatMap((k) => k.items))
-      const pumps = prefer(g, p.actuators.filter((a) => a.kind === 'pump'), boardId)
-      const dose = pumps.find((a) => !watering.has(a.item)) ?? pumps[0]
-      if (!ph || !dose) {
-        const need = [!ph && 'a pH probe', !dose && 'a small pump to add pH-down'].filter(Boolean).join(' and ')
-        return { ok: false, rules: [], missing: `Needs ${need}. Add them from Smart parts, then wire them to the board.` }
-      }
-      const rule: Rule = {
-        id: rid(),
-        name: 'Keep pH steady',
-        when: { type: 'sensor', sensor: { item: ph.item, channel: 'ph' }, op: '>', value: 6.5 },
-        do: [
-          { do: 'notify', text: 'The pH is drifting up. Adding a little pH-down.', tone: 'warn' },
-          { do: 'run', target: { item: dose.item }, forS: 5 },
-        ],
-        cooldownS: 1800,
-      }
-      return { ok: true, rules: [rule], note: `Uses ${ph.label} and ${dose.label}. Point that pump at a bottle of pH-down.` }
-    },
-  },
+    name: 'Keep pH down',
+    hint: 'If the nutrient water goes above pH 6.2, dose pH Down for 3 seconds, then wait half an hour for it to mix.',
+    channel: 'ph',
+    op: '>',
+    value: 6.2,
+    dose: 'ph-down',
+    forS: 3,
+    cooldownS: 1800,
+    say: 'The pH is above 6.2. Dosing a little pH Down.',
+    probe: 'a pH probe',
+    pump: 'a pH Down dosing pump',
+  }),
+  doseRecipe({
+    id: 'raise-ph',
+    name: 'Keep pH up',
+    hint: 'If the nutrient water drops below pH 5.6, dose pH Up for 3 seconds, then wait half an hour.',
+    channel: 'ph',
+    op: '<',
+    value: 5.6,
+    dose: 'ph-up',
+    forS: 3,
+    cooldownS: 1800,
+    say: 'The pH is below 5.6. Dosing a little pH Up.',
+    probe: 'a pH probe',
+    pump: 'a pH Up dosing pump',
+  }),
+  doseRecipe({
+    id: 'feed-ec',
+    name: 'Keep the feed strong',
+    hint: 'If the feed strength drops below EC 1.2, dose nutrients for 5 seconds, then wait half an hour.',
+    channel: 'ec',
+    op: '<',
+    value: 1.2,
+    dose: 'nutrient',
+    forS: 5,
+    cooldownS: 1800,
+    say: 'The feed is weak (EC below 1.2). Dosing nutrients.',
+    probe: 'an EC probe',
+    pump: 'a nutrient dosing pump',
+  }),
   {
     id: 'fan-hot',
     name: 'Fan when hot',

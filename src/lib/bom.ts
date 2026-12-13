@@ -20,6 +20,8 @@ export interface BomRow {
   model?: string
   /** who makes it */
   vendor?: string
+  /** the numbers you shop by: voltage, current, flow */
+  spec?: string
   qty: number
   /** a thumbnail id for `useThumbs` (smart part or catalog thing) */
   thumb?: string
@@ -79,9 +81,22 @@ interface Acc {
   name: string
   model?: string
   vendor?: string
+  spec?: string
   thumb?: string
   note?: string
   qty: number
+}
+
+/** the numbers a buyer needs, from the part's own data: supply, load, switching rating, output, flow */
+function specOf(part: ReturnType<typeof getPart>, smart: NonNullable<ReturnType<typeof getSmart>>): string | undefined {
+  const bits: string[] = []
+  if (part?.output) bits.push(`${part.output.volts} V · ${part.output.amps} A output`)
+  if (part?.load) bits.push(`${part.load.volts} V ${part.load.ac ? 'AC' : 'DC'} · ${part.load.amps} A`)
+  if (part?.switching) bits.push(`switches ${part.switching.maxV} V · ${part.switching.maxA} A ${part.switching.ac ? 'AC' : 'DC'}`)
+  if (part?.supply && !part.load) bits.push(`${part.supply.minV}–${part.supply.maxV} V supply`)
+  if (smart.pump) bits.push(`up to ${smart.pump.maxFlowLph} L/h · ${smart.pump.maxHeadM} m head`)
+  if (smart.dose) bits.push(`${smart.dose.mlPerS} mL/s`)
+  return bits.length ? bits.join(' · ') : undefined
 }
 
 export function bomFor(g: Garden): Bom {
@@ -107,6 +122,7 @@ export function bomFor(g: Garden): Bom {
         name: smart.name,
         model: board?.model ?? part?.model,
         vendor: board?.maker ?? part?.maker,
+        spec: specOf(part, smart),
         thumb: smart.id,
         note: smart.helper ? 'Small part the auto-wirer adds' : undefined,
         qty: 1,
@@ -181,7 +197,7 @@ export function bomText(g: Garden): string {
   const out: string[] = [`Shopping list for ${g.name}`]
   for (const grp of b.groups) {
     out.push('', grp.title.toUpperCase())
-    for (const r of grp.rows) out.push(`  ${r.qty} × ${r.name}${r.model ? ` (${r.vendor ? `${r.vendor} ` : ''}${r.model})` : r.note ? ` — ${r.note}` : ''}`)
+    for (const r of grp.rows) out.push(`  ${r.qty} × ${r.name}${r.model ? ` (${r.vendor ? `${r.vendor} ` : ''}${r.model})${r.spec ? ` · ${r.spec}` : ''}` : r.note ? ` — ${r.note}` : ''}`)
   }
   if (b.pipes.length) {
     out.push('', 'PIPE')

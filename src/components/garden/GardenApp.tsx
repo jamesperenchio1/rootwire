@@ -226,7 +226,7 @@ function WalkHud() {
           on && (
             <div className="flex flex-wrap items-center justify-center gap-1.5">
               <div className="pointer-events-none hidden items-center gap-1.5 rounded-full border-2 border-ink bg-paper/95 px-3 py-1 text-[11px] font-semibold sm:flex">
-                <CrosshairIcon size={14} /> WASD move · Shift run · Space/Ctrl up-down · E look closer · Esc leave
+                <CrosshairIcon size={14} /> WASD move · Shift run · C crouch · Space/Ctrl up-down · E look closer · F use tool · Tab inventory · Esc leave
               </div>
               <button
                 type="button"
