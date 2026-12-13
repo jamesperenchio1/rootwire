@@ -93,14 +93,18 @@ function makeMeshes(plant: Plant, n: number): Meshes {
   return { group, near, far, pick, nearIds, farIds }
 }
 
+/** room for `n` plants, in steps: planting or pulling one plant must not rebuild the instanced meshes and their buffers */
+const room = (n: number) => Math.max(32, 2 ** Math.ceil(Math.log2(Math.max(1, n))))
+
 function PlantGroup({ plant, plants, live, minPx, cap }: { plant: Plant; plants: PlantInstance[]; live: boolean; minPx: number; cap: number }) {
   const n = plants.length
-  const meshes = useMemo(() => makeMeshes(plant, n), [plant, n])
+  const space = room(n)
+  const meshes = useMemo(() => makeMeshes(plant, space), [plant, space])
 
   /** live-simulation state per plant, in draw order */
   const sim = useMemo(
-    () => ({ g: new Float32Array(n), w: new Float32Array(n), d: new Float32Array(n), init: false, at: -1, key: '' }),
-    [n],
+    () => ({ g: new Float32Array(space), w: new Float32Array(space), d: new Float32Array(space), init: false, at: -1, key: '', plants: undefined as PlantInstance[] | undefined }),
+    [space],
   )
   /** the droop direction and the twist of each plant, so a farm does not wilt in lockstep */
   const quirks = useMemo(
@@ -116,6 +120,8 @@ function PlantGroup({ plant, plants, live, minPx, cap }: { plant: Plant; plants:
     // what a ray hits: the pick proxy, whose instance order is the item order
     const ids = meshes.pick.userData.itemIds as string[]
     for (let i = 0; i < n; i++) ids[i] = (plants[i] as PlantInstance).id
+    ids.length = n
+    meshes.pick.count = n
   }, [meshes, plants, n])
 
   useEffect(() => {
@@ -137,8 +143,10 @@ function PlantGroup({ plant, plants, live, minPx, cap }: { plant: Plant; plants:
     const cam = state.camera
     // the tier's thresholds are in the key too, so a step-down takes effect without moving the camera
     const key = `${cam.uuid}|${Math.round(cam.position.x * 8)},${Math.round(cam.position.y * 8)},${Math.round(cam.position.z * 8)}|${Math.round((cam.zoom ?? 1) * 64)}|${Math.round(state.size.height)}|${n}|${live ? 1 : 0}|${minPx}:${cap}`
-    if (key === sim.key) return
+    // the plants themselves count too: moving or re-planting one changes no count and no camera
+    if (key === sim.key && plants === sim.plants) return
     sim.key = key
+    sim.plants = plants
 
     // 1. how many pixels tall is each plant from here (never more than the tier allows)
     const want = fullDetail(plants, cam as unknown as CameraLike, state.size.height, minPx, cap)
@@ -146,8 +154,8 @@ function PlantGroup({ plant, plants, live, minPx, cap }: { plant: Plant; plants:
     // 2. the instance transforms: fixed while planning, following the simulation while playing
     const snap = live ? usePlay.getState().snap : undefined
     if (live) {
-      if (!meshes.near.instanceColor) meshes.near.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3)
-      if (!meshes.far.instanceColor) meshes.far.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3)
+      if (!meshes.near.instanceColor) meshes.near.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(space * 3).fill(1), 3)
+      if (!meshes.far.instanceColor) meshes.far.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(space * 3).fill(1), 3)
     }
     const nearMatrix = meshes.near.instanceMatrix.array as Float32Array
     const farMatrix = meshes.far.instanceMatrix.array as Float32Array
