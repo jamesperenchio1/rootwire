@@ -1,5 +1,6 @@
 'use client'
 
+import { isPreviewing } from '@/lib/ai/preview'
 import { CloudArrowDownIcon, CloudArrowUpIcon, CloudCheckIcon, SignInIcon, SignOutIcon, WarningCircleIcon } from '@phosphor-icons/react'
 import { useEffect, useState } from 'react'
 import { useGarden } from '@/lib/store'
@@ -17,7 +18,7 @@ export function AutoSync() {
   useEffect(() => {
     if (!stamp || !session || !auto) return
     const t = setTimeout(() => {
-      if (useSync.getState().status === 'busy') return
+      if (useSync.getState().status === 'busy' || isPreviewing()) return
       void useSync.getState().upload()
     }, 4000)
     return () => clearTimeout(t)

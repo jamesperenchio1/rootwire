@@ -115,11 +115,24 @@ const L = require('./lib.cjs')
   }
   await L.shot(page, 'property-2-review')
 
+  // the assistant: a request becomes a previewed proposal; accept is one undo step
+  await page.getByTestId('open-agent').click()
+  const past0 = await page.evaluate(() => window.__garden.getState().past.length)
+  await page.getByTestId('agent-input').fill('add a loveseat to the living room')
+  await page.getByTestId('agent-input').press('Enter')
+  await page.getByTestId('proposal').waitFor({ timeout: 90000 })
+  L.check(await page.evaluate(() => { const s = window.__garden.getState(); s.edit((d) => void (d.name = 'x')); return s.garden.name !== 'x' && window.__garden.getState().garden.name !== 'x' }), 'edits are locked while a proposal is on show')
+  await page.getByTestId('proposal-accept').click()
+  await page.waitForTimeout(300)
+  L.check((await page.evaluate(() => window.__garden.getState().past.length)) === past0 + 1, 'accepting the proposal is one undo step')
+  await L.shot(page, 'property-3-assistant')
+  await page.getByRole('button', { name: 'Close assistant' }).click()
+
   // 3D: exterior and cutaway, no errors
   await page.getByRole('button', { name: '3D' }).click()
   await page.getByTestId('house-cutaway').click()
   await page.waitForTimeout(2500)
-  await L.shot(page, 'property-3-cutaway')
+  await L.shot(page, 'property-4-cutaway')
   L.check(await page.evaluate(() => window.__houseView.getState().house === 'cutaway'), 'cutaway view on')
   await L.finish(browser, errors, 'property')
 })().catch((e) => {

@@ -81,6 +81,12 @@ let gestureBase: Garden | undefined
 let lastCoalesce: { key: string; at: number } | undefined
 const COALESCE_MS = 700
 
+/** while something returns true (an assistant proposal on show), edits, undo and redo are refused */
+let editLock: (() => boolean) | undefined
+export const lockEdits = (fn: () => boolean) => {
+  editLock = fn
+}
+
 /** the label of the change that produced each garden state (keyed by the immutable state, so undo/redo need no bookkeeping) */
 const labels = new WeakMap<Garden, string>()
 export const labelOf = (g: Garden | undefined) => (g ? labels.get(g) : undefined)
@@ -172,6 +178,7 @@ export const useGarden = create<State>((set, get) => ({
   edit: (fn, opts) => {
     const g = get().garden
     if (!g) return
+    if (editLock?.()) return get().say('Accept or reject the assistant’s proposal first.', true)
     const next = produce(g, (d) => {
       fn(d)
       reattachPipes(d)
@@ -201,6 +208,7 @@ export const useGarden = create<State>((set, get) => ({
     if (base && g && base !== g) set({ past: [...get().past, base].slice(-LIMIT), future: [] })
   },
   undo: () => {
+    if (editLock?.()) return
     lastCoalesce = undefined
     const { past, garden, future } = get()
     const prev = past[past.length - 1]
@@ -209,6 +217,7 @@ export const useGarden = create<State>((set, get) => ({
     set({ garden: prev, past: past.slice(0, -1), future: [garden, ...future] })
   },
   redo: () => {
+    if (editLock?.()) return
     lastCoalesce = undefined
     const { past, garden, future } = get()
     const next = future[0]

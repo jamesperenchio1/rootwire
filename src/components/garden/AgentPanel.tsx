@@ -7,6 +7,7 @@ import { PaperPlaneRightIcon, SparkleIcon, XIcon } from '@phosphor-icons/react'
 import { useRef, useState } from 'react'
 import { type AgentReport, askModel, parseRequest, runActions } from '@/lib/agent'
 import { useGarden } from '@/lib/store'
+import { DesignAssistant } from '@/components/studio/DesignAssistant'
 
 interface Msg {
   from: 'me' | 'bot'
@@ -18,12 +19,14 @@ const IDEAS = ['Check my garden', 'Build a 4x4 grow tent with 4 plants and two l
 
 export function AgentButton() {
   const [open, setOpen] = useState(false)
+  // a house project gets the design assistant (it still handles the smart-garden requests)
+  const property = useGarden((s) => !!s.garden?.property)
   return (
     <>
       <button type="button" data-testid="open-agent" aria-label="Garden assistant" title="Ask the garden assistant" onClick={() => setOpen((o) => !o)} className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-ink bg-sprout sm:h-auto sm:w-auto sm:p-1.5">
         <SparkleIcon size={18} weight="fill" />
       </button>
-      {open && <AgentPanel onClose={() => setOpen(false)} />}
+      {open && (property ? <DesignAssistant onClose={() => setOpen(false)} /> : <AgentPanel onClose={() => setOpen(false)} />)}
     </>
   )
 }
