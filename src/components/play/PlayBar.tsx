@@ -2,7 +2,7 @@
 import { ArrowCounterClockwiseIcon, CloudRainIcon, DropIcon, LightningIcon, MoonIcon, PauseIcon, PlayIcon, ShieldCheckIcon, SunIcon, ThermometerHotIcon, UserIcon, XIcon } from '@phosphor-icons/react'
 import { useEffect, useRef, useState } from 'react'
 import { SIM_SPEEDS, useSim } from '@/lib/sim'
-import { loadedGarden, reloadSim, resetSim, startSim, stopSim, useLive, usePlay } from '@/lib/play'
+import { loadedGarden, reloadSim, sameWorld, resetSim, startSim, stopSim, useLive, usePlay } from '@/lib/play'
 import { fmtGrams } from '@/lib/schedule'
 import { useGarden } from '@/lib/store'
 import { EventFeed } from './EventFeed'
@@ -214,10 +214,21 @@ export function PlayBar() {
 
   // edit the garden while it plays: build the world again (after a short pause), carrying on from the same moment
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  // a steady stream of edits (crews picking crops) must not push the rebuild back for ever: it happens at the latest 4 s after the first
+  const firstEdit = useRef(0)
   useEffect(() => {
-    if (!live || !garden || loadedGarden() === garden || !loadedGarden()) return
+    if (!live || !garden || !loadedGarden() || sameWorld(loadedGarden(), garden)) {
+      firstEdit.current = 0
+      return
+    }
     clearTimeout(timer.current)
-    timer.current = setTimeout(reloadSim, 700)
+    const now = Date.now()
+    if (!firstEdit.current) firstEdit.current = now
+    const wait = Math.max(0, Math.min(700, firstEdit.current + 4000 - now))
+    timer.current = setTimeout(() => {
+      firstEdit.current = 0
+      reloadSim()
+    }, wait)
     return () => clearTimeout(timer.current)
   }, [garden, live])
   useEffect(() => () => stopSim(), [])
