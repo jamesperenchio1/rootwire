@@ -300,6 +300,17 @@ function overPlants(g: Garden, p: SmartPart, rule: Extract<MountRule, { kind: 'o
   const spots: Spot[] = []
   for (const h of hosts) {
     const hs = sizeOf(h)
+    if (rule.corners) {
+      // up in the corners, clear of the lights over the middle: back corners first
+      const y = r3(Math.max(0.6, hs.h * 0.75))
+      const cx = hs.w / 2 - p.size.w / 2 - 0.03
+      const cz = hs.d / 2 - p.size.d / 2 - 0.03
+      for (const [x, z] of [[cx, -cz], [-cx, -cz], [cx, cz], [-cx, cz]] as [number, number][]) {
+        if (taken(g, h.id, x, z, y, p.size, ignore)) continue
+        spots.push({ parent: h.id, x: r3(x), z: r3(z), y, rot: 0, label: `In the corner of ${nameOf(h)}` })
+      }
+      continue
+    }
     const base = h.thing === 'tent' ? 0 : plantSurface(h)
     const tall = Math.max(0.15, plantsHeight(g, h))
     let y = base + tall + rule.gap

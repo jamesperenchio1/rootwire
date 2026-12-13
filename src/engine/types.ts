@@ -172,6 +172,8 @@ export interface Zone {
   rhPct: number
   /** extra heat from lights this step, W */
   heatW: number
+  /** air moved out by running fans this step, m3/h */
+  fanM3h?: number
 }
 
 export interface Container {
@@ -410,6 +412,8 @@ export interface World {
   /** plant item id -> index in `plants` */
   plantOf: Record<string, number>
   lights: Record<string, Light>
+  /** fans, by item: which zone they ventilate and how much air they move at full speed */
+  fans: Record<string, { id: string; zone: number; m3h: number }>
   circuit: Circuit
   ctrl: Controller
   rules: import('./rules').Rule[]

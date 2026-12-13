@@ -406,6 +406,14 @@ export function createWorld(g: Garden, lo: LoadOptions = {}): World {
     lights[it.id] = { id: it.id, name: names[it.id] ?? 'Grow light', zone, watts: part?.physics.watts ?? 30, ppf: part?.physics.ppfUmolPerS ?? 66, coverM2: cover, targets }
   }
 
+  /* ---- fans: they ventilate the zone they hang in */
+  const fans: Record<string, { id: string; zone: number; m3h: number }> = {}
+  for (const it of g.items) {
+    const sm = smartOf(it)
+    if (!sm || sm.id !== 'fan-tent') continue
+    fans[it.id] = { id: it.id, zone: zoneOf[it.id] ?? 0, m3h: getPart(sm.catalogId)?.physics.airflowM3h ?? 120 }
+  }
+
   /* ---- which containers are watered automatically (the virtual gardener leaves those alone) */
   for (const p of g.pipes) {
     const type = getPipeType(p.kind)
@@ -462,6 +470,7 @@ export function createWorld(g: Garden, lo: LoadOptions = {}): World {
     plants,
     plantOf,
     lights,
+    fans,
     circuit,
     ctrl: newController(),
     rules,

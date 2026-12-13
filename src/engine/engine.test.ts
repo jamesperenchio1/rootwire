@@ -356,6 +356,28 @@ describe('rules and electronics', () => {
     expect(evText(w).filter((t) => /switched (on|off)/.test(t))).toHaveLength(2)
   })
 
+  it('a running tent fan cools a lit tent; a fan that is off does nothing', () => {
+    const build = (fan: boolean) => {
+      const g = newGarden('indoor', { w: 2.4, d: 2.4 }, { name: 'T', lat: 50, lon: 0, source: 'default' })
+      g.items.push({ id: 'tent', thing: 'tent', x: 0, z: 0, rot: 0, w: 1.2, d: 1.2 })
+      g.items.push({ id: 'bag', thing: 'grow-bag', x: 0, z: 0, rot: 0 })
+      g.items.push({ id: 'led', thing: 'light-bar', x: 0, z: 0, rot: 0, parent: 'tent', y: 1.6 })
+      g.items.push({ id: 'led2', thing: 'light-bar', x: 0, z: 0.2, rot: 0, parent: 'tent', y: 1.6 })
+      if (fan) g.items.push({ id: 'fan', thing: 'fan-tent', x: 0.4, z: 0, rot: 0, parent: 'tent', y: 1.5 })
+      g.items.push({ id: 'esp', thing: 'board-esp32', x: 0.8, z: 0.8, rot: 0 })
+      return g
+    }
+    const rules = (fan: boolean): Rule[] => [
+      { id: 'l', when: { type: 'always' }, do: [{ do: 'hold', target: { item: 'led' } }, { do: 'hold', target: { item: 'led2' } }, ...(fan ? [{ do: 'hold' as const, target: { item: 'fan' } }] : [])] },
+    ]
+    const hot = mk(build(false), { rules: rules(false) })
+    const cool = mk(build(true), { rules: rules(true) })
+    run(hot, 6 * 3600, 60)
+    run(cool, 6 * 3600, 60)
+    expect(cool.duty.fan).toBe(1)
+    expect(cool.zones[1]!.tempC).toBeLessThan(hot.zones[1]!.tempC - 0.4)
+  })
+
   it('time, every and hold-with-release triggers behave', () => {
     const g = bedGarden()
     g.items.push({ id: 'dht', thing: 'sensor-dht22', x: 0, z: 0, rot: 0, parent: 'bed', y: 0.5 })

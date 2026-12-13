@@ -26,6 +26,8 @@ export type Kind =
   | 'pump'
   | 'valve'
   | 'light'
+  | 'fan'
+  | 'power-point' // a mains socket
   | 'water-source' // tap, rain barrel feeding
   | 'reservoir' // tank, barrel
   | 'container' // pot, bucket, bag: holds a plant and its medium
@@ -46,6 +48,7 @@ export type Capability =
   | 'fluid-source' // water comes out of it
   | 'fluid-sink' // water goes into it
   | 'light-source'
+  | 'air-mover'
   | 'housing' // holds electronics dry
   | 'plant-host' // plants grow in/on it
   | 'plant-support' // plants can be tied to it
@@ -69,6 +72,8 @@ const NOUN: Record<Kind, string> = {
   pump: 'pump',
   valve: 'valve',
   light: 'light',
+  fan: 'fan',
+  'power-point': 'mains socket',
   'water-source': 'water source',
   reservoir: 'water tank',
   container: 'container',
@@ -89,9 +94,11 @@ export function kindOf(id: string): Kind {
     if (s.role === 'box') return 'enclosure'
     if (s.role === 'controller' || s.isBoard) return 'controller'
     if (s.role === 'driver') return 'driver'
+    if (s.id === 'outlet-mains') return 'power-point'
     if (s.role === 'power') return 'power-supply'
     if (s.role === 'sensor') return 'sensor'
     if (s.group === 'lights') return 'light'
+    if (s.id === 'fan-tent') return 'fan'
     if (s.id.startsWith('valve')) return 'valve'
     if (s.pump || s.id.startsWith('pump')) return 'pump'
     return 'other'
@@ -117,6 +124,8 @@ const CAPS: Record<Kind, Capability[]> = {
   pump: ['power-consumer', 'fluid-mover', 'fluid-sink', 'fluid-source'],
   valve: ['power-consumer', 'fluid-sink', 'fluid-source'],
   light: ['power-consumer', 'light-source'],
+  fan: ['power-consumer', 'air-mover'],
+  'power-point': ['power-source'],
   'water-source': ['fluid-source'],
   reservoir: ['fluid-source', 'fluid-sink'],
   container: ['plant-host', 'fluid-sink'],
@@ -137,7 +146,7 @@ export function profileOf(id: string): Profile {
   if (SPACES.has(id)) caps.push('enclosure-space')
   const s = getSmart(id)
   // a part is housable when the catalog mounts it "dry-box": electronics only, never water or plant parts
-  const housable = !!s && !s.helper && s.mount.kind === 'dry-box'
+  const housable = !!s && s.mount.kind === 'dry-box'
   return { kind, caps, housable, noun: NOUN[kind] }
 }
 
@@ -158,6 +167,10 @@ export function whyNotHoused(boxThing: string, partId: string): string | undefin
       return `A ${name} moves water, so it goes in or beside a tank, not in an electrical box. The box holds what powers and switches it.`
     case 'light':
       return `A ${name} has to hang over the plants, not sit in a box.`
+    case 'fan':
+      return `A ${name} has to be out in the tent moving air, not shut in a box.`
+    case 'power-point':
+      return `A ${name} is where power comes in, it does not go inside a box.`
     case 'sensor':
       return `A ${name} has to be out in the garden to measure anything. Its wire can go to a board in the box.`
     default:
@@ -190,6 +203,7 @@ export function canLink(fromThing: string, toThing: string): LinkVerdict {
   const fluidOut = a.caps.includes('fluid-source')
   const fluidIn = b.caps.includes('fluid-sink')
   if (fluidOut && fluidIn) return { ok: true, how: 'pipe' }
+  if (a.kind === 'power-point' && b.kind !== 'power-supply') return { ok: false, reason: `A mains socket feeds a power supply, not a ${bn} directly. Plug a power supply into it first.` }
   const supplies = a.caps.includes('power-source') || a.caps.includes('control-source') || a.caps.includes('switch')
   const needs = b.caps.includes('power-consumer') || b.caps.includes('switch') || b.caps.includes('data-source')
   if (supplies && needs && a.kind !== 'enclosure' && b.kind !== 'enclosure') return { ok: true, how: a.caps.includes('control-source') && b.kind === 'sensor' ? 'signal' : 'wire' }

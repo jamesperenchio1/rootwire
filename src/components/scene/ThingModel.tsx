@@ -314,23 +314,24 @@ function Greenhouse({ w, d, h, look }: { w: number; d: number; h: number; look?:
   )
 }
 
-function Tent({ w, d, h }: { w: number; d: number; h: number }) {
+function Tent({ w, d, h, see }: { w: number; d: number; h: number; see?: boolean }) {
+  const fabric = see ? { transparent: true, opacity: 0.22, depthWrite: false } : {}
   return (
     <group>
       {/* back + sides; front left open so you can see in */}
       <mesh position={[0, h / 2, -d / 2]} receiveShadow castShadow>
         <boxGeometry args={[w, h, 0.01]} />
-        <meshStandardMaterial color="#1B1B1B" roughness={0.9} />
+        <meshStandardMaterial color="#1B1B1B" roughness={0.9} {...fabric} />
       </mesh>
       {[w / 2, -w / 2].map((x) => (
         <mesh key={x} position={[x, h / 2, 0]} receiveShadow castShadow>
           <boxGeometry args={[0.01, h, d]} />
-          <meshStandardMaterial color="#1B1B1B" roughness={0.9} />
+          <meshStandardMaterial color="#1B1B1B" roughness={0.9} {...fabric} />
         </mesh>
       ))}
       <mesh position={[0, h, 0]} castShadow>
         <boxGeometry args={[w, 0.01, d]} />
-        <meshStandardMaterial color="#1B1B1B" roughness={0.9} />
+        <meshStandardMaterial color="#1B1B1B" roughness={0.9} {...fabric} />
       </mesh>
       {/* silver lining */}
       <mesh position={[0, h / 2, -d / 2 + 0.008]}>
@@ -340,7 +341,7 @@ function Tent({ w, d, h }: { w: number; d: number; h: number }) {
       {/* rolled-up front flap */}
       <mesh position={[0, h - 0.06, d / 2]} rotation-z={Math.PI / 2}>
         <cylinderGeometry args={[0.05, 0.05, w, 12]} />
-        <meshStandardMaterial color="#1B1B1B" roughness={0.9} />
+        <meshStandardMaterial color="#1B1B1B" roughness={0.9} {...fabric} />
       </mesh>
       {/* grow light */}
       <mesh position={[0, h - 0.25, 0]}>
@@ -451,6 +452,44 @@ function BatoBucket({ w, h, look }: { w: number; h: number; look?: string }) {
   )
 }
 
+/** a trellis: two posts and cross rails; the net version has a mesh of string between the posts */
+function Trellis({ w, d, h, look, net }: { w: number; d: number; h: number; look?: string; net?: boolean }) {
+  const c = look === 'steel' || net ? '#8E979C' : '#B58A55'
+  const rails = net ? 0 : Math.max(2, Math.round(h / 0.3))
+  const cols = Math.max(2, Math.round(w / 0.15))
+  const rows = Math.max(2, Math.round(h / 0.15))
+  return (
+    <group>
+      {[-1, 1].map((s) => (
+        <mesh key={s} position={[(s * w) / 2, h / 2, 0]} castShadow>
+          <boxGeometry args={[0.04, h, Math.max(d, 0.04)]} />
+          <meshStandardMaterial color={c} roughness={0.7} />
+        </mesh>
+      ))}
+      {Array.from({ length: rails }, (_, i) => (
+        <mesh key={i} position={[0, 0.2 + (i * (h - 0.25)) / Math.max(1, rails - 1), 0]} castShadow>
+          <boxGeometry args={[w, 0.02, 0.02]} />
+          <meshStandardMaterial color={c} roughness={0.7} />
+        </mesh>
+      ))}
+      {net &&
+        Array.from({ length: cols }, (_, i) => (
+          <mesh key={`v${i}`} position={[-w / 2 + (i * w) / (cols - 1), h / 2, 0]}>
+            <boxGeometry args={[0.004, h, 0.004]} />
+            <meshStandardMaterial color="#E9E6DE" />
+          </mesh>
+        ))}
+      {net &&
+        Array.from({ length: rows }, (_, i) => (
+          <mesh key={`h${i}`} position={[0, 0.05 + (i * (h - 0.1)) / (rows - 1), 0]}>
+            <boxGeometry args={[w, 0.004, 0.004]} />
+            <meshStandardMaterial color="#E9E6DE" />
+          </mesh>
+        ))}
+    </group>
+  )
+}
+
 function Nft({ w, d, h, see }: { w: number; d: number; h: number; see?: boolean }) {
   return (
     <group>
@@ -553,7 +592,10 @@ export function ThingModel({ thing, w, d, h, look, see, live }: { thing: string;
     case 'greenhouse':
       return <Greenhouse w={w} d={d} h={h} look={look} />
     case 'tent':
-      return <Tent w={w} d={d} h={h} />
+      return <Tent w={w} d={d} h={h} see={see} />
+    case 'trellis':
+    case 'net-trellis':
+      return <Trellis w={w} d={d} h={h} look={look} net={thing === 'net-trellis'} />
     case 'path':
       return <Path w={w} d={d} look={look} />
     case 'fence':

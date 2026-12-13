@@ -64,6 +64,8 @@ export const things: Thing[] = [
   // ---- structures ----
   { id: 'greenhouse', name: 'Greenhouse', group: 'structures', size: { w: 3, d: 2, h: 2.3 }, resizable: true, looks: [ { id: 'alu', name: 'Aluminium', swatch: '#C8CDD1' }, { id: 'green', name: 'Green frame', swatch: '#2F5B3A' } ], hint: 'Glass house' },
   { id: 'tent', name: 'Grow tent', group: 'structures', size: { w: 1.2, d: 1.2, h: 2 }, resizable: true, looks: [ { id: 'black', name: 'Black', swatch: '#1C1C1C' } ], hint: 'Indoor, light-tight' },
+  { id: 'trellis', name: 'Trellis', group: 'structures', size: { w: 1.2, d: 0.05, h: 1.8 }, resizable: true, looks: [ { id: 'pine', name: 'Timber', swatch: '#C9A06B' }, { id: 'steel', name: 'Steel', swatch: '#A9B0B5' } ], hint: 'Climbers tie to it' },
+  { id: 'net-trellis', name: 'Net trellis', group: 'structures', size: { w: 1.2, d: 0.05, h: 1.5 }, resizable: true, looks: [ { id: 'steel', name: 'Poles + net', swatch: '#A9B0B5' } ], hint: 'SCROG / peas' },
   { id: 'path', name: 'Path', group: 'structures', size: { w: 2, d: 0.6, h: 0.02 }, resizable: true, looks: [ { id: 'paving', name: 'Paving', swatch: '#B9B2A6' }, { id: 'gravel', name: 'Gravel', swatch: '#9C968C' }, { id: 'bark', name: 'Bark chips', swatch: '#6B4A30' } ], hint: 'Resizable' },
   { id: 'fence', name: 'Fence', group: 'structures', size: { w: 2, d: 0.05, h: 1.2 }, resizable: true, looks: [ { id: 'pine', name: 'Pine', swatch: '#C9A06B' }, { id: 'dark', name: 'Dark timber', swatch: '#4B3324' } ], hint: '2 m panel' },
   { id: 'bench', name: 'Potting bench', group: 'structures', size: { w: 1.2, d: 0.5, h: 0.85 }, resizable: true, looks: TIMBER_LOOKS.slice(0, 2), hint: 'Work table' },

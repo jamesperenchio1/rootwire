@@ -175,7 +175,14 @@ export function step(w: World, dtSec: number): void {
   w.totals.energyWh += watts * hours
 
   /* ---- light and zone heat */
-  for (const z of w.zones) z.heatW = 0
+  for (const z of w.zones) {
+    z.heatW = 0
+    z.fanM3h = 0
+  }
+  for (const f of Object.values(w.fans)) {
+    const z = w.zones[f.zone]
+    if (z) z.fanM3h = (z.fanM3h ?? 0) + f.m3h * (w.duty[f.id] ?? 0)
+  }
   for (const c of w.containers) c.lampPpf = 0
   for (const l of Object.values(w.lights)) {
     const d = w.duty[l.id] ?? 0
@@ -349,7 +356,8 @@ function updateZones(w: World, dt: number) {
     const base = i === 0 && z.env === 'indoor' ? 21 + (out.tempC - 21) * 0.15 : z.item && z.env === 'indoor' ? 21 + (out.tempC - 21) * 0.15 : ambient
     const ach = z.env === 'covered' ? 1.5 : 0.5
     const solarW = z.env === 'covered' ? out.solarWm2 * 0.7 * 0.6 * z.areaM2 : 0
-    const gVent = (1200 * ach * z.volumeM3) / 3600
+    // a running fan swaps the tent's air with the room: heat and humidity both follow (1200 J/m3K)
+    const gVent = (1200 * ach * z.volumeM3) / 3600 + (1200 * (z.fanM3h ?? 0)) / 3600
     const g = z.ua + gVent
     const teq = base + (solarW + z.heatW) / Math.max(1, g)
     const tau = (1200 * z.volumeM3 * 12) / Math.max(1, g)
@@ -357,7 +365,8 @@ function updateZones(w: World, dt: number) {
     const rhOut = z.env === 'covered' ? out.rhPct : 50
     const ahOut = (satVp(z.env === 'covered' ? out.tempC : 21) * rhOut) / 100
     const target = clamp(15, 98, (ahOut / satVp(z.tempC)) * 100 + 8)
-    z.rhPct += (target - z.rhPct) * (1 - Math.exp(-dt / 1800))
+    const tau2 = z.fanM3h ? Math.max(120, 1800 / (1 + z.fanM3h / Math.max(20, z.volumeM3 * 20))) : 1800
+    z.rhPct += (target - z.rhPct) * (1 - Math.exp(-dt / tau2))
   })
 }
 

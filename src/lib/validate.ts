@@ -16,6 +16,7 @@ import { hasCap, kindOf, whyNotHoused } from './domain'
 import { allOn, solveNetwork } from './hydraulics'
 import { sizeOf, worldPos } from './layout'
 import { isTreePlant } from './plants'
+import { supportProblem } from './support'
 import { footprint, PASS_THROUGH } from './placement'
 import { checksFor } from './wiring/checks'
 import { isBoardItem } from './wiring/circuit'
@@ -81,7 +82,7 @@ function boxes(g: Garden): Finding[] {
 function power(g: Garden): Finding[] {
   const out: Finding[] = []
   const boards = g.items.filter(isBoardItem)
-  const consumers = g.items.filter((i) => ['pump', 'valve', 'light'].includes(kindOf(i.thing)))
+  const consumers = g.items.filter((i) => ['pump', 'valve', 'light', 'fan'].includes(kindOf(i.thing)))
   if (consumers.length && !boards.length && !g.items.some((i) => kindOf(i.thing) === 'power-supply'))
     out.push({
       id: 'power:no-source',
@@ -114,6 +115,8 @@ function plants(g: Garden): Finding[] {
   const out: Finding[] = []
   for (const it of g.items) {
     if (it.thing !== 'plant' || isTreePlant(it.plantId)) continue // trees go straight into the ground
+    const sp = supportProblem(g, it)
+    if (sp) out.push({ id: `plant:support:${it.id}`, level: 'warning', title: sp, items: [it.id], area: 'plants' })
     const host = it.parent ? g.items.find((p) => p.id === it.parent) : undefined
     // on a property, a plant inside a bed, lawn or veg-garden zone is planted in the ground
     const inGround = !host && !!g.property?.zones.some((z) => getZoneType(z.type)?.planted && pointInPolygon(it, z.polygon))

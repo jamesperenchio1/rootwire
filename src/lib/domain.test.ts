@@ -21,7 +21,7 @@ describe('domain classification', () => {
 
 describe('what a weatherproof box may hold', () => {
   it('holds boards, relays and power supplies', () => {
-    for (const id of ['board-esp32', 'board-uno', 'relay-1ch', 'mosfet-driver', 'psu-12v', 'buck-5v']) expect(canHouse('enclosure', id)).toBe(true)
+    for (const id of ['board-esp32', 'board-uno', 'relay-1ch', 'mosfet-driver', 'psu-12v', 'buck-5v', 'helper-fuse', 'helper-diode']) expect(canHouse('enclosure', id)).toBe(true)
   })
   it('refuses pumps, valves, lights, sensors and other boxes, with a reason', () => {
     for (const id of ['pump-submersible', 'pump-inline', 'pump-air', 'valve-solenoid', 'light-bar', 'sensor-soil', 'enclosure']) {

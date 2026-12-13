@@ -35,7 +35,7 @@ const r2 = (v: number) => Math.round(v * 100) / 100
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 
 /** a number that can be stepped, dragged or typed */
-function NumberField({
+export function NumberField({
   id,
   label,
   value,
