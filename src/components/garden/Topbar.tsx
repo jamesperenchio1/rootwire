@@ -13,6 +13,8 @@ import {
   DropIcon,
   GearSixIcon,
   KeyboardIcon,
+  SpeakerHighIcon,
+  SpeakerSlashIcon,
   ListChecksIcon,
   MapPinIcon,
   PersonSimpleWalkIcon,
@@ -26,6 +28,7 @@ import { SystemCheck } from './SystemCheck'
 import { useRef, useState } from 'react'
 import { Logo } from '@/components/logo'
 import { useQuality } from '@/lib/quality'
+import { useSound } from '@/lib/sound'
 import { aqiWord, sky } from '@/lib/climate'
 import { useExportUi } from '@/lib/exportUi'
 import { downloadBlob, gardenFileBlob, gardenFileName, readGardenFile } from '@/lib/gardenFile'
@@ -243,6 +246,16 @@ function Settings() {
   )
 }
 
+function SoundButton() {
+  const on = useSound((s) => s.on)
+  const set = useSound((s) => s.set)
+  return (
+    <button type="button" data-testid="sound-toggle" aria-label={on ? 'Mute sound' : 'Turn sound on'} aria-pressed={on} title={on ? 'Mute sound' : 'Turn sound on'} onClick={() => set(!on)} className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-ink bg-white sm:h-auto sm:w-auto sm:p-1.5">
+      {on ? <SpeakerHighIcon size={18} /> : <SpeakerSlashIcon size={18} />}
+    </button>
+  )
+}
+
 export function Topbar() {
   const g = useGarden((s) => s.garden)
   const { view, setView, growth, setGrowth, undo, redo, past, future } = useGarden()
@@ -338,6 +351,7 @@ export function Topbar() {
         >
           <FolderSimpleIcon size={18} />
         </button>
+        <SoundButton />
         <SyncButton />
         <Settings />
       </div>

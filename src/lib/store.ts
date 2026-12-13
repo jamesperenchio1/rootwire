@@ -3,8 +3,10 @@ import { get as idbGet, set as idbSet } from 'idb-keyval'
 import { produce } from 'immer'
 import { create } from 'zustand'
 import { Garden, type Item } from '@/model/garden'
+import { markFresh } from './fresh'
 import { reattachPipes } from './pipes'
 import { migrateLegacyLibrary, saveProject } from './projects'
+import { sfx } from './sound'
 import { pruneDone } from './schedule'
 import { pruneWiring } from './wiring/apply'
 
@@ -56,8 +58,8 @@ interface State {
   set: (g: Garden) => void
   /** close this project and go back to onboarding to start another (the project stays in the projects list) */
   startOver: () => void
-  /** every change to the garden goes through here; `label` names the undo step ("Move wall", "AI: warmer living room") */
-  edit: (fn: (g: Garden) => void, opts?: { coalesce?: string; label?: string }) => void
+  /** every change to the garden goes through here; `label` names the undo step ("Move wall", "AI: warmer living room"); `quiet`: no undo step (the garden tending itself) */
+  edit: (fn: (g: Garden) => void, opts?: { coalesce?: string; label?: string; quiet?: boolean }) => void
   undo: () => void
   redo: () => void
   select: (id?: string) => void
@@ -129,7 +131,10 @@ export const useGarden = create<State>((set, get) => ({
   view: '3d',
   growth: 'grown',
   setGrowth: (growth) => set({ growth }),
-  say: (text, bad) => set({ toast: { text, bad, at: Date.now() } }),
+  say: (text, bad) => {
+    if (bad) sfx('nope')
+    set({ toast: { text, bad, at: Date.now() } })
+  },
   openBench: (bench) => set({ bench, placing: undefined, connecting: undefined }),
   openBrain: (board) => set({ brain: { board }, placing: undefined, connecting: undefined }),
   closeBrain: () => set({ brain: undefined }),
@@ -178,7 +183,8 @@ export const useGarden = create<State>((set, get) => ({
   edit: (fn, opts) => {
     const g = get().garden
     if (!g) return
-    if (editLock?.()) return get().say('Accept or reject the assistant’s proposal first.', true)
+    // a proposal on show: background tending waits silently, a person's edit gets told why
+    if (editLock?.()) return opts?.quiet ? undefined : get().say('Accept or reject the assistant’s proposal first.', true)
     const next = produce(g, (d) => {
       fn(d)
       reattachPipes(d)
@@ -190,6 +196,11 @@ export const useGarden = create<State>((set, get) => ({
     if (opts?.label) labels.set(next, opts.label)
     else if (gestureBase) labels.set(next, labels.get(g) ?? 'Edit')
     save(next)
+    if (next.items.length > g.items.length) {
+      markFresh(g, next)
+      sfx('place')
+    } else if (next.items.length < g.items.length) sfx('remove')
+    if (opts?.quiet) return set({ garden: next })
     if (gestureBase) return set({ garden: next, future: [] })
     const now = Date.now()
     const merge = !!opts?.coalesce && lastCoalesce?.key === opts.coalesce && now - lastCoalesce.at < COALESCE_MS && get().past.length > 0

@@ -1,15 +1,16 @@
 'use client'
 import { useStudio } from '@/lib/studio'
-import { ArrowCounterClockwiseIcon, CloudRainIcon, DropIcon, LightningIcon, MoonIcon, PauseIcon, PlayIcon, ShieldCheckIcon, SunIcon, ThermometerHotIcon, UserIcon, XIcon } from '@phosphor-icons/react'
+import { ArrowCounterClockwiseIcon, ArrowsClockwiseIcon, CloudRainIcon, DropIcon, LightningIcon, MoonIcon, PauseIcon, PlayIcon, ShieldCheckIcon, SunIcon, ThermometerHotIcon, UserIcon, XIcon } from '@phosphor-icons/react'
 import { useEffect, useRef, useState } from 'react'
 import { SIM_SPEEDS, useSim } from '@/lib/sim'
+import { useCycle } from '@/lib/living'
 import { loadedGarden, reloadSim, sameWorld, resetSim, startSim, stopSim, useLive, usePlay } from '@/lib/play'
 import { fmtGrams } from '@/lib/schedule'
 import { useGarden } from '@/lib/store'
 import { EventFeed } from './EventFeed'
 
-const SHORT: Record<number, string> = { 1: 'Live', 60: '1 min', 3600: '1 hour', 86400: '1 day' }
-const FULL: Record<number, string> = { 1: 'Real time', 60: '1 min/s', 3600: '1 h/s', 86400: '1 day/s' }
+const SHORT: Record<number, string> = { 1: 'Live', 60: '1 min', 3600: '1 hour', 21600: '6 hrs', 86400: '1 day' }
+const FULL: Record<number, string> = { 1: 'Real time', 60: '1 min/s', 3600: '1 h/s', 21600: '6 h/s', 86400: '1 day/s' }
 
 function dateLabel(date: string) {
   const d = new Date(`${date}T12:00:00Z`)
@@ -33,6 +34,7 @@ function WeatherChip() {
 function WhatIf() {
   const [open, setOpen] = useState(false)
   const gardener = usePlay((s) => s.gardener)
+  const cycleOn = useCycle((s) => s.on)
   const garden = useGarden((s) => s.garden)
   const poke = useSim((s) => s.poke)
   const say = useGarden((s) => s.say)
@@ -78,6 +80,9 @@ function WhatIf() {
             }
           >
             <UserIcon size={18} /> Virtual gardener: <b>{gardener ? 'on' : 'off'}</b>
+          </button>
+          <button type="button" className={row} onClick={() => useCycle.getState().set(!cycleOn)}>
+            <ArrowsClockwiseIcon size={18} className="text-leaf" /> Re-sow ripe crops: <b>{cycleOn ? 'on' : 'off'}</b>
           </button>
           <p className="px-2.5 pt-1 pb-1.5 text-[11px] leading-snug opacity-70">The gardener waters by hand when plants get very dry. Turn it off to see if your own setup keeps them alive.</p>
         </div>
