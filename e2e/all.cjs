@@ -1,6 +1,6 @@
 // Runs every e2e script in turn. Needs the app running (BASE, default http://localhost:3300).
 const { spawnSync } = require('child_process')
-const files = ['onboarding', 'view2d', 'plants', 'smart', 'water', 'kit', 'edit', 'gardens', 'phone']
+const files = ['onboarding', 'view2d', 'plants', 'smart', 'water', 'kit', 'edit', 'gardens', 'tent', 'phone']
 const bad = []
 for (const f of files) {
   console.log(`\n=== ${f} ===`)

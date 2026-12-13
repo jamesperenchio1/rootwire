@@ -124,6 +124,25 @@ function PlantsPanel({ onInfo }: { onInfo: (id: string) => void }) {
   )
 }
 
+/** shown while a picture renders, and kept if it never does: a coloured tile with the name's initials, never a blank or broken box */
+function PicFallback({ name, color }: { name?: string; color?: string }) {
+  const [late, setLate] = useState(false)
+  useEffect(() => {
+    const t = setTimeout(() => setLate(true), 4000)
+    return () => clearTimeout(t)
+  }, [])
+  const letters = (name ?? '?').split(/[\s-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('')
+  return (
+    <div
+      data-testid="pic-fallback"
+      className={`flex h-2/3 w-2/3 items-center justify-center rounded-xl border-2 border-ink/30 text-sm font-black text-ink/70 ${late ? '' : 'animate-pulse'}`}
+      style={{ background: color ?? '#d9d2c0' }}
+    >
+      {letters}
+    </div>
+  )
+}
+
 export function ThingPic({ id, className = '' }: { id: string; className?: string }) {
   const t = getThing(id)
   const url = useThumbs((s) => s.urls[id])
@@ -135,7 +154,7 @@ export function ThingPic({ id, className = '' }: { id: string; className?: strin
         // biome-ignore lint/performance/noImgElement: rendered in the browser
         <img src={url} alt={t?.name} className="h-full w-full object-contain" />
       ) : (
-        <div className="h-1/3 w-1/3 animate-pulse rounded-lg border-2 border-ink/30" style={{ background: t?.looks[0]?.swatch }} />
+        <PicFallback name={t?.name} color={t?.looks[0]?.swatch} />
       )}
     </div>
   )
@@ -199,7 +218,7 @@ export function SmartPic({ id, className = '' }: { id: string; className?: strin
         // biome-ignore lint/performance/noImgElement: rendered in the browser
         <img src={url} alt={p?.name} className="h-full w-full object-contain" />
       ) : (
-        <div className="h-1/3 w-1/3 animate-pulse rounded-lg border-2 border-ink/30" style={{ background: p?.color }} />
+        <PicFallback name={p?.name} color={p?.color} />
       )}
     </div>
   )
