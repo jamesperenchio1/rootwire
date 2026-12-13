@@ -12,6 +12,7 @@ import type { Garden, Item } from '@/model/garden'
 import { hasCap, kindOf, whyNotHoused } from './domain'
 import { allOn, solveNetwork } from './hydraulics'
 import { sizeOf, worldPos } from './layout'
+import { isTreePlant } from './plants'
 import { footprint, PASS_THROUGH } from './placement'
 import { checksFor } from './wiring/checks'
 import { isBoardItem } from './wiring/circuit'
@@ -36,7 +37,7 @@ function layout(g: Garden): Finding[] {
   const out: Finding[] = []
   const top = g.items.filter((i) => !i.parent)
   for (const it of top) {
-    if (it.thing === 'path') continue
+    if (it.thing === 'path' || it.thing === 'plant') continue
     const s = sizeOf(it)
     const f = footprint({ x: it.x, z: it.z, rot: it.rot, w: s.w, d: s.d })
     const eps = 0.02
@@ -107,7 +108,7 @@ function water(g: Garden): Finding[] {
 function plants(g: Garden): Finding[] {
   const out: Finding[] = []
   for (const it of g.items) {
-    if (it.thing !== 'plant') continue
+    if (it.thing !== 'plant' || isTreePlant(it.plantId)) continue // trees go straight into the ground
     const host = it.parent ? g.items.find((p) => p.id === it.parent) : undefined
     if (!host && !hasCap(it.thing, 'plant-host'))
       out.push({ id: `plant:loose:${it.id}`, level: 'warning', title: `A plant is standing loose, not in a pot, bed or bucket.`, items: [it.id], area: 'plants' })
