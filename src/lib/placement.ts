@@ -5,9 +5,15 @@
 import { getPlant } from '@/catalog'
 import { getThing } from '@/catalog/things'
 import { type Garden, type Item, uid } from '@/model/garden'
+import { designPreview } from './property/placeDesign'
 import { clampToPlot, containerAt, plantSpot, sizeOf, snap, toLocal, worldPos } from './layout'
 
-export type Placing = { kind: 'thing'; id: string } | { kind: 'plant'; id: string } | { kind: 'smart'; id: string }
+export type Placing =
+  | { kind: 'thing'; id: string }
+  | { kind: 'plant'; id: string }
+  | { kind: 'smart'; id: string }
+  /** a catalogue object or landscape plant (catalog/design), on the floor at `level` when it lands in a room */
+  | { kind: 'design'; id: string; level?: number }
 
 export interface Preview {
   ok: boolean
@@ -69,6 +75,11 @@ export function preview(g: Garden, placing: Placing, x: number, z: number, now =
 
   // smart parts are placed by src/lib/smartPlacement.ts
   if (placing.kind === 'smart') return { ...base, ok: false, adds: [] }
+
+  if (placing.kind === 'design') {
+    const d = designPreview(g, placing.id, x, z, rot, placing.level)
+    return { x: d.item?.x ?? x, z: d.item?.z ?? z, y: 0, ok: d.ok, say: d.say ?? (d.room ? `Into the ${d.room.toLowerCase()}` : undefined), adds: d.item ? [d.item] : [] }
+  }
 
   if (placing.kind === 'thing') {
     const t = getThing(placing.id)

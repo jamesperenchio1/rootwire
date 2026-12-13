@@ -64,3 +64,14 @@ export function sunFor(place: { lat?: number; lon?: number } | undefined, hour?:
 
 /** 1 in full daylight, 0 at night, smooth through dusk */
 export const daylight = (elevation: number) => Math.min(1, Math.max(0, (elevation + 4) / 14))
+
+/**
+ * The floor being worked on: the one at the chosen level of the first building, or its top floor while every
+ * floor is shown. Plan drawing and new furniture go here.
+ */
+export function activeFloor<F extends { level: number }>(floors: F[] | undefined, level: number | undefined): F | undefined {
+  if (!floors?.length) return undefined
+  const sorted = [...floors].sort((a, b) => a.level - b.level)
+  if (level === undefined) return sorted[sorted.length - 1]
+  return sorted.filter((f) => f.level <= level).pop() ?? sorted[0]
+}

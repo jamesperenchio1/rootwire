@@ -3,6 +3,8 @@
  * What the shortcuts, the right-click menu and the buttons actually do. One place, so a key and a menu item
  * can never disagree. Each action makes exactly one undo step.
  */
+import { getObject } from '@/catalog/design'
+import { getLandscapePlant, isLandscapePlant } from '@/catalog/design/landscape'
 import { getPlant } from '@/catalog'
 import { getSmart } from '@/catalog/smart'
 import { getThing } from '@/catalog/things'
@@ -168,8 +170,15 @@ export function commitPlacing(placing: Placing & object, x: number, z: number, r
     s.say(pv.say ?? 'Can’t go there', true)
     return false
   }
-  s.edit((d) => void d.items.push(...pv.adds))
-  if (placing.kind === 'thing') {
+  const name = placing.kind === 'design' ? (getObject(placing.id)?.name ?? getLandscapePlant(placing.id)?.common) : undefined
+  s.edit((d) => void d.items.push(...pv.adds), name ? { label: `Add ${name}` } : undefined)
+  if (placing.kind === 'design') {
+    // plants keep planting (a row of lavender is many taps); furniture is placed once and selected
+    if (!isLandscapePlant(placing.id)) {
+      useGarden.setState({ placing: undefined, placeRot: 0 })
+      s.select(pv.adds[0]?.id)
+    }
+  } else if (placing.kind === 'thing') {
     useGarden.setState({ placing: undefined, placeRot: 0 })
     s.select(pv.adds[0]?.id)
   } else if (pv.say) s.say(`${getPlant(placing.id)?.common}: ${pv.say.toLowerCase()}`)

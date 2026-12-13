@@ -11,6 +11,7 @@ import { getRoomType } from '@/catalog/design'
 import type { Building, Feature, Floor, Opening, Property, Roof, Vec2, Wall, Zone } from '@/model/property'
 import { wallHeight, wallThickness } from '@/model/property'
 import { add, bbox, dist, mul, nodeDegree, nodeMap, norm, perp, pointInPolygon, roomPolygon, signedArea, solidSpans, sub } from './geom'
+import { footprint } from './build'
 
 /* ------------------------------------------------------------------ the builder */
 
@@ -302,6 +303,20 @@ export function floorOutline(f: Floor): Vec2[] {
   ]
 }
 
+/**
+ * Every separate outline of a floor (a detached garage, a pavilion drawn apart from the house): the exterior-wall
+ * ring when there is exactly one, else the room footprints' outer loops (courtyard holes left out).
+ */
+export function floorOutlines(f: Floor): Vec2[][] {
+  const loops = footprint(f)
+    .filter((l) => signedArea(l) > 0)
+    .map(dropCollinear)
+    .filter((l) => l.length >= 3)
+  if (loops.length > 1) return loops
+  const one = floorOutline(f)
+  return one.length >= 3 ? [one] : []
+}
+
 function dropCollinear(p: Vec2[]): Vec2[] {
   const out: Vec2[] = []
   for (let i = 0; i < p.length; i++) {
@@ -423,13 +438,15 @@ export function addRectRoof(mb: MeshBuilder, r: { x0: number; x1: number; z0: nu
 export function addRoof(mb: MeshBuilder, b: Building) {
   if (b.roof.kind === 'none') return
   const top = b.floors.reduce((a, f) => (f.elevation > a.elevation ? f : a), b.floors[0])
-  const outline = floorOutline(top)
-  if (outline.length < 3) return
   const y = top.elevation + top.height
   const mats = { roof: b.roof.mat ?? FALLBACK.roof, trim: b.trim ?? FALLBACK.ceiling, gable: b.facade ?? FALLBACK.facade }
+  for (const outline of floorOutlines(top)) addOutlineRoof(mb, outline, y, b.roof, mats)
+}
+
+function addOutlineRoof(mb: MeshBuilder, outline: Vec2[], y: number, roof: Roof, mats: { roof: string; trim: string; gable: string }) {
   const rects = rectangles(outline)
   if (rects?.length) {
-    for (const r of rects) addRectRoof(mb, r, y, b.roof, mats)
+    for (const r of rects) addRectRoof(mb, r, y, roof, mats)
     return
   }
   // slanted outlines get a flat roof that follows them

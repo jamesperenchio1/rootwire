@@ -1,4 +1,7 @@
 'use client'
+import { PlanView } from '@/components/plan/PlanView'
+import { PickInspector } from '@/components/studio/StudioInspector'
+import { StudioSidebar } from '@/components/studio/StudioSidebar'
 import { HouseViewBar } from '@/components/studio/HouseViewBar'
 import { useHouseView } from '@/lib/property/view'
 import { ArrowLeftIcon, CrosshairIcon, EyeIcon, PersonSimpleWalkIcon, XIcon } from '@phosphor-icons/react'
@@ -114,8 +117,9 @@ if (typeof window !== 'undefined')
 /** the tool palette is for planning, so it steps out of the way while you walk */
 function SidebarWhileStanding({ onInfo }: { onInfo: (id: string) => void }) {
   const walking = useWalk((s) => s.on)
+  const studio = useGarden((s) => !!s.garden?.property)
   if (walking) return null
-  return <Sidebar onInfo={onInfo} />
+  return studio ? <StudioSidebar onInfo={onInfo} /> : <Sidebar onInfo={onInfo} />
 }
 
 const TABS: Tab[] = ['plants', 'beds', 'hydro', 'water', 'structures', 'smart', 'today']
@@ -216,7 +220,7 @@ function WalkHud() {
 }
 
 export function GardenApp() {
-  const { garden, loaded, load } = useGarden()
+  const { garden, loaded, load, view } = useGarden()
   const loadClimate = useClimate((s) => s.load)
   const info = useUi((s) => s.info)
   const setInfo = useUi((s) => s.setInfo)
@@ -247,11 +251,13 @@ export function GardenApp() {
       <div className="absolute inset-0">
         <GardenCanvas />
       </div>
+      {garden.property && view === '2d' && <PlanView />}
       <Topbar />
       <HouseViewBar />
       <AutoSync />
       <SidebarWhileStanding onInfo={setInfo} />
       <Inspector onInfo={setInfo} />
+      <PickInspector />
       <PlacingBar />
       <ConnectBar />
       <PipeInspector />

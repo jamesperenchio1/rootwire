@@ -103,3 +103,18 @@ describe('property mesh', () => {
     expect(top).toBeLessThanOrEqual(1.1 + 1e-6)
   })
 })
+
+describe('roofs over separate buildings on one floor', () => {
+  it('gives a room drawn apart from the house its own roof, not one over both', async () => {
+    const { applyOps } = await import('./ops')
+    const { floorOutlines } = await import('./mesh')
+    const g = starterProperty().garden
+    const f = g.property!.buildings[0].floors[0]
+    expect(floorOutlines(f)).toHaveLength(1)
+    const r = applyOps(g, [{ op: 'CREATE_ROOM', type: 'bedroom', floor: f.id, rect: { x: 8, z: 14, w: 4, d: 3 } }])
+    expect(r[0].ok).toBe(true)
+    const loops = floorOutlines(g.property!.buildings[0].floors[0])
+    expect(loops).toHaveLength(2)
+    expect(loops.some((l) => l.every((q) => q.x >= 5.9 && q.z >= 12.4))).toBe(true)
+  })
+})

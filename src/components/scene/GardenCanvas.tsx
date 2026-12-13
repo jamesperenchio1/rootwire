@@ -444,6 +444,10 @@ function Ghost({ g }: { g: Garden }) {
       <group position-y={py}>
         {top.thing === 'plant' ? (
           <PlantMesh plantId={top.plantId ?? ''} scale={1} />
+        ) : isDesignObject(top.thing) ? (
+          <DesignModel it={top} />
+        ) : isLandscapePlant(top.thing) ? (
+          <LandscapeModel it={top} />
         ) : (
           <group>
             <ThingModel thing={top.thing} w={sz.w} d={sz.d} h={sz.h} look={top.look} />

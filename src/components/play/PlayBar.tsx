@@ -1,4 +1,5 @@
 'use client'
+import { useStudio } from '@/lib/studio'
 import { ArrowCounterClockwiseIcon, CloudRainIcon, DropIcon, LightningIcon, MoonIcon, PauseIcon, PlayIcon, ShieldCheckIcon, SunIcon, ThermometerHotIcon, UserIcon, XIcon } from '@phosphor-icons/react'
 import { useEffect, useRef, useState } from 'react'
 import { SIM_SPEEDS, useSim } from '@/lib/sim'
@@ -222,7 +223,10 @@ export function PlayBar() {
   }, [garden, live])
   useEffect(() => () => stopSim(), [])
 
+  // in a house project the simulation belongs to the smart-garden mode; it stays up once it is running
+  const gardenMode = useStudio((s) => s.mode === 'garden')
   if (!garden || bench) return null
+  if (garden.property && !live && !gardenMode) return null
   const itemCount = garden.items.length
 
   const seg = (on: boolean) => `min-h-10 px-2 text-[11px] font-bold whitespace-nowrap sm:min-h-0 sm:px-2.5 sm:py-1 sm:text-xs ${on ? 'bg-ink text-paper' : 'bg-white hover:bg-sprout/40'}`
