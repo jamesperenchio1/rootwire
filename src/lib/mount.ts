@@ -10,6 +10,7 @@ import { getSmart, type MountRule, SOIL, type SmartPart } from '@/catalog/smart'
 import { getThing } from '@/catalog/things'
 import { type Garden, type Item, uid } from '@/model/garden'
 import { plantSurface, sizeOf, snap, worldPos } from './layout'
+import { whyNotHoused } from './domain'
 import { overlapping } from './placement'
 
 export interface Spot {
@@ -78,7 +79,8 @@ export function addToBox(g: Garden, boxId: string, smartId: string): { id: strin
   const p = getSmart(smartId)
   if (!box || !p) return { reason: 'I don’t know that part.' }
   if (!isBoxItem(box)) return { reason: 'That isn’t a box.' }
-  if (p.role === 'box') return { reason: 'A box can’t go inside a box.' }
+  const why = whyNotHoused(box.thing, smartId)
+  if (why) return { reason: why }
   if (!fitsInBox(box, p.size)) return { reason: `A ${p.name.toLowerCase()} is too big for this box.` }
   for (const cell of boxCells(box, p.size)) {
     if (taken(g, box.id, cell.x, cell.z, cell.y, p.size)) continue

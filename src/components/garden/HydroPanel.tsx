@@ -161,7 +161,7 @@ function Preview({ config }: { config: HydroConfig }) {
             y={cz - id / 2}
             width={iw}
             height={id}
-            rx={Math.min(iw, id) * (it.thing === 'tower' || it.thing === 'dwc-bucket' || it.thing === 'pot-l' || it.thing === 'pot-m' || it.thing === 'grow-bag' ? 0.5 : 0.12)}
+            rx={Math.min(iw, id) * (it.thing === 'tower' || it.thing === 'dwc-bucket' || it.thing === 'bato-bucket' || it.thing === 'pot-l' || it.thing === 'pot-m' || it.thing === 'grow-bag' ? 0.5 : 0.12)}
             fill={tank ? 'color-mix(in srgb, var(--color-water) 30%, white)' : 'white'}
             stroke="var(--color-ink)"
             strokeWidth={0.012}

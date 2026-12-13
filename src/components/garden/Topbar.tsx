@@ -21,6 +21,7 @@ import {
   WindIcon,
 } from '@phosphor-icons/react'
 import Link from 'next/link'
+import { SystemCheck } from './SystemCheck'
 import { useRef, useState } from 'react'
 import { Logo } from '@/components/logo'
 import { useQuality } from '@/lib/quality'
@@ -315,6 +316,7 @@ export function Topbar() {
         >
           <ListChecksIcon size={18} />
         </button>
+        <SystemCheck />
         <button type="button" aria-label="Undo" title={titled('Undo', 'undo')} disabled={!past.length} onClick={undo} className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-ink bg-white disabled:opacity-40 sm:h-auto sm:w-auto sm:p-1.5">
           <ArrowArcLeftIcon size={18} />
         </button>

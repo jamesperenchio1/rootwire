@@ -52,6 +52,7 @@ export const things: Thing[] = [
   { id: 'raised-bed-xl', name: 'Big raised bed', group: 'beds', size: { w: 2.4, d: 1.2, h: 0.4 }, resizable: true, holdsPlants: true, soilDepth: 0.4, looks: TIMBER_LOOKS, hint: '2.4 × 1.2 m' },
   { id: 'row', name: 'In-ground row', group: 'beds', size: { w: 3, d: 0.6, h: 0.05 }, resizable: true, holdsPlants: true, soilDepth: 0.4, looks: [ { id: 'soil', name: 'Bare soil', swatch: '#5A3E2B' }, { id: 'mulch', name: 'Mulched', swatch: '#6E4B33' } ], hint: 'Dig straight in' },
   // ---- hydro ----
+  { id: 'bato-bucket', name: 'Bato (Dutch) bucket', group: 'hydro', size: { w: 0.3, d: 0.3, h: 0.3 }, round: true, holdsPlants: true, soilDepth: 0.26, capacityL: 19, looks: [ { id: 'black', name: 'Black', swatch: '#222222' }, { id: 'white', name: 'White', swatch: '#EDEBE6' } ], hint: 'Media + drip, drains out' },
   { id: 'dwc-bucket', name: 'DWC bucket', group: 'hydro', size: { w: 0.3, d: 0.3, h: 0.38 }, round: true, holdsPlants: true, capacityL: 19, looks: [ { id: 'black', name: 'Black', swatch: '#222222' }, { id: 'white', name: 'White', swatch: '#EDEBE6' } ], hint: 'Roots in water' },
   { id: 'nft-channel', name: 'NFT channel', group: 'hydro', size: { w: 2, d: 0.1, h: 0.9 }, resizable: true, holdsPlants: true, looks: [ { id: 'white', name: 'White', swatch: '#F2F0EA' } ], hint: 'Film of water' },
   { id: 'tower', name: 'Grow tower', group: 'hydro', size: { w: 0.45, d: 0.45, h: 1.6 }, round: true, holdsPlants: true, capacityL: 70, looks: [ { id: 'white', name: 'White', swatch: '#F2F0EA' } ], hint: '20+ plants upright' },

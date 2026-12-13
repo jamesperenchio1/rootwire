@@ -126,7 +126,7 @@ function WalkRig() {
       tween.current = from ? { t: 0, dur: BACK_S, from, to: st.pose } : null
       return
     }
-    const shot = focusShot(g, focus, { x: st.pose.x, z: st.pose.z })
+    const shot = focusShot(g, focus, { x: st.pose.x, z: st.pose.z }, { fov: WALK_FOV, aspect: camera.aspect })
     if (!shot) return
     tween.current = { t: 0, dur: SHOT_S, from: st.pose, to: poseToward(shot.eye, shot.look) }
   }, [focus, on])
@@ -382,7 +382,7 @@ function FocusRig() {
     const g = useGarden.getState().garden
     if (!controls || !(camera instanceof THREE.PerspectiveCamera)) return
     if (focus && g) {
-      const shot = focusShot(g, focus, { x: camera.position.x, z: camera.position.z })
+      const shot = focusShot(g, focus, { x: camera.position.x, z: camera.position.z }, { fov: camera.fov, aspect: camera.aspect })
       if (!shot) return
       if (!pre.current) pre.current = { pos: camera.position.clone(), target: controls.target.clone() }
       anim.current = {

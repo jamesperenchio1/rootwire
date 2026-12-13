@@ -204,17 +204,27 @@ describe('looking at one thing', () => {
     const shot = focusShot(g, 'barrel')
     expect(shot).toBeDefined()
     const s = shot as NonNullable<typeof shot>
-    expect(s.eye.y).toBeGreaterThan(0.9) // above the 90 cm rim, so you look into it
-    expect(Math.hypot(s.eye.x - 0, s.eye.z - 0)).toBeGreaterThan(0.3)
-    expect(s.look.y).toBeLessThan(s.eye.y)
-    expect(s.look.y).toBeGreaterThan(0)
+    // straight above the barrel, looking down at its rim
+    expect(Math.hypot(s.eye.x - 0, s.eye.z - 0)).toBeLessThan(0.01)
+    expect(s.eye.y).toBeGreaterThan(0.9 + 0.5)
+    expect(s.look.y).toBeCloseTo(0.9, 1)
     const pose = poseToward(s.eye, s.look)
+    expect(pose.pitch).toBeLessThan(-1.55)
     const d = lookDir(pose)
-    const want = { x: s.look.x - s.eye.x, y: s.look.y - s.eye.y, z: s.look.z - s.eye.z }
-    const len = Math.hypot(want.x, want.y, want.z)
-    expect(d.x).toBeCloseTo(want.x / len)
-    expect(d.y).toBeCloseTo(want.y / len)
-    expect(d.z).toBeCloseTo(want.z / len)
+    expect(d.y).toBeLessThan(-0.99)
+  })
+
+  it('backs off until the whole footprint fits, wider for a narrow lens', () => {
+    const g = garden()
+    g.items.push({ id: 'bed', thing: 'raised-bed', x: 0, z: 0, rot: 0 })
+    const wide = focusShot(g, 'bed', { x: 0, z: 5 }, { fov: 45, aspect: 2 }) as NonNullable<ReturnType<typeof focusShot>>
+    const tall = focusShot(g, 'bed', { x: 0, z: 5 }, { fov: 45, aspect: 0.5 }) as NonNullable<ReturnType<typeof focusShot>>
+    expect(tall.eye.y).toBeGreaterThanOrEqual(wide.eye.y)
+    const b = boundsOf(g, 'bed') as NonNullable<ReturnType<typeof boundsOf>>
+    const t = Math.tan((45 * Math.PI) / 360)
+    // from the south the screen's up is -z: depth fits the height, width fits the width
+    expect((wide.eye.y - b.y1) * t).toBeGreaterThanOrEqual(b.d / 2 - 1e-6)
+    expect((wide.eye.y - b.y1) * t * 2).toBeGreaterThanOrEqual(b.w / 2 - 1e-6)
   })
 
   it('takes the plants on a bed into the frame', () => {
@@ -225,9 +235,9 @@ describe('looking at one thing', () => {
     expect(bed).toBeDefined()
     expect((bed as NonNullable<typeof bed>).h).toBeGreaterThan(0.3) // the plant is on top of the 30 cm bed
     const shot = focusShot(g, 'bed') as NonNullable<ReturnType<typeof focusShot>>
-    // framed from above the bed frame, looking down at the soil and the plants
-    expect(shot.eye.y).toBeGreaterThan(0.5)
-    expect(shot.look.y).toBeGreaterThan(0)
+    // from above the plants, looking down at the soil and everything on it
+    expect(shot.eye.y).toBeGreaterThan((bed as NonNullable<typeof bed>).y1)
+    expect(shot.look.y).toBeCloseTo((bed as NonNullable<typeof bed>).y1)
   })
 
   it('knows what you are aiming at, and nothing when you aim at the sky', () => {

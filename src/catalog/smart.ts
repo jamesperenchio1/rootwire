@@ -13,7 +13,7 @@ export type SmartGroup = 'boards' | 'sensors' | 'water' | 'lights' | 'power'
 export const TANKS = ['tank', 'rain-barrel']
 export const RESERVOIRS = ['tank', 'rain-barrel', 'dwc-bucket', 'tower']
 /** beds, pots and rows: where soil is */
-export const SOIL = ['pot-s', 'pot-m', 'pot-l', 'grow-bag', 'planter', 'raised-bed', 'raised-bed-xl', 'row']
+export const SOIL = ['bato-bucket', 'pot-s', 'pot-m', 'pot-l', 'grow-bag', 'planter', 'raised-bed', 'raised-bed-xl', 'row']
 export const LIGHTABLE = [...SOIL, 'tent', 'nft-channel', 'dwc-bucket']
 export const BOXES = ['enclosure']
 

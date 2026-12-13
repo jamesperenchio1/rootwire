@@ -424,6 +424,33 @@ function Bucket({ w, h, look, see, live }: { w: number; h: number; look?: string
   )
 }
 
+/** a Dutch (Bato) bucket: a bucket of medium on a drip, with the elbow drain that sends the runoff home */
+function BatoBucket({ w, h, look }: { w: number; h: number; look?: string }) {
+  const c = lookColor(look, '#1E1E1E')
+  return (
+    <group>
+      <mesh position={[0, h / 2, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[w / 2, w * 0.42, h, 28]} />
+        <meshStandardMaterial color={c} roughness={0.5} />
+      </mesh>
+      <mesh position={[0, h + 0.008, 0]}>
+        <cylinderGeometry args={[w / 2 + 0.012, w / 2 + 0.012, 0.016, 28]} />
+        <meshStandardMaterial color={c} roughness={0.5} />
+      </mesh>
+      <Soil w={w * 0.86} d={w * 0.86} y={h * 0.94} round />
+      {/* the elbow drain: out through the wall near the base, then down */}
+      <mesh position={[w * 0.5 + 0.02, h * 0.14, 0]} rotation-z={Math.PI / 2}>
+        <cylinderGeometry args={[0.014, 0.014, 0.06, 12]} />
+        <meshStandardMaterial color="#E9E6DE" roughness={0.4} />
+      </mesh>
+      <mesh position={[w * 0.5 + 0.05, h * 0.07, 0]}>
+        <cylinderGeometry args={[0.014, 0.014, 0.1, 12]} />
+        <meshStandardMaterial color="#E9E6DE" roughness={0.4} />
+      </mesh>
+    </group>
+  )
+}
+
 function Nft({ w, d, h, see }: { w: number; d: number; h: number; see?: boolean }) {
   return (
     <group>
@@ -507,6 +534,8 @@ export function ThingModel({ thing, w, d, h, look, see, live }: { thing: string;
       return <Bed w={w} d={d} h={h} look={look} wall={thing === 'planter' ? 0.025 : 0.045} />
     case 'row':
       return <Row w={w} d={d} look={look} />
+    case 'bato-bucket':
+      return <BatoBucket w={w} h={h} look={look} />
     case 'dwc-bucket':
       return <Bucket w={w} h={h} look={look} see={see} live={live} />
     case 'nft-channel':
