@@ -1,5 +1,5 @@
 'use client'
-import { XIcon } from '@phosphor-icons/react'
+import { ArrowLeftIcon, CrosshairIcon, EyeIcon, PersonSimpleWalkIcon, XIcon } from '@phosphor-icons/react'
 import dynamic from 'next/dynamic'
 import { useEffect, useRef, useState } from 'react'
 import { getPlant } from '@/catalog'
@@ -7,6 +7,7 @@ import { getSmart } from '@/catalog/smart'
 import { getThing } from '@/catalog/things'
 import { sizeOf, worldPos } from '@/lib/layout'
 import { isFreePlaced, portWorld, spotWorld, validSpots } from '@/lib/mount'
+import { usePlay } from '@/lib/play'
 import { addFitting, connectPipe, pointAt } from '@/lib/pipes'
 import { setFittingLph, setFittingOpen } from '@/lib/fittings'
 import { addWire } from '@/lib/wiring/apply'
@@ -15,7 +16,9 @@ import { commitPlacing } from '@/lib/input/actions'
 import { type Tab, useGarden } from '@/lib/store'
 import { templateGarden } from '@/lib/templates'
 import { useClimate } from '@/lib/useClimate'
+import { labelFor, readingsFor, useWalk } from '@/lib/walk'
 import { Bench } from '../bench/Bench'
+import { FlashPanel } from '../bench/FlashPanel'
 import { ExportSheet } from '../export/ExportSheet'
 import { ContextMenu } from '../input/ContextMenu'
 import { useInputKeys } from '../input/Keys'
@@ -101,7 +104,108 @@ if (typeof window !== 'undefined')
     __lib: { worldPos, sizeOf, validSpots, spotWorld, portWorld, pointAt, connectPipe, addFitting, setFittingOpen, setFittingLph, addWire },
   })
 
+/** the tool palette is for planning, so it steps out of the way while you walk */
+function SidebarWhileStanding({ onInfo }: { onInfo: (id: string) => void }) {
+  const walking = useWalk((s) => s.on)
+  if (walking) return null
+  return <Sidebar onInfo={onInfo} />
+}
+
 const TABS: Tab[] = ['plants', 'beds', 'hydro', 'water', 'structures', 'smart', 'today']
+
+/**
+ * The first-person overlay: a crosshair, the way out, and — when you look closely at something — a strip of its live
+ * numbers. It reads the walk store and the snapshot directly, so walking never re-renders the garden around it.
+ */
+function WalkHud() {
+  const on = useWalk((s) => s.on)
+  const focus = useWalk((s) => s.focus)
+  const locked = useWalk((s) => s.locked)
+  const hover = useWalk((s) => s.hover)
+  const stick = useWalk((s) => s.stick)
+  const garden = useGarden((s) => s.garden)
+  // only the examined thing's numbers: this re-renders at the snapshot's rate, nothing else does
+  const state = usePlay((s) => (focus ? s.snap?.items[focus] : undefined))
+  if (!on && !focus) return null
+  const looked = focus ? garden?.items.find((i) => i.id === focus) : undefined
+  const aimed = on && !focus && hover ? garden?.items.find((i) => i.id === hover) : undefined
+  const readings = looked ? readingsFor(looked, state).slice(0, 6) : []
+  const fine = typeof window !== 'undefined' && window.matchMedia('(pointer: fine)').matches
+  return (
+    <div className="pointer-events-none fixed inset-0 z-30" data-testid="walk-hud">
+      {on && !focus && (
+        <>
+          <div className="absolute top-1/2 left-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-paper ring-2 ring-ink/70" />
+          {aimed && (
+            <div className="absolute top-[54%] left-1/2 -translate-x-1/2 rounded-full border-2 border-ink bg-paper/95 px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap">
+              <span className="mr-1 rounded bg-ink px-1 text-paper">E</span> look closer at {labelFor(aimed)}
+            </div>
+          )}
+          {fine && !locked && (
+            <div className="absolute top-[60%] left-1/2 -translate-x-1/2 rounded-full border-2 border-ink/40 bg-paper/80 px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap">
+              Click to look around
+            </div>
+          )}
+        </>
+      )}
+      {stick && (
+        <>
+          <div className="absolute rounded-full border-2 border-ink/35 bg-paper/10" style={{ left: stick.x - 56, top: stick.y - 56, width: 112, height: 112 }} />
+          <div className="absolute h-12 w-12 rounded-full border-2 border-ink bg-paper/85" style={{ left: stick.x + stick.dx - 24, top: stick.y + stick.dy - 24 }} />
+        </>
+      )}
+      <div className="absolute inset-x-0 bottom-[4.6rem] flex flex-col items-center gap-2 px-3 md:top-20 md:bottom-auto">
+        {looked ? (
+          <div className="pointer-events-auto max-w-[94vw] rounded-2xl border-2 border-ink bg-paper/95 px-3 py-2 shadow-[var(--shadow-tile)]" data-testid="look-caption">
+            <div className="flex items-center gap-2">
+              <EyeIcon size={16} weight="bold" />
+              <b className="truncate text-sm">{labelFor(looked)}</b>
+              <span className="font-mono text-[10px] uppercase opacity-60">close up</span>
+            </div>
+            {readings.length > 0 ? (
+              <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-[11px]">
+                {readings.map((r) => (
+                  <span key={r.label} className="tabular-nums">
+                    <span className="opacity-60">{r.label}</span> <b>{r.value}</b>
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <div className="mt-0.5 text-[11px] opacity-60">Nothing is running yet — press play to see its numbers here.</div>
+            )}
+            <div className="mt-1.5 flex items-center gap-2">
+              <button
+                type="button"
+                data-testid="look-back"
+                onClick={() => useWalk.getState().focusOn(undefined)}
+                className="flex min-h-10 items-center gap-1 rounded-full border-2 border-ink bg-white px-3 py-1 text-xs font-bold sm:min-h-0"
+              >
+                <ArrowLeftIcon size={14} weight="bold" /> Back
+              </button>
+              <span className="hidden text-[10px] opacity-60 sm:inline">Esc or B</span>
+            </div>
+          </div>
+        ) : (
+          on && (
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
+              <div className="pointer-events-none hidden items-center gap-1.5 rounded-full border-2 border-ink bg-paper/95 px-3 py-1 text-[11px] font-semibold sm:flex">
+                <CrosshairIcon size={14} /> WASD move · Shift run · Space/Ctrl up-down · E look closer · Esc leave
+              </div>
+              <button
+                type="button"
+                data-testid="leave-walk"
+                onClick={() => useWalk.getState().leave()}
+                className="pointer-events-auto flex min-h-10 items-center gap-1.5 rounded-full border-2 border-ink bg-paper px-3 py-1.5 text-xs font-bold shadow-[var(--shadow-tile)]"
+              >
+                <PersonSimpleWalkIcon size={15} weight="bold" /> Leave walk
+              </button>
+            </div>
+          )
+        )}
+      </div>
+    </div>
+  )
+}
 
 export function GardenApp() {
   const { garden, loaded, load } = useGarden()
@@ -136,7 +240,7 @@ export function GardenApp() {
         <GardenCanvas />
       </div>
       <Topbar />
-      <Sidebar onInfo={setInfo} />
+      <SidebarWhileStanding onInfo={setInfo} />
       <Inspector onInfo={setInfo} />
       <PlacingBar />
       <ConnectBar />
@@ -145,11 +249,13 @@ export function GardenApp() {
       <BrainEditor />
       <Bench />
       <ExportSheet />
+      <FlashPanel />
       <MultiBar />
       <BoxOverlay />
       <ContextMenu />
       <QuickSearch />
       <ShortcutsSheet />
+      <WalkHud />
       <Toast />
       <ThumbFactory />
       {info && <PlantCard id={info} onClose={() => setInfo(undefined)} />}

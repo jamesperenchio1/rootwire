@@ -33,7 +33,9 @@ import { SmartModel } from './PartModel'
 import { plantGeometry, plantMaterial } from './plantGeo'
 import { ThingModel } from './ThingModel'
 import { TreeModel } from './TreeModel'
-import { QUALITY, useQuality } from '@/lib/quality'
+import PovRig from './PovRig'
+import { focusDpr, QUALITY, useQuality } from '@/lib/quality'
+import { useWalk } from '@/lib/walk'
 
 preloadTextures()
 
@@ -85,9 +87,11 @@ function SmartBody({ it, g, see }: { it: Item; g: Garden; see?: boolean }) {
 function SmartNode({ it, g, hidden }: { it: Item; g: Garden; hidden?: string }) {
   const kids = g.items.filter((c) => c.parent === it.id && getSmart(c.thing))
   const selected = useGarden((s) => s.selected)
+  const focus = useWalk((s) => s.focus)
   if (it.id === hidden) return null
   // looking inside a box: it opens up (lid off, walls almost clear) so the parts show
-  const see = isBoxItem(it) && (selected === it.id || kids.some((c) => c.id === selected))
+  const opened = focus === it.id || kids.some((c) => c.id === focus)
+  const see = isBoxItem(it) && (selected === it.id || kids.some((c) => c.id === selected) || opened)
   return (
     <group position={[it.x, it.y ?? 0, it.z]} rotation-y={it.rot} userData={{ itemId: it.id }}>
       <SmartBody it={it} g={g} see={see} />
@@ -101,6 +105,7 @@ function SmartNode({ it, g, hidden }: { it: Item; g: Garden; hidden?: string }) 
 function ItemNode({ it, g, hidden }: { it: Item; g: Garden; hidden?: string }) {
   const live = useLive()
   const selected = useGarden((s) => s.selected)
+  const focus = useWalk((s) => s.focus)
   const children = useMemo(() => g.items.filter((c) => c.parent === it.id), [g.items, it.id])
   const sz = sizeOf(it)
   if (it.id === hidden) return null
@@ -110,7 +115,14 @@ function ItemNode({ it, g, hidden }: { it: Item; g: Garden; hidden?: string }) {
   // a tank that holds parts turns see-through while it (or something in it) is selected
   // (while playing, tanks are see-through so you can watch the water level)
   const water = live && (it.thing === 'tank' || it.thing === 'rain-barrel' || it.thing === 'dwc-bucket')
-  const see = water || (smartKids.length > 0 && (selected === it.id || smartKids.some((c) => c.id === selected))) || (isBoxItem(it) && selected === it.id)
+  // looking closely at a tank, a barrel or a box opens it up: water level, float switch, boards and modules
+  const looked = focus === it.id
+  const see =
+    water ||
+    looked ||
+    (focus ? children.some((c) => c.id === focus) : false) ||
+    (smartKids.length > 0 && (selected === it.id || smartKids.some((c) => c.id === selected))) ||
+    (isBoxItem(it) && selected === it.id)
   return (
     <group position={[it.x, it.y ?? 0, it.z]} rotation-y={it.rot} userData={{ itemId: it.id }}>
       {it.thing === 'plant' ? (
@@ -567,6 +579,8 @@ function Scene() {
   const press = useRef<{ id: string; x: number; z: number; moved: boolean; off: { x: number; z: number }; start: { x: number; z: number }; ids: string[]; collapse: boolean } | undefined>(undefined)
   const copyMode = useDragState((d) => d.copy)
   const placeRot = useGarden((s) => s.placeRot)
+  // walking: the scene is a view, not a workbench — no outlines, handles or ghosts, and the pointer belongs to the eye
+  const walking = useWalk((s) => s.on)
   useEffect(() => {
     // Esc while holding something puts it back
     bus.cancelDrag = () => {
@@ -607,6 +621,7 @@ function Scene() {
 
   const onMove = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation()
+    if (walking) return
     const s = useGarden.getState()
     // when placing a plant, aim at the surface under the pointer (bed tops), else the ground
     const pt = (s.placing?.kind === 'plant' || s.placing?.kind === 'smart') && !s.dragging ? { x: e.point.x, z: e.point.z } : groundPoint(e)
@@ -625,6 +640,7 @@ function Scene() {
 
   const onDown = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation()
+    if (walking) return
     const s = useGarden.getState()
     if (s.placing || s.connecting || e.button !== 0) return
     const id = itemIdOf(e.object)
@@ -645,7 +661,7 @@ function Scene() {
     const p = press.current
     press.current = undefined
     holdCamera(false)
-    if (!p) return
+    if (!p || walking) return
     const s = useGarden.getState()
     if (!p.moved) {
       if (p.collapse && !e.nativeEvent.shiftKey) s.select(p.id)
@@ -682,6 +698,7 @@ function Scene() {
 
   const onClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation()
+    if (walking) return
     const s = useGarden.getState()
     if (e.delta > 6) return // was an orbit drag
     if (performance.now() - bus.lastBoxAt < 350) return // the click that ended a box selection
@@ -722,7 +739,7 @@ function Scene() {
         </mesh>
       </group>
       {g.kind === 'greenhouse' && <ThingModel thing="greenhouse" w={g.size.w + 0.2} d={g.size.d + 0.2} h={2.5} look="alu" />}
-      <Selection g={g} />
+      {!walking && <Selection g={g} />}
       <Pipes g={g} />
       <Cables />
       {live && (
@@ -731,11 +748,12 @@ function Scene() {
           <Gauges g={g} />
         </>
       )}
-      <group>{placing ? <Ghost g={g} /> : <DragGhost g={g} />}</group>
+      <group>{!walking && (placing ? <Ghost g={g} /> : <DragGhost g={g} />)}</group>
       <ZoomToSpots />
       <InputLayer g={g} />
-      <PlaceSmart g={g} />
-      <DragSmart g={g} />
+      {!walking && <PlaceSmart g={g} />}
+      {!walking && <DragSmart g={g} />}
+      <PovRig />
     </>
   )
 }
@@ -786,12 +804,15 @@ export default function GardenCanvas() {
   const dragging = useGarden((s) => !!s.dragging)
   const hover = useHover()
   const tier = useQuality((s) => s.tier)
+  const focus = useWalk((s) => s.focus)
   const q = QUALITY[tier]
+  // a close-up is the one moment the scene is asked for sharpness: more pixels, only while it lasts
+  const dpr = focus ? focusDpr(tier) : q.dpr
   const cursor = placing ? 'copy' : connecting ? 'crosshair' : dragging ? 'grabbing' : hover.handle === 'rot' ? 'grab' : hover.handle === 'ew' ? 'ew-resize' : hover.handle === 'ns' ? 'ns-resize' : hover.id ? 'grab' : hover.pipe ? 'pointer' : 'default'
   return (
     <Canvas
       shadows={q.shadows}
-      dpr={q.dpr}
+      dpr={dpr}
       gl={{ antialias: tier !== 'low', toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.0, powerPreference: 'high-performance' }}
       style={{ cursor, touchAction: 'none' }}
     >

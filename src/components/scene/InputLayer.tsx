@@ -17,6 +17,7 @@ import { overlapping } from '@/lib/placement'
 import { sizeOf, snap } from '@/lib/layout'
 import { rootsOf } from '@/lib/input/clipboard'
 import { useGarden } from '@/lib/store'
+import { useWalk } from '@/lib/walk'
 import type { Garden, Item } from '@/model/garden'
 
 const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
@@ -184,6 +185,8 @@ function CameraRig() {
     const typing = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"], .blocklyWidgetDiv, [data-keys="own"]')
     const down = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return
+      // the first-person rig owns the keys while you are walking
+      if (useWalk.getState().on) return
       const k = e.key.toLowerCase()
       if ('wasd'.includes(k) && k.length === 1) keys.current.add(k)
       else if (k.startsWith('arrow') || '+=-_'.includes(k)) keys.current.add(k)
@@ -320,7 +323,7 @@ function DomInput() {
 
     // ---- box select: left-drag on bare ground in 2D, Shift-drag in 3D (mouse and pen; one finger pans) ----
     const down = (e: PointerEvent) => {
-      if (e.button !== 0 || e.pointerType === 'touch' || !idle()) return
+      if (e.button !== 0 || e.pointerType === 'touch' || !idle() || useWalk.getState().on) return
       if ((e.target as HTMLElement) !== el) return
       const view = useGarden.getState().view
       if (view === '3d' && !e.shiftKey) return
@@ -376,6 +379,7 @@ function DomInput() {
     let lp: ReturnType<typeof setTimeout> | undefined
     let lpStart: { x: number; y: number } | undefined
     const pdown = (e: PointerEvent) => {
+      if (useWalk.getState().on) return
       if (e.button === 2) rd = { x: e.clientX, y: e.clientY, t: performance.now() }
       if (e.pointerType === 'touch' && e.isPrimary && (e.target as HTMLElement) === el) {
         lpStart = { x: e.clientX, y: e.clientY }
@@ -412,7 +416,7 @@ function DomInput() {
     // ---- double-click: zoom to it, plants open their card ----
     const dbl = (e: MouseEvent) => {
       const s = useGarden.getState()
-      if (s.placing || s.connecting) return
+      if (s.placing || s.connecting || useWalk.getState().on) return
       const t = pick(e.clientX, e.clientY)
       if (t.kind === 'item') {
         const it = s.garden?.items.find((i) => i.id === t.id)
@@ -473,6 +477,7 @@ const deg = (r: number) => `${Math.round(((r * 180) / Math.PI + 360) % 360)}°`
 function RotateGizmo({ g }: { g: Garden }) {
   const selection = useGarden((s) => s.selection)
   const dragging = useGarden((s) => s.dragging)
+  const walking = useWalk((s) => s.on)
   const camera = useThree((s) => s.camera)
   const size = useThree((s) => s.size)
   const controls = useThree((s) => s.controls) as Controls | null
@@ -504,7 +509,7 @@ function RotateGizmo({ g }: { g: Garden }) {
     if (!knob.current || !info) return
     knob.current.scale.setScalar(pxWorld(camera, size.height, at, 11) / 0.1)
   })
-  if (!info || dragging) return null
+  if (!info || dragging || walking) return null
   // the handle sits just past the corner of the selection (the amber outline already shows what is picked):
   // a ring the size of the whole footprint used to cover the garden and swallow taps
   const pad = Math.max(0.2, pxWorld(camera, size.height, at, 18))
@@ -583,6 +588,7 @@ function RotateGizmo({ g }: { g: Garden }) {
 function ResizeHandles({ g }: { g: Garden }) {
   const id = useGarden((s) => s.selected)
   const dragging = useGarden((s) => s.dragging)
+  const walking = useWalk((s) => s.on)
   const camera = useThree((s) => s.camera)
   const size = useThree((s) => s.size)
   const controls = useThree((s) => s.controls) as Controls | null
@@ -596,7 +602,7 @@ function ResizeHandles({ g }: { g: Garden }) {
     const s = pxWorld(camera, size.height, at, 7) / 0.1
     for (const m of refs.current) m?.scale.setScalar(s)
   })
-  if (!it || !t?.resizable || dragging || getSmart(it.thing)) return null
+  if (!it || !t?.resizable || dragging || getSmart(it.thing) || walking) return null
   const sz = sizeOf(it)
   const c = Math.cos(it.rot)
   const s = Math.sin(it.rot)
@@ -685,9 +691,10 @@ function Guides() {
   const guides = useDragState((s) => s.guides)
   const copy = useDragState((s) => s.copy)
   const dragging = useGarden((s) => s.dragging)
+  const walking = useWalk((s) => s.on)
   const x = useDragState((s) => s.x)
   const z = useDragState((s) => s.z)
-  if (!dragging) return null
+  if (!dragging || walking) return null
   return (
     <group>
       {guides.map((q, i) => (

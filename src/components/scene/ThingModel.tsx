@@ -176,10 +176,18 @@ function Barrel({ w, h, look, see, live }: { w: number; h: number; look?: string
             <meshStandardMaterial color="#444" metalness={0.7} roughness={0.4} />
           </mesh>
         ))}
-      <mesh position={[0, h, 0]} rotation-x={-Math.PI / 2}>
-        <circleGeometry args={[w * 0.44, 28]} />
-        <meshStandardMaterial color={oak ? '#2E5A7A' : '#2F5530'} roughness={0.2} />
-      </mesh>
+      {/* looking inside: the lid comes off, so you can see the water line and the float from above */}
+      {see ? (
+        <mesh position={[0, h, 0]} rotation-x={-Math.PI / 2}>
+          <ringGeometry args={[w * 0.42, w * 0.47, 28]} />
+          <meshStandardMaterial color={oak ? '#2E5A7A' : '#2F5530'} roughness={0.25} side={D} />
+        </mesh>
+      ) : (
+        <mesh position={[0, h, 0]} rotation-x={-Math.PI / 2}>
+          <circleGeometry args={[w * 0.44, 28]} />
+          <meshStandardMaterial color={oak ? '#2E5A7A' : '#2F5530'} roughness={0.2} />
+        </mesh>
+      )}
       <mesh position={[w * 0.45, 0.12, 0]} rotation-z={Math.PI / 2}>
         <cylinderGeometry args={[0.015, 0.015, 0.08, 8]} />
         <meshStandardMaterial color="#B8913A" metalness={0.8} roughness={0.3} />
@@ -406,13 +414,31 @@ function Bucket({ w, h, look, see, live }: { w: number; h: number; look?: string
   )
 }
 
-function Nft({ w, d, h }: { w: number; d: number; h: number }) {
+function Nft({ w, d, h, see }: { w: number; d: number; h: number; see?: boolean }) {
   return (
     <group>
       <mesh position={[0, h - 0.04, 0]} castShadow receiveShadow>
         <boxGeometry args={[w, 0.07, d]} />
         <meshStandardMaterial color="#F2F0EA" roughness={0.4} />
       </mesh>
+      {/* looking closely: the shallow film of nutrient running down the channel, and the pots sitting in it */}
+      {see && (
+        <>
+          <mesh position={[0, h - 0.02, 0]} rotation-x={-Math.PI / 2}>
+            <planeGeometry args={[w - 0.04, Math.max(0.02, d * 0.6)]} />
+            <meshPhysicalMaterial color="#3D9BD6" transparent opacity={0.5} roughness={0.04} clearcoat={1} depthWrite={false} />
+          </mesh>
+          {Array.from({ length: Math.max(2, Math.round(w / 0.25)) }, (_, i) => i).map((i, _, a) => {
+            const x = -w / 2 + 0.12 + (i / Math.max(1, a.length - 1)) * (w - 0.24)
+            return (
+              <mesh key={`pot${i}`} position={[x, h + 0.005, 0]}>
+                <cylinderGeometry args={[0.035, 0.028, 0.06, 12]} />
+                <meshStandardMaterial color="#2C2C2C" roughness={0.7} />
+              </mesh>
+            )
+          })}
+        </>
+      )}
       {Array.from({ length: Math.max(2, Math.round(w / 1)) + 1 }, (_, i) => i).map((i, _, a) => (
         <group key={i} position={[-w / 2 + 0.05 + (i / (a.length - 1)) * (w - 0.1), 0, 0]}>
           <mesh position={[0, (h - 0.08) / 2, 0]} castShadow>
@@ -474,7 +500,7 @@ export function ThingModel({ thing, w, d, h, look, see, live }: { thing: string;
     case 'dwc-bucket':
       return <Bucket w={w} h={h} look={look} see={see} live={live} />
     case 'nft-channel':
-      return <Nft w={w} d={d} h={h} />
+      return <Nft w={w} d={d} h={h} see={see} />
     case 'tower':
       return <Tower w={w} h={h} />
     case 'tank':

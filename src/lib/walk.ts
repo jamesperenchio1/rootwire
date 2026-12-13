@@ -1,0 +1,442 @@
+'use client'
+/**
+ * Walking the garden at eye level, and looking closely at one thing.
+ *
+ * Everything here is plain numbers: no DOM, no three, no React. The 3D layer (`components/scene/PovRig.tsx`) turns the
+ * pose into a camera and feeds keystrokes in; the HUD reads the store. That keeps the interesting parts testable, and
+ * means the first-person camera can never disagree with where the simulation thinks the garden is.
+ *
+ * The pose is the eye: `yaw` turns about +Y (0 looks along -z, the way the plot is laid out), `pitch` is clamped
+ * short of straight up/down. Movement is in the horizontal plane so looking up does not slow you down.
+ */
+import { create } from 'zustand'
+import { getPlant } from '@/catalog'
+import { getSmart } from '@/catalog/smart'
+import { getThing } from '@/catalog/things'
+import type { ItemState } from '@/engine/types'
+import { plantSurface, sizeOf, worldPos } from './layout'
+import type { Garden, Item } from '@/model/garden'
+
+/** eye height, metres (a tall adult; everything in the garden is drawn to real size) */
+export const EYE = 1.62
+/** walking and running speed, metres per second */
+export const WALK_MS = 1.4
+export const RUN_MS = 3.2
+/** climbing speed for Q/E and Space/Ctrl */
+export const CLIMB_MS = 1.1
+/** never quite straight up or down: the view would flip */
+export const PITCH_MAX = (85 * Math.PI) / 180
+/** how wide you are, so you stop at a wall instead of inside it */
+export const BODY_R = 0.16
+/** keep this far inside the plot edge */
+export const INSET = 0.25
+/** anything lower than this can be stepped over (an in-ground row, a path, a low bed frame) */
+export const STEP_OVER = 0.35
+/** the eye never goes below this, or above that */
+export const LOW = 0.35
+export const HIGH = 6
+/** how far you can aim at something with E */
+export const REACH = 6
+
+export type Pose = { x: number; y: number; z: number; yaw: number; pitch: number }
+export type Point = { x: number; z: number }
+export type Vec3 = { x: number; y: number; z: number }
+
+/** where an orbit camera was when a walk started, so it can go back exactly */
+export type CameraRestore = { pos: [number, number, number]; target: [number, number, number]; zoom?: number; fov?: number }
+
+export const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x))
+
+/** -π..π */
+export function wrapAngle(a: number): number {
+  const t = (a + Math.PI) % (Math.PI * 2)
+  return (t < 0 ? t + Math.PI * 2 : t) - Math.PI
+}
+
+/* ------------------------------------------------------------------ where things are */
+
+/** the plot, inset a little so the eye never hangs over the edge */
+export function plotBounds(g: Pick<Garden, 'size'>, inset = INSET) {
+  const hw = Math.max(0, g.size.w / 2 - inset)
+  const hd = Math.max(0, g.size.d / 2 - inset)
+  return { x0: -hw, x1: hw, z0: -hd, z1: hd }
+}
+
+/**
+ * The world height an item's own origin sits at. A plant is drawn on its bed's soil, a smart part at its own `y`;
+ * both inside their parent's frame, which may itself be nested (a sensor inside a box inside a tank).
+ */
+export function baseOf(g: Garden, it: Item): number {
+  if (!it.parent) return it.y ?? 0
+  const p = g.items.find((i) => i.id === it.parent)
+  if (!p) return it.y ?? 0
+  return baseOf(g, p) + (it.thing === 'plant' ? plantSurface(p) : (it.y ?? 0))
+}
+
+/** the box an item takes up in the world: centre, turn, footprint, and how far it reaches up */
+export type Box = { cx: number; cz: number; rot: number; w: number; d: number; y0: number; y1: number }
+
+export function boxOf(g: Garden, it: Item): Box {
+  const { w, d, h } = sizeOf(it)
+  const wp = worldPos(g, it)
+  const y0 = baseOf(g, it)
+  return { cx: wp.x, cz: wp.z, rot: wp.rot, w, d, y0, y1: y0 + Math.max(h, 0.02) }
+}
+
+/** is a point on the ground inside the box (in the item's own frame, so a turned bed is still a rectangle) */
+export function inBox(b: Box, x: number, z: number, pad = 0): boolean {
+  const c = Math.cos(b.rot)
+  const s = Math.sin(b.rot)
+  const dx = x - b.cx
+  const dz = z - b.cz
+  const lx = dx * c - dz * s
+  const lz = dx * s + dz * c
+  return Math.abs(lx) <= b.w / 2 + pad && Math.abs(lz) <= b.d / 2 + pad
+}
+
+/** the item you would walk into at this spot, if any */
+export function blockerAt(g: Garden, x: number, z: number, pad = BODY_R): Item | undefined {
+  for (const it of g.items) {
+    // children are inside something that already blocks (a plant is not a wall, and never holds you up)
+    if (it.parent || it.thing === 'plant') continue
+    const b = boxOf(g, it)
+    if (b.y1 <= STEP_OVER) continue // low enough to step over: a row, a path, a bed frame
+    if (b.y0 >= EYE) continue // something overhead you walk under
+    if (inBox(b, x, z, pad)) return it
+  }
+  return undefined
+}
+
+/** everything belonging to an item (itself and its contents), as one upright box — what a close-up has to frame */
+export type Bounds = { x0: number; x1: number; z0: number; z1: number; y0: number; y1: number; cx: number; cz: number; w: number; d: number; h: number }
+
+export function boundsOf(g: Garden, id: string): Bounds | undefined {
+  if (!g.items.some((i) => i.id === id)) return undefined
+  const ids = new Set([id])
+  for (let grew = true; grew; ) {
+    grew = false
+    for (const c of g.items) {
+      if (c.parent && ids.has(c.parent) && !ids.has(c.id)) {
+        ids.add(c.id)
+        grew = true
+      }
+    }
+  }
+  let x0 = Number.POSITIVE_INFINITY
+  let x1 = Number.NEGATIVE_INFINITY
+  let z0 = Number.POSITIVE_INFINITY
+  let z1 = Number.NEGATIVE_INFINITY
+  let y0 = Number.POSITIVE_INFINITY
+  let y1 = Number.NEGATIVE_INFINITY
+  for (const c of g.items) {
+    if (!ids.has(c.id)) continue
+    const b = boxOf(g, c)
+    const hw = (Math.abs(Math.cos(b.rot)) * b.w + Math.abs(Math.sin(b.rot)) * b.d) / 2
+    const hd = (Math.abs(Math.sin(b.rot)) * b.w + Math.abs(Math.cos(b.rot)) * b.d) / 2
+    x0 = Math.min(x0, b.cx - hw)
+    x1 = Math.max(x1, b.cx + hw)
+    z0 = Math.min(z0, b.cz - hd)
+    z1 = Math.max(z1, b.cz + hd)
+    y0 = Math.min(y0, b.y0)
+    y1 = Math.max(y1, b.y1)
+  }
+  return { x0, x1, z0, z1, y0, y1, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0, h: y1 - y0 }
+}
+
+/* ------------------------------------------------------------------ the eye */
+
+/** the unit vector the eye is looking along */
+export function lookDir(pose: Pose): Vec3 {
+  const cp = Math.cos(pose.pitch)
+  return { x: -Math.sin(pose.yaw) * cp, y: Math.sin(pose.pitch), z: -Math.cos(pose.yaw) * cp }
+}
+
+/** the pose that stands at `eye` looking at `look` */
+export function poseToward(eye: Vec3, look: Vec3): Pose {
+  const dx = look.x - eye.x
+  const dy = look.y - eye.y
+  const dz = look.z - eye.z
+  return { x: eye.x, y: eye.y, z: eye.z, yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)) }
+}
+
+export type WalkInput = {
+  /** -1..1, forward when positive */
+  fwd?: number
+  /** -1..1, right when positive */
+  side?: number
+  /** -1..1, up when positive */
+  up?: number
+  /** look delta for this frame, radians: +x turns right, +y looks down */
+  lookX?: number
+  lookY?: number
+  run?: boolean
+  /** walk through things (the plot edge still holds) */
+  noclip?: boolean
+}
+
+/**
+ * One step of walking. Turns by the look delta (pitch clamped), moves in the plane the eye faces, keeps the eye inside
+ * the plot and slides along anything too tall to step over instead of stopping dead. When the eye is already inside
+ * something (the garden was edited under you, or you walked in through a wall) it lets you walk out rather than
+ * freezing in place.
+ */
+export function stepPose(pose: Pose, input: WalkInput, dt: number, g?: Garden): Pose {
+  const t = clamp(dt, 0, 0.1)
+  const yaw = wrapAngle(pose.yaw - (input.lookX ?? 0))
+  const pitch = clamp(pose.pitch - (input.lookY ?? 0), -PITCH_MAX, PITCH_MAX)
+  const fwd = clamp(input.fwd ?? 0, -1, 1)
+  const side = clamp(input.side ?? 0, -1, 1)
+  const up = clamp(input.up ?? 0, -1, 1)
+  const speed = input.run ? RUN_MS : WALK_MS
+  let x = pose.x
+  let z = pose.z
+  const y = clamp(pose.y + up * CLIMB_MS * t, LOW, HIGH)
+  if (fwd || side) {
+    const len = Math.hypot(fwd, side)
+    const fx = -Math.sin(yaw)
+    const fz = -Math.cos(yaw)
+    const rx = Math.cos(yaw)
+    const rz = -Math.sin(yaw)
+    const d = speed * t
+    x += ((fx * fwd + rx * side) / len) * d
+    z += ((fz * fwd + rz * side) / len) * d
+  }
+  if (g) {
+    const b = plotBounds(g)
+    x = clamp(x, b.x0, b.x1)
+    z = clamp(z, b.z0, b.z1)
+    if (!input.noclip && !blockerAt(g, pose.x, pose.z)) {
+      if (blockerAt(g, x, z)) {
+        // slide: keep whichever axis is still free, so walking along a bed works
+        if (!blockerAt(g, x, pose.z)) z = pose.z
+        else if (!blockerAt(g, pose.x, z)) x = pose.x
+        else {
+          x = pose.x
+          z = pose.z
+        }
+      }
+    }
+  }
+  return { x, y, z, yaw, pitch }
+}
+
+/**
+ * Where you start walking: near where the camera was, pulled inside the plot and facing the middle — but never with your
+ * face inside a fence, a tank or a tree, which would open the walk looking at leaves or a wall.
+ */
+export function entryPose(g: Garden, from?: Point): Pose {
+  const b = plotBounds(g)
+  const cx = (b.x0 + b.x1) / 2
+  const cz = (b.z0 + b.z1) / 2
+  const want = { x: clamp(from?.x ?? cx, b.x0, b.x1), z: clamp(from?.z ?? b.z1, b.z0, b.z1) }
+  if (Math.hypot(want.x - cx, want.z - cz) < 0.3) want.z = b.z1 // not on the exact middle
+  const { x, z } = clearStand(g, want, b)
+  const dx = cx - x
+  const dz = cz - z
+  return { x, y: EYE, z, yaw: Math.hypot(dx, dz) < 1e-3 ? 0 : Math.atan2(-dx, -dz), pitch: 0 }
+}
+
+/**
+ * The wanted spot when you can stand there with a view; otherwise the nearest spot that isn't inside something taller
+ * than you can step over and doesn't have a tree or a wall right in front of your nose.
+ */
+function clearStand(g: Garden, want: Point, b: { x0: number; x1: number; z0: number; z1: number }): Point {
+  const clutter = (x: number, z: number) => {
+    let n = blockerAt(g, x, z) ? 12 : 0
+    for (const it of g.items) {
+      if (it.parent) continue
+      const o = boxOf(g, it)
+      if (o.y1 - o.y0 < 1) continue // knee-high: you can see over it
+      if (Math.hypot(o.cx - x, o.cz - z) - Math.max(o.w, o.d) / 2 < 1.6) n += 1
+    }
+    return n
+  }
+  let best = want
+  let bestScore = clutter(want.x, want.z) * 4
+  if (bestScore === 0) return best
+  for (let r = 0.6; r <= 8; r += 0.6) {
+    for (let a = 0; a < 16; a++) {
+      const t = (a / 16) * Math.PI * 2
+      const x = clamp(want.x + Math.cos(t) * r, b.x0, b.x1)
+      const z = clamp(want.z + Math.sin(t) * r, b.z0, b.z1)
+      const score = clutter(x, z) * 4 + r * 0.35
+      if (score < bestScore) {
+        bestScore = score
+        best = { x, z }
+      }
+    }
+    if (bestScore < r * 0.35 + 0.01) break // nothing in the way any more
+  }
+  return best
+}
+
+/* ------------------------------------------------------------------ looking closely */
+
+export type Shot = { eye: Vec3; look: Vec3 }
+
+/**
+ * A framed close-up of one item: in front of it, a little above, close enough that it fills the view. Everything inside
+ * it (plants on a bed, the pump and float in a barrel) is included in the framing, which is why the start point is the
+ * union box rather than the item alone.
+ */
+export function focusShot(g: Garden, id: string, from?: Point): Shot | undefined {
+  const b = boundsOf(g, id)
+  if (!b) return undefined
+  const h = Math.max(b.h, 0.06)
+  const look = { x: b.cx, y: b.y0 + h * 0.62, z: b.cz }
+  const span = Math.max(b.w, b.d, 0.1)
+  const dist = clamp(span * 1.1 + 0.55, 0.55, 3.6)
+  let ax = 0
+  let az = 1
+  if (from) {
+    const dx = from.x - b.cx
+    const dz = from.z - b.cz
+    const l = Math.hypot(dx, dz)
+    if (l > 1e-3) {
+      ax = dx / l
+      az = dz / l
+    }
+  }
+  return { eye: { x: b.cx + ax * dist, y: look.y + Math.max(0.4, h * 0.95), z: b.cz + az * dist }, look }
+}
+
+/** the item the eye is aimed at: the first box the ray enters, preferring what is inside another thing */
+export function pickAtEye(g: Garden, pose: Pose, opts: { maxDist?: number; step?: number } = {}): string | undefined {
+  const dir = lookDir(pose)
+  const max = opts.maxDist ?? REACH
+  const step = opts.step ?? 0.05
+  const volumes = new Map<string, number>()
+  for (const it of g.items) {
+    const { w, d, h } = sizeOf(it)
+    volumes.set(it.id, Math.max(w, 0.02) * Math.max(d, 0.02) * Math.max(h, 0.02))
+  }
+  for (let t = 0.12; t <= max; t += step) {
+    const x = pose.x + dir.x * t
+    const y = pose.y + dir.y * t
+    const z = pose.z + dir.z * t
+    if (y < -0.1) return undefined // aimed at the ground: nothing out there
+    let best: string | undefined
+    let bestVol = Number.POSITIVE_INFINITY
+    for (const it of g.items) {
+      const b = boxOf(g, it)
+      if (y < b.y0 - 0.02 || y > b.y1 + 0.02) continue
+      if (!inBox(b, x, z)) continue
+      const vol = volumes.get(it.id) ?? 1
+      if (vol < bestVol) {
+        bestVol = vol
+        best = it.id
+      }
+    }
+    if (best) return best
+    // the eye is in the ground plane and nothing was hit: keep going out to the reach
+  }
+  return undefined
+}
+
+/* ------------------------------------------------------------------ what to say about it */
+
+/** the name to show for an item (its own label, else the catalogue's) */
+export function labelFor(it: Item): string {
+  if (it.label) return it.label
+  if (it.thing === 'plant') return getPlant(it.plantId ?? '')?.common ?? 'Plant'
+  return getSmart(it.thing)?.name ?? getThing(it.thing)?.name ?? it.thing
+}
+
+export type Reading = { label: string; value: string }
+
+const fmtNum = (v: number, digits = 1) => (Math.abs(v) >= 100 || Number.isInteger(v) ? String(Math.round(v)) : v.toFixed(digits))
+
+/** the live numbers for one thing, in the words the caption strip uses. Only what the snapshot carries. */
+export function readingsFor(it: Item, s?: ItemState): Reading[] {
+  if (!s) return []
+  const pct = (v: number) => `${Math.round(v)}%`
+  const out: Reading[] = []
+  if (s.moisture !== undefined) out.push({ label: it.thing === 'plant' ? 'Soil' : 'Moisture', value: pct(s.moisture) })
+  if (s.level !== undefined) out.push({ label: 'Water level', value: pct(s.level * 100) })
+  if (s.waterL !== undefined) out.push({ label: 'In the soil', value: `${s.waterL.toFixed(1)} L` })
+  if (s.volumeL !== undefined) out.push({ label: 'In the tank', value: `${s.volumeL.toFixed(1)} L` })
+  if (s.flowLpm !== undefined) out.push({ label: 'Flow', value: `${s.flowLpm.toFixed(1)} L/min` })
+  if (s.ec !== undefined) out.push({ label: 'EC', value: `${s.ec.toFixed(2)} mS` })
+  if (s.ph !== undefined) out.push({ label: 'pH', value: s.ph.toFixed(1) })
+  if (s.tempC !== undefined) out.push({ label: 'Temp', value: `${s.tempC.toFixed(1)} °C` })
+  if (s.ppfd !== undefined) out.push({ label: 'Light', value: `${Math.round(s.ppfd)} PPFD` })
+  if (s.on !== undefined) out.push({ label: 'Power', value: s.on ? (s.duty !== undefined && s.duty < 0.995 ? pct(s.duty * 100) : 'On') : 'Off' })
+  if (s.pins) {
+    const high = Object.values(s.pins).filter((v) => v > 0.01).length
+    if (high) out.push({ label: 'Pins', value: `${high} high` })
+  }
+  if (s.value !== undefined) out.push({ label: 'Reading', value: `${fmtNum(s.value)}${s.unit ? ` ${s.unit}` : ''}` })
+  if (s.status && s.status !== 'ok') out.push({ label: 'Sensor', value: s.status })
+  if (s.problem) out.push({ label: 'Problem', value: s.problem })
+  if (s.health !== undefined) out.push({ label: 'Health', value: pct(s.health * 100) })
+  if (s.stage) out.push({ label: 'Stage', value: s.stage })
+  if (s.puddleL !== undefined && s.puddleL > 0.05) out.push({ label: 'Puddle', value: `${s.puddleL.toFixed(2)} L` })
+  return out
+}
+
+/* ------------------------------------------------------------------ the store */
+
+export type WalkStore = {
+  /** first person is on */
+  on: boolean
+  pose: Pose
+  /** the orbit camera to put back when the walk ends */
+  restore?: CameraRestore
+  /** walk through things */
+  noclip: boolean
+  /** the item being examined up close (the camera and the models both read this) */
+  focus?: string
+  /** where the eye stood when the close-up started */
+  back?: Pose
+  /** the mouse is captured, so moving it looks around */
+  locked: boolean
+  /** what the crosshair is on right now */
+  hover?: string
+  /** where the left-thumb joystick was put down and how far it is pulled, in page pixels (for the HUD to draw) */
+  stick?: { x: number; y: number; dx: number; dy: number }
+  enter: (fromCamera?: CameraRestore) => void
+  leave: () => void
+  toggle: (fromCamera?: CameraRestore) => void
+  setPose: (pose: Pose) => void
+  step: (input: WalkInput, dt: number, g?: Garden) => Pose
+  setNoclip: (on: boolean) => void
+  setLocked: (locked: boolean) => void
+  setHover: (id?: string) => void
+  setStick: (stick?: { x: number; y: number; dx: number; dy: number }) => void
+  /** frame this item close up, or `undefined` to step back to where you were */
+  focusOn: (id?: string) => void
+}
+
+export const useWalk = create<WalkStore>((set, get) => ({
+  on: false,
+  pose: { x: 0, y: EYE, z: 0, yaw: 0, pitch: 0 },
+  noclip: false,
+  locked: false,
+  enter: (fromCamera) => set({ on: true, restore: fromCamera ?? undefined, focus: undefined, back: undefined, locked: false }),
+  // the camera to go back to belongs to one walk: a later walk captures its own
+  leave: () => set({ on: false, restore: undefined, focus: undefined, back: undefined, locked: false, hover: undefined, stick: undefined }),
+  toggle: (fromCamera) => (get().on ? get().leave() : get().enter(fromCamera)),
+  setPose: (pose) => set({ pose }),
+  step: (input, dt, g) => {
+    const pose = stepPose(get().pose, input, dt, g)
+    set({ pose })
+    return pose
+  },
+  setNoclip: (noclip) => set({ noclip }),
+  setLocked: (locked) => set({ locked }),
+  setHover: (hover) => {
+    if (get().hover !== hover) set({ hover })
+  },
+  setStick: (stick) => set({ stick }),
+  focusOn: (id) => {
+    if (!id) {
+      const back = get().back
+      set({ focus: undefined, back: undefined, ...(back ? { pose: back } : {}) })
+      return
+    }
+    set({ focus: id, back: get().on ? get().pose : undefined })
+  },
+}))
+
+// dev and test helper (like window.__garden and window.__play)
+if (typeof window !== 'undefined') Object.assign(window, { __walk: useWalk })

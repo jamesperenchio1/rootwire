@@ -12,6 +12,7 @@ import { getPipeType, type PipeType } from '@/catalog/pipes'
 import { DEFAULT_LEVEL, DEFAULT_TAP_BAR, pumpSpecFor, smartWater } from '@/catalog/ports'
 import { getThing } from '@/catalog/things'
 import type { Garden, Item, Pipe } from '@/model/garden'
+import { irrigationDemand, readIrrigation, tubeBoreMm } from './irrigation'
 import { baseY, itemOf, pipePoints, pointAt, polyLength, portsOfItem, rootOf, worldPorts } from './pipes'
 import { containerAt, sizeOf } from './layout'
 import { dripperLph, fittingOpen } from './fittings'
@@ -124,10 +125,23 @@ interface Edge {
 
 const PC_MIN_M = 3
 
+/** the pipe kinds that can feed a bed through a manifold: a soaker seeps along its own length, a sprinkler sprays */
+const feedable = (kind: PipeType['kind']) => kind === 'pipe' || kind === 'hose' || kind === 'drip'
+
 /** the bore a run is laid in: a per-pipe `params.pipeMm` (mm) wins over the catalogue figure */
 function boreMm(p: Pipe, fallback: number): number {
   const v = p.params?.pipeMm
   return typeof v === 'number' && v > 0.5 ? v : fallback
+}
+
+/**
+ * A drip line that ends in a bed with a configured system uses *that* tube as its bore, so a 4 mm or
+ * 16 mm line behaves as it was built. A per-pipe `params.pipeMm` still wins over both.
+ */
+function boreForPipe(p: Pipe, type: PipeType, g: Garden): number {
+  const target = p.to.item ? itemOf(g, p.to.item) : undefined
+  const irr = type.kind === 'drip' && target ? readIrrigation(target) : undefined
+  return boreMm(p, irr ? tubeBoreMm(irr.tubeMm) : type.innerMm)
 }
 
 function demandQ(d: Demand, Pm: number): number {
@@ -419,11 +433,13 @@ function build(g: Garden, st: WaterState): Built {
     const cum = [0]
     for (let i = 1; i < pts.length; i++) cum.push((cum[i - 1] as number) + Math.hypot((pts[i]!.x - pts[i - 1]!.x), pts[i]!.y - pts[i - 1]!.y, pts[i]!.z - pts[i - 1]!.z))
     const hose = type.kind === 'hose'
-    const innerMm = boreMm(p, type.innerMm)
+    const innerMm = boreForPipe(p, type, g)
     const A = area(innerMm)
     // a drip line that ends in a bed has a plain (hole-free) feed stretch until it reaches the bed
     let entryS = 0
     const target = p.to.item ? itemOf(g, p.to.item) : undefined
+    // a bed with a drip system of its own draws its own flow, instead of the catalogue line's or an open hose's
+    const irr = feedable(type.kind) && target && !g.pipes.some((q) => q.id === p.to.item) ? readIrrigation(target) : undefined
     if (type.kind === 'drip' && type.emitterSpacingM && target && getThing(target.thing)?.holdsPlants && !g.pipes.some((q) => q.id === p.to.item)) {
       entryS = total
       for (let s = 0; s <= total; s += 0.05) {
@@ -457,7 +473,7 @@ function build(g: Garden, st: WaterState): Built {
       // emitters along this stretch
       const mids = [0, 1, 2, 3, 4, 5].map((k) => pointAt(p, (s0 + ((k + 0.5) / 6) * len) / total))
       const credits = creditsFor(g, mids)
-      if (type.kind === 'drip' && type.emitterSpacingM && type.emitterLph && s1 - Math.max(s0, entryS) > 1e-3) {
+      if (!irr && type.kind === 'drip' && type.emitterSpacingM && type.emitterLph && s1 - Math.max(s0, entryS) > 1e-3) {
         const count = Math.max(0, s1 - Math.max(s0, entryS)) / type.emitterSpacingM
         const rated = count * type.emitterLph
         const d: Demand = { kind: 'pc', v: rated / 2, minM: PC_MIN_M, credits, pipeId: p.id, rated: rated / 2 }
@@ -495,7 +511,13 @@ function build(g: Garden, st: WaterState): Built {
     // other pipes meeting here count too (deg is shared)
     if (toNode.deg > 1 || capped) continue
     const credits = endCredits(g, p)
-    if (type.kind === 'sprinkler') toNode.dem.push({ kind: 'sprinkler', v: type.kFactor ?? 4, credits, pipeId: p.id })
+    const target = p.to.item && !g.pipes.some((q) => q.id === p.to.item) ? itemOf(g, p.to.item) : undefined
+    const irr = feedable(type.kind) && target ? readIrrigation(target) : undefined
+    if (irr && target) {
+      // a bed with its own drip system draws its whole demand at the end of the line: emitters × L/h
+      const need = irrigationDemand(target, irr)
+      toNode.dem.push({ kind: 'pc', v: need.lph, minM: PC_MIN_M, credits, pipeId: p.id, rated: need.lph })
+    } else if (type.kind === 'sprinkler') toNode.dem.push({ kind: 'sprinkler', v: type.kFactor ?? 4, credits, pipeId: p.id })
     else if (type.kind === 'drip' && !type.emitterSpacingM) toNode.dem.push({ kind: 'pc', v: type.emitterLph ?? 4, minM: PC_MIN_M, credits, pipeId: p.id, rated: type.emitterLph ?? 4 })
     else if (type.kind === 'drip' || type.kind === 'soaker') {
       /* capped line end */
@@ -693,7 +715,7 @@ export function solveNetwork(g: Garden, state: WaterState): Solution {
       inLpm: lpm(Math.max(0, inQ)),
       outLpm: lpm(Math.max(0, outQ)),
       emittedLpm: lpm(emittedBy.get(p.id) ?? 0),
-      velocity: Math.round((Math.max(0, inQ) / area(boreMm(p, type.innerMm))) * 100) / 100,
+      velocity: Math.round((Math.max(0, inQ) / area(boreForPipe(p, type, g))) * 100) / 100,
       startBar: reached ? Math.round(bar(pn.from) * 100) / 100 : 0,
       endBar: reach[pn.to] ? Math.round(bar(pn.to) * 100) / 100 : 0,
       lengthM: Math.round(lenM * 100) / 100,

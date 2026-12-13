@@ -14,6 +14,7 @@ import {
   KeyboardIcon,
   ListChecksIcon,
   MapPinIcon,
+  PersonSimpleWalkIcon,
   SunIcon,
   UploadSimpleIcon,
   WindIcon,
@@ -29,6 +30,7 @@ import { titled } from '@/lib/input/keymap'
 import { useUi } from '@/lib/input/ui'
 import { useGarden } from '@/lib/store'
 import { useClimate } from '@/lib/useClimate'
+import { useWalk } from '@/lib/walk'
 import { KIND_INFO } from '@/model/garden'
 import { PlaceSearch } from './Onboarding'
 
@@ -242,8 +244,19 @@ function Settings() {
 export function Topbar() {
   const g = useGarden((s) => s.garden)
   const { view, setView, growth, setGrowth, undo, redo, past, future } = useGarden()
+  const walking = useWalk((s) => s.on)
   if (!g) return null
   const seg = (on: boolean) => `flex min-h-10 min-w-10 items-center justify-center px-2.5 text-xs font-bold sm:min-h-0 sm:min-w-0 sm:py-1 ${on ? 'bg-ink text-paper' : 'bg-white'}`
+  // walking puts the tools away: nothing is selected, nothing is being placed, nothing is being wired
+  const walk = () => {
+    if (useWalk.getState().on) return useWalk.getState().leave()
+    const s = useGarden.getState()
+    s.select(undefined)
+    s.selectPipe(undefined)
+    s.place(undefined)
+    s.connect(undefined)
+    useWalk.getState().enter()
+  }
   return (
     <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-start justify-between gap-2 p-3">
       <div className="pointer-events-auto flex min-w-0 items-center gap-2 rounded-full border-2 border-ink bg-paper py-1 pr-3 pl-1 shadow-[var(--shadow-tile)]">
@@ -268,6 +281,19 @@ export function Topbar() {
             2D
           </button>
         </div>
+        {view === '3d' && (
+          <button
+            type="button"
+            data-testid="walk"
+            aria-pressed={walking}
+            aria-label="Walk the garden"
+            title="Walk the garden at eye level — WASD to move, E to look closely, Esc to leave"
+            onClick={walk}
+            className={`flex min-h-10 items-center gap-1.5 rounded-full border-2 border-ink px-3 text-xs font-bold sm:min-h-0 sm:py-1 ${walking ? 'bg-leaf text-paper' : 'bg-white'}`}
+          >
+            <PersonSimpleWalkIcon size={16} weight={walking ? 'bold' : 'regular'} /> Walk
+          </button>
+        )}
         <div className="hidden overflow-hidden rounded-full border-2 border-ink sm:flex">
           <button type="button" className={seg(growth === 'now')} onClick={() => setGrowth('now')} title={titled('Plants as they are today', 'toggleGrowth')}>
             Now

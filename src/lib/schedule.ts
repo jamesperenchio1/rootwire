@@ -8,6 +8,7 @@ import { getThing } from '@/catalog/things'
 import type { Day, Frost } from '@/lib/climate'
 import { type Garden, type Item, uid } from '@/model/garden'
 import { daysSince, daysToHarvest, growthOf } from './grow'
+import { irrigationPlan, readIrrigation } from './irrigation'
 import { sizeOf } from './layout'
 
 /* ---------------------------------------------------------------- calendar */
@@ -147,13 +148,16 @@ export function waterPlan(g: Garden, days: Day[], now = new Date()): WaterPlan[]
     const raw = capacityL * (pot ? 0.35 : raised ? 0.4 : 0.5)
     // bare soil between plants still loses water, so count at least 60% of the bed
     const effArea = area * Math.max(0.6, cover)
+    // a bed with its own drip system knows more than the general formula: it has a mulch and a depth
+    const irr = readIrrigation(bed)
     let used = raw * 0.6 // assume watered a couple of days ago
     const events: WaterPlan['events'] = []
     const skipped: WaterPlan['skipped'] = []
     let dailyL = 0
     days.forEach((d, i) => {
       const indoorEt = covered ? Math.min(d.et0Mm, 3) : d.et0Mm
-      const use = indoorEt * kc * effArea * (pot ? 1.15 : 1)
+      // the configured plan is the same formula with its mulch and depth factors on top, so the two cannot disagree
+      const use = irr ? irrigationPlan(bed, irr, { et0Mm: indoorEt, kc, cover, pot }).dailyL : indoorEt * kc * effArea * (pot ? 1.15 : 1)
       if (i === 0) dailyL = use
       const rainL = covered ? 0 : Math.max(0, d.rainMm - 2) * 0.8 * area
       used = Math.max(0, used + use - rainL)

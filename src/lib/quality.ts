@@ -101,3 +101,17 @@ export const useQuality = create<QualityStore>((set) => ({
 
 /** the numbers for the current tier, read outside React (materials, one-off setup) */
 export const qualityNow = () => QUALITY[useQuality.getState().tier]
+
+/**
+ * Pixels per point while one thing is being looked at closely. A close-up is the one time the scene is asked for
+ * sharpness rather than smoothness, so this is the best the screen can do (capped, because a 3× phone screen would
+ * otherwise quadruple the fill cost for one barrel). It never goes below the tier's own cap, so a low tier gets the
+ * same honest lift.
+ */
+export function focusDpr(tier: Tier): number {
+  const base = QUALITY[tier].dpr
+  const floor = Array.isArray(base) ? base[1] : base
+  const device = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1
+  return Math.max(floor, Math.min(2.5, device))
+}
+
