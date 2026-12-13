@@ -97,6 +97,28 @@ semantics, wiring rules of the road) plus historical milestone reports. Read the
 sections before changing engine or sim data shapes; the "Rules for every agent" and report
 sections describe a past parallel run, not current process.
 
+## Property studio (house projects)
+
+A garden with `kind: 'property'` carries `garden.property` (`src/model/property.ts`): lot, buildings → floors →
+node/wall graph, rooms (node loops), openings; zones and features outdoors. Furniture and landscape plants are
+ordinary `Item`s whose `thing` is a `catalog/design` object id or an `lp-*` landscape plant id (`Item.floor` puts
+them on a floor).
+
+- Change the design through `applyOps` (`src/lib/property/ops.ts`, zod `Op` union) — UI buttons call
+  `runOps(ops, label)` in `src/lib/studio.ts` (one labelled undo step); drags use `beginGesture`/`endGesture`
+  around `lib/property/build.ts` mutators. The assistant and the review fixes produce the same ops.
+- 3D: `components/scene/property/` builds merged meshes from pure `lib/property/mesh.ts` (walls with cut-outs,
+  floors, roofs per footprint) and `archetypes.ts` (furniture parts) / `plantForms.ts`. View state (exterior /
+  dollhouse / cutaway, floor level, hour) is `useHouseView` (`window.__houseView`), never saved.
+- 2D: `components/plan/PlanView.tsx` is an SVG editor shown instead of the canvas in 2D for property projects.
+  Studio rail and panels: `components/studio/`. Walk mode collides with walls/fences/pools via `lib/property/collide.ts`.
+- Review: `lib/review` (pure rules → findings with optional fix ops). Assistant: `/api/design` (server, uses
+  `ASSISTANT_API_KEY`, see `.env.example`) + `lib/ai/design.ts` (context, schema prompt, validation, offline
+  parser). Proposals preview by swapping the store's garden with `lib/ai/preview.ts`, which locks `edit`/undo
+  until accept/reject — keep that lock if you add new write paths.
+- Locally, Node's `fetch` ignores `HTTPS_PROXY`; run the dev server with `NODE_USE_ENV_PROXY=1` to reach the model
+  through a proxy. `e2e/property.cjs` covers plan drawing, catalogue placement, review fixes and the assistant.
+
 ## Accounts and sync (optional)
 
 The garden is local-first: IndexedDB, no account needed. Signing in copies it to Postgres so it

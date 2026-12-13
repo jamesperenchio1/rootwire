@@ -12,6 +12,9 @@ interface Ui {
   closeMenu: () => void
   help: boolean
   setHelp: (on: boolean) => void
+  /** the projects screen */
+  projects: boolean
+  setProjects: (on: boolean) => void
   quick?: { at?: { x: number; z: number } }
   setQuick: (q: Ui['quick']) => void
   /** the plant card that is open */
@@ -29,6 +32,8 @@ export const useUi = create<Ui>((set) => ({
   closeMenu: () => set({ menu: undefined }),
   help: false,
   setHelp: (help) => set({ help }),
+  projects: false,
+  setProjects: (projects) => set({ projects }),
   setQuick: (quick) => set({ quick }),
   setInfo: (info) => set({ info }),
   setClip: (clip) => set({ clip }),

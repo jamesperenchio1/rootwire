@@ -71,3 +71,24 @@ describe('every growing method, as a built system', () => {
     })
   }
 })
+
+describe('property projects', () => {
+  it('leaves furniture and landscape plants to the design review', async () => {
+    const { starterProperty } = await import('./property/starter')
+    const g = starterProperty().garden
+    const layoutFindings = validateGarden(g).filter((f) => f.area === 'layout')
+    expect(layoutFindings.map((f) => f.title)).toEqual([])
+  })
+
+  it('counts a plant inside a planted zone as in the ground, and one on the patio as loose', async () => {
+    const { applyOps } = await import('./property/ops')
+    const g = newGarden('property', { w: 20, d: 20 })
+    applyOps(g, [
+      { op: 'CREATE_ZONE', type: 'veg-garden', rect: { x: 0, z: 0, w: 4, d: 2 } },
+      { op: 'CREATE_ZONE', type: 'patio', rect: { x: 0, z: 5, w: 4, d: 3 } },
+      { op: 'ADD_PLANT', plant: 'basil-sweet', x: 0, z: 0 },
+      { op: 'ADD_PLANT', plant: 'basil-sweet', x: 0, z: 5 },
+    ])
+    expect(validateGarden(g).filter((f) => f.id.startsWith('plant:loose'))).toHaveLength(1)
+  })
+})

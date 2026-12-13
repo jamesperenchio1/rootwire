@@ -1,4 +1,7 @@
 'use client'
+import { isDesignObject } from '@/catalog/design'
+import { isLandscapePlant } from '@/catalog/design/landscape'
+import { DesignItemInspector } from '@/components/studio/StudioInspector'
 import { LiveStats } from '@/components/play/LiveStats'
 import { useLive, usePlay } from '@/lib/play'
 import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, BasketIcon, CircuitryIcon, DropIcon, EyesIcon, PuzzlePieceIcon, InfoIcon, LightningIcon, MinusIcon, PlusIcon, SparkleIcon, TrashIcon, XIcon } from '@phosphor-icons/react'
@@ -350,6 +353,8 @@ export function Inspector({ onInfo }: { onInfo: (id: string) => void }) {
       </>,
     )
   }
+
+  if (isDesignObject(it.thing) || isLandscapePlant(it.thing)) return shell(<DesignItemInspector it={it} />)
 
   const t = getThing(it.thing)
   if (!t) return null

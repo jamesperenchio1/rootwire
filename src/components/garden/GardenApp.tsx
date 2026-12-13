@@ -1,4 +1,9 @@
 'use client'
+import { PlanView } from '@/components/plan/PlanView'
+import { PickInspector } from '@/components/studio/StudioInspector'
+import { StudioSidebar } from '@/components/studio/StudioSidebar'
+import { HouseViewBar } from '@/components/studio/HouseViewBar'
+import { useHouseView } from '@/lib/property/view'
 import { ArrowLeftIcon, CrosshairIcon, EyeIcon, PersonSimpleWalkIcon, XIcon } from '@phosphor-icons/react'
 import dynamic from 'next/dynamic'
 import { useEffect, useRef, useState } from 'react'
@@ -20,6 +25,7 @@ import { WalkPad } from './WalkPad'
 import { labelFor, partsOf, readingsFor, useWalk } from '@/lib/walk'
 import type { Item } from '@/model/garden'
 import { Bench } from '../bench/Bench'
+import { ProjectsSheet } from '../studio/Projects'
 import { FlashPanel } from '../bench/FlashPanel'
 import { ExportSheet } from '../export/ExportSheet'
 import { ContextMenu } from '../input/ContextMenu'
@@ -105,6 +111,8 @@ if (typeof window !== 'undefined')
   Object.assign(window, {
     __garden: useGarden,
     __template: templateGarden,
+    // how the house is shown (exterior / dollhouse / cutaway, floor, hour of day)
+    __houseView: useHouseView,
     // dev/test helpers (load-bearing for e2e): geometry, and the pipe/fitting edits the water tool makes
     __lib: { worldPos, sizeOf, validSpots, spotWorld, portWorld, pointAt, connectPipe, addFitting, setFittingOpen, setFittingLph, addWire },
   })
@@ -112,8 +120,9 @@ if (typeof window !== 'undefined')
 /** the tool palette is for planning, so it steps out of the way while you walk */
 function SidebarWhileStanding({ onInfo }: { onInfo: (id: string) => void }) {
   const walking = useWalk((s) => s.on)
+  const studio = useGarden((s) => !!s.garden?.property)
   if (walking) return null
-  return <Sidebar onInfo={onInfo} />
+  return studio ? <StudioSidebar onInfo={onInfo} /> : <Sidebar onInfo={onInfo} />
 }
 
 const TABS: Tab[] = ['plants', 'beds', 'hydro', 'water', 'structures', 'smart', 'today']
@@ -244,7 +253,7 @@ function WalkHud() {
 }
 
 export function GardenApp() {
-  const { garden, loaded, load } = useGarden()
+  const { garden, loaded, load, view } = useGarden()
   const loadClimate = useClimate((s) => s.load)
   const info = useUi((s) => s.info)
   const setInfo = useUi((s) => s.setInfo)
@@ -275,10 +284,13 @@ export function GardenApp() {
       <div className="absolute inset-0">
         <GardenCanvas />
       </div>
+      {garden.property && view === '2d' && <PlanView />}
       <Topbar />
+      <HouseViewBar />
       <AutoSync />
       <SidebarWhileStanding onInfo={setInfo} />
       <Inspector onInfo={setInfo} />
+      <PickInspector />
       <PlacingBar />
       <ConnectBar />
       <PipeInspector />
@@ -292,6 +304,7 @@ export function GardenApp() {
       <ContextMenu />
       <QuickSearch />
       <ShortcutsSheet />
+      <ProjectsSheet />
       <WalkHud />
       <CloseUp />
       <Toast />

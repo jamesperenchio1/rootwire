@@ -5,6 +5,7 @@ import { create } from 'zustand'
 import { Garden, type Item } from '@/model/garden'
 import { markFresh } from './fresh'
 import { reattachPipes } from './pipes'
+import { migrateLegacyLibrary, saveProject } from './projects'
 import { pruneDone } from './schedule'
 import { pruneWiring } from './wiring/apply'
 
@@ -54,10 +55,10 @@ interface State {
 
   load: () => Promise<void>
   set: (g: Garden) => void
-  /** throw this garden away and start again from onboarding (also clears what is stored) */
+  /** close this project and go back to onboarding to start another (the project stays in the projects list) */
   startOver: () => void
-  /** `quiet`: no undo step (the garden tending itself) */
-  edit: (fn: (g: Garden) => void, opts?: { coalesce?: string; quiet?: boolean }) => void
+  /** every change to the garden goes through here; `label` names the undo step ("Move wall", "AI: warmer living room"); `quiet`: no undo step (the garden tending itself) */
+  edit: (fn: (g: Garden) => void, opts?: { coalesce?: string; label?: string; quiet?: boolean }) => void
   undo: () => void
   redo: () => void
   select: (id?: string) => void
@@ -66,7 +67,7 @@ interface State {
   setPlaceRot: (r: number) => void
   /** start/stop one undo step that covers many live edits (dragging a ring or handle) */
   beginGesture: () => void
-  endGesture: () => void
+  endGesture: (label?: string) => void
   selectPipe: (id?: string) => void
   connect: (c?: State['connecting']) => void
   place: (p: Placing) => void
@@ -81,13 +82,29 @@ let gestureBase: Garden | undefined
 let lastCoalesce: { key: string; at: number } | undefined
 const COALESCE_MS = 700
 
+/** while something returns true (an assistant proposal on show), edits, undo and redo are refused */
+let editLock: (() => boolean) | undefined
+export const lockEdits = (fn: () => boolean) => {
+  editLock = fn
+}
+
+/** the label of the change that produced each garden state (keyed by the immutable state, so undo/redo need no bookkeeping) */
+const labels = new WeakMap<Garden, string>()
+export const labelOf = (g: Garden | undefined) => (g ? labels.get(g) : undefined)
+/** the undo history, oldest first: each entry is the change that led to that state */
+export function historyOf(s: { past: Garden[]; garden?: Garden; future: Garden[] }) {
+  const done = [...s.past.slice(1), ...(s.garden ? [s.garden] : [])].map((g) => labels.get(g) ?? 'Edit')
+  const undone = s.future.map((g) => labels.get(g) ?? 'Edit')
+  return { done: s.past.length ? done : [], undone }
+}
+
 let saveTimer: ReturnType<typeof setTimeout> | undefined
 /** only shout about a refused write once per session, not on every keystroke */
 let warned = false
 function save(g: Garden) {
   clearTimeout(saveTimer)
   saveTimer = setTimeout(() => {
-    idbSet(KEY, g)
+    Promise.all([idbSet(KEY, g), saveProject(g)])
       .then(() => {
         if (!warned) return
         warned = false
@@ -121,9 +138,15 @@ export const useGarden = create<State>((set, get) => ({
   closeBrain: () => set({ brain: undefined }),
 
   load: async () => {
+    // gardens parked by the old "My gardens" switcher join the project list (once)
+    await migrateLegacyLibrary().catch(() => 0)
     const raw = await idbGet(KEY).catch(() => undefined)
     const parsed = Garden.safeParse(raw)
-    if (parsed.success) return set({ garden: parsed.data, loaded: true })
+    if (parsed.success) {
+      // a garden from before projects existed joins the list the first time it is opened
+      void saveProject(parsed.data).catch(() => {})
+      return set({ garden: parsed.data, loaded: true })
+    }
     if (raw === undefined) return set({ garden: undefined, loaded: true })
     // a stored garden we cannot read is not the same as no garden: keep a copy so the next edit cannot erase it
     void idbSet(`rootwire:garden:unreadable:${new Date().toISOString()}`, raw).catch(() => {})
@@ -135,6 +158,9 @@ export const useGarden = create<State>((set, get) => ({
   },
   startOver: () => {
     clearTimeout(saveTimer)
+    // the pending autosave is cancelled, so the project's latest state is written now
+    const cur = get().garden
+    if (cur) void saveProject(cur).catch(() => {})
     void idbSet(KEY, undefined).catch(() => {})
     set({
       garden: undefined,
@@ -155,6 +181,8 @@ export const useGarden = create<State>((set, get) => ({
   edit: (fn, opts) => {
     const g = get().garden
     if (!g) return
+    // a proposal on show: background tending waits silently, a person's edit gets told why
+    if (editLock?.()) return opts?.quiet ? undefined : get().say('Accept or reject the assistant’s proposal first.', true)
     const next = produce(g, (d) => {
       fn(d)
       reattachPipes(d)
@@ -163,6 +191,8 @@ export const useGarden = create<State>((set, get) => ({
       d.updatedAt = new Date().toISOString()
     })
     if (next === g) return
+    if (opts?.label) labels.set(next, opts.label)
+    else if (gestureBase) labels.set(next, labels.get(g) ?? 'Edit')
     save(next)
     if (next.items.length > g.items.length) {
       markFresh(g, next)
@@ -178,13 +208,15 @@ export const useGarden = create<State>((set, get) => ({
     if (!gestureBase) gestureBase = get().garden
     lastCoalesce = undefined
   },
-  endGesture: () => {
+  endGesture: (label) => {
     const base = gestureBase
     gestureBase = undefined
     const g = get().garden
+    if (g && label) labels.set(g, label)
     if (base && g && base !== g) set({ past: [...get().past, base].slice(-LIMIT), future: [] })
   },
   undo: () => {
+    if (editLock?.()) return
     lastCoalesce = undefined
     const { past, garden, future } = get()
     const prev = past[past.length - 1]
@@ -193,6 +225,7 @@ export const useGarden = create<State>((set, get) => ({
     set({ garden: prev, past: past.slice(0, -1), future: [garden, ...future] })
   },
   redo: () => {
+    if (editLock?.()) return
     lastCoalesce = undefined
     const { past, garden, future } = get()
     const next = future[0]

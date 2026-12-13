@@ -66,6 +66,8 @@ const LAYOUTS: Record<GardenKind, T[]> = {
     ...Array.from({ length: 6 }, (_, i): T => ({ thing: 'plant', x: -15 + i * 4.5, z: 9, plant: ['apple-dwarf', 'peach', 'cherry', 'plum', 'apple-dwarf', 'peach'][i] })),
     ...Array.from({ length: 4 }, (_, i): T => ({ thing: 'row', x: 6 + (i % 2) * 8.5, z: 4 + Math.floor(i / 2) * 1.5, w: 7, d: 0.6, fill: ['strawberry-day-neutral', 'garlic', 'leek', 'beet'][i] })),
   ],
+  // the house, zones and landscape of a property come from lib/property/starter.ts
+  property: [],
 }
 
 export function templateGarden(kind: GardenKind, place?: Place): Garden {

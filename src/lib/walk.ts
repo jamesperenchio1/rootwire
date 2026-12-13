@@ -16,6 +16,7 @@ import { getSmart } from '@/catalog/smart'
 import { getThing } from '@/catalog/things'
 import type { ItemState } from '@/engine/types'
 import { plantSurface, sizeOf, worldPos } from './layout'
+import { structureAt } from './property/collide'
 import type { Garden, Item } from '@/model/garden'
 
 /** eye height, metres (a tall adult; everything in the garden is drawn to real size) */
@@ -95,17 +96,32 @@ export function inBox(b: Box, x: number, z: number, pad = 0): boolean {
   return Math.abs(lx) <= b.w / 2 + pad && Math.abs(lz) <= b.d / 2 + pad
 }
 
+/** is this floor id above a building's ground floor */
+function upstairs(g: Garden, floor: string): boolean {
+  for (const b of g.property?.buildings ?? []) {
+    const f = b.floors.find((x) => x.id === floor)
+    if (f) return f.level > Math.min(...b.floors.map((x) => x.level))
+  }
+  return false
+}
+
 /** the item you would walk into at this spot, if any */
 export function blockerAt(g: Garden, x: number, z: number, pad = BODY_R): Item | undefined {
   for (const it of g.items) {
     // children are inside something that already blocks (a plant is not a wall, and never holds you up)
     if (it.parent || it.thing === 'plant') continue
+    if (it.floor && upstairs(g, it.floor)) continue // furniture on an upper floor is over your head
     const b = boxOf(g, it)
     if (b.y1 <= STEP_OVER) continue // low enough to step over: a row, a path, a bed frame
     if (b.y0 >= EYE) continue // something overhead you walk under
     if (inBox(b, x, z, pad)) return it
   }
   return undefined
+}
+
+/** can you stand here: no item in the way, and no wall, fence, hedge or pool of the property */
+export function blocked(g: Garden, x: number, z: number, pad = BODY_R): boolean {
+  return !!blockerAt(g, x, z, pad) || structureAt(g.property, x, z, pad)
 }
 
 /** everything belonging to an item (itself and its contents), as one upright box — what a close-up has to frame */
@@ -206,11 +222,11 @@ export function stepPose(pose: Pose, input: WalkInput, dt: number, g?: Garden): 
     const b = plotBounds(g)
     x = clamp(x, b.x0, b.x1)
     z = clamp(z, b.z0, b.z1)
-    if (!input.noclip && !blockerAt(g, pose.x, pose.z)) {
-      if (blockerAt(g, x, z)) {
-        // slide: keep whichever axis is still free, so walking along a bed works
-        if (!blockerAt(g, x, pose.z)) z = pose.z
-        else if (!blockerAt(g, pose.x, z)) x = pose.x
+    if (!input.noclip && !blocked(g, pose.x, pose.z)) {
+      if (blocked(g, x, z)) {
+        // slide: keep whichever axis is still free, so walking along a bed or a wall works
+        if (!blocked(g, x, pose.z)) z = pose.z
+        else if (!blocked(g, pose.x, z)) x = pose.x
         else {
           x = pose.x
           z = pose.z
@@ -243,7 +259,7 @@ export function entryPose(g: Garden, from?: Point): Pose {
  */
 function clearStand(g: Garden, want: Point, b: { x0: number; x1: number; z0: number; z1: number }): Point {
   const clutter = (x: number, z: number) => {
-    let n = blockerAt(g, x, z) ? 12 : 0
+    let n = blocked(g, x, z) ? 12 : 0
     for (const it of g.items) {
       if (it.parent) continue
       const o = boxOf(g, it)

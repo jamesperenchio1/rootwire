@@ -7,7 +7,15 @@
     "gravel": "https://ambientcg.com/a/Gravel043 (CC0)",
     "paving": "https://ambientcg.com/a/PavingStones138 (CC0)",
     "bark": "https://ambientcg.com/a/Bark012 (CC0)",
-    "plastic": "https://ambientcg.com/a/Plastic010 (CC0)"
+    "plastic": "https://ambientcg.com/a/Plastic010 (CC0)",
+    "woodfloor": "https://ambientcg.com/a/WoodFloor051 (CC0)",
+    "tiles": "https://ambientcg.com/a/Tiles107 (CC0)",
+    "bricks": "https://ambientcg.com/a/Bricks076C (CC0)",
+    "marble": "https://ambientcg.com/a/Marble012 (CC0)",
+    "plaster": "https://ambientcg.com/a/PaintedPlaster017 (CC0)",
+    "fabric": "https://ambientcg.com/a/Fabric030 (CC0)",
+    "roof": "https://ambientcg.com/a/RoofingTiles013A (CC0)",
+    "stone": "https://ambientcg.com/a/Rock030 (CC0)"
   },
   "sky": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky (CC0)",
   "electronics-art": "@wokwi/elements (MIT): Arduino Uno, ESP32 DevKit and DHT22 top-side artwork, rendered onto the 3D boards",

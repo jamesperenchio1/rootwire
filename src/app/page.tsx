@@ -34,6 +34,10 @@ export default function Home() {
             <br />
             <span className="text-leaf">Wire it. Grow it.</span>
           </h1>
+          <p className="mt-4 max-w-xl text-lg opacity-80">
+            Design the whole home: draw the house room by room, furnish and finish it in real 3D, landscape the lot, ask the
+            design assistant for ideas, then wire a smart garden and press play.
+          </p>
         </section>
 
         <section className="grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -59,7 +63,7 @@ export default function Home() {
           href="/garden"
           className="mt-auto flex items-center justify-center gap-3 rounded-full border-2 border-[var(--edge)] bg-[var(--color-ink)] px-5 py-4 font-display text-lg font-bold text-[var(--color-paper)] shadow-[var(--shadow-tile)]"
         >
-          Start my garden
+          Start designing
         </Link>
       </div>
     </main>

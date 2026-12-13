@@ -7,6 +7,13 @@ import * as THREE from 'three'
 import { getPlant } from '@/catalog'
 import { getSmart } from '@/catalog/smart'
 import { getThing } from '@/catalog/things'
+import { isDesignObject } from '@/catalog/design'
+import { daylight, sunFor, useHouseView } from '@/lib/property/view'
+import { DesignModel, LandscapeModel } from './property/DesignModel'
+import { isLandscapePlant } from '@/catalog/design/landscape'
+import PropertyModel from './property/PropertyModel'
+import { HouseEffects } from './property/HouseEffects'
+import { preloadDesignTextures } from './property/designMaterials'
 import { growthOf, growthScale } from '@/lib/grow'
 import { plantSurface, sizeOf, snap, worldPos } from '@/lib/layout'
 import { isTreePlant } from '@/lib/plants'
@@ -44,6 +51,7 @@ import { useWalk } from '@/lib/walk'
 import { getBlueprint } from '@/lib/blueprint'
 
 preloadTextures()
+preloadDesignTextures()
 
 const noRay = () => null
 
@@ -151,12 +159,16 @@ function ItemNodeBody({ it, g, hidden, children }: { it: Item; g: Garden; hidden
       {it.thing === 'plant' ? (
         // plants are instanced by PlantField; only the trees are real models of their own
         isTreePlant(it.plantId) ? <PlantNode it={it} /> : null
+      ) : isDesignObject(it.thing) ? (
+        <DesignModel it={it} />
+      ) : isLandscapePlant(it.thing) ? (
+        <LandscapeModel it={it} />
       ) : smart ? (
         <SmartBody it={it} g={g} see={see} />
       ) : (
         <ThingModel thing={it.thing} w={sz.w} d={sz.d} h={sz.h} look={it.look} see={see} live={live} />
       )}
-      {live && !smart && it.thing !== 'plant' && <ThingFx it={it} w={sz.w} d={sz.d} h={sz.h} />}
+      {live && !smart && it.thing !== 'plant' && !isDesignObject(it.thing) && !isLandscapePlant(it.thing) && <ThingFx it={it} w={sz.w} d={sz.d} h={sz.h} />}
       {smartKids.map((c) => (
         <SmartNode key={c.id} it={c} g={g} hidden={hidden} />
       ))}
@@ -439,6 +451,10 @@ function Ghost({ g }: { g: Garden }) {
       <group position-y={py}>
         {top.thing === 'plant' ? (
           <PlantMesh plantId={top.plantId ?? ''} scale={1} />
+        ) : isDesignObject(top.thing) ? (
+          <DesignModel it={top} />
+        ) : isLandscapePlant(top.thing) ? (
+          <LandscapeModel it={top} />
         ) : (
           <group>
             <ThingModel thing={top.thing} w={sz.w} d={sz.d} h={sz.h} look={top.look} />
@@ -524,14 +540,12 @@ function DragGhost({ g }: { g: Garden }) {
 /* ------------------------------------------------------------------ light */
 
 function Sun({ g }: { g: Garden }) {
-  const lat = g.place?.lat ?? 40
-  const now = new Date()
-  const doy = dayOfYear(now.toISOString().slice(0, 10))
-  const solarHour = (now.getUTCHours() + now.getUTCMinutes() / 60 + (g.place?.lon ?? 0) / 15 + 24) % 24
-  let pos = sunPosition(lat, doy, solarHour)
-  // planning is nicer in daylight: at night show the mid-morning sun
-  if (pos.elevation < 15) pos = sunPosition(lat, doy, 10)
-  if (pos.elevation < 15) pos = { elevation: 25, azimuth: lat >= 0 ? 160 : 20 }
+  // a property can be looked at any hour of the day (the time slider); a garden always plans in daylight
+  const hour = useHouseView((s) => (g.property ? s.hour : undefined))
+  const pos = sunFor(g.place, hour)
+  const day = daylight(pos.elevation)
+  // below the horizon the light comes from the moon: low, cool, from where the sun would be
+  if (pos.elevation < 8) pos.elevation = Math.max(8, pos.elevation)
   const el = (pos.elevation * Math.PI) / 180
   const az = (pos.azimuth * Math.PI) / 180
   const R = Math.max(g.size.w, g.size.d) * 1.5 + 10
@@ -555,14 +569,14 @@ function Sun({ g }: { g: Garden }) {
       <directionalLight
         ref={ref}
         position={p}
-        intensity={2.6}
-        color="#FFF4E0"
+        intensity={0.08 + 2.52 * day}
+        color={day > 0.3 ? '#FFF4E0' : '#9FB4D8'}
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-bias={-0.0004}
         shadow-normalBias={0.02}
       />
-      <hemisphereLight args={['#DDEBFF', '#5A4A3A', 0.35]} />
+      <hemisphereLight args={['#DDEBFF', '#5A4A3A', 0.06 + 0.29 * day]} />
     </>
   )
 }
@@ -789,15 +803,22 @@ function Scene() {
   }
 
   const hidden = copyMode ? undefined : dragging
+  // the haze on the horizon darkens with the sky after sunset
+  const hour = useHouseView((s) => (g.property ? s.hour : undefined))
+  const fogColor = useMemo(() => new THREE.Color('#0d1320').lerp(new THREE.Color('#d4dde2'), daylight(sunFor(g.place, hour).elevation)).getStyle(), [g.place, hour])
+  // pools and ponds are dug into the ground, so the ground has holes for them
+  const features = g.property?.features
+  const basins = useMemo(() => features?.filter((f) => (f.kind === 'pool' || f.kind === 'spa' || f.kind === 'pond') && f.points.length >= 3).map((f) => f.points), [features])
   return (
     <>
       <Cameras g={g} />
       <Puffs />
       {live ? <SimSun g={g} /> : <Sun g={g} />}
-      {g.kind !== 'indoor' && view === '3d' && <fog attach="fog" args={['#d4dde2', Math.max(g.size.w, g.size.d) * 2 + 8, Math.max(g.size.w, g.size.d) * 7 + 40]} />}
+      {g.kind !== 'indoor' && view === '3d' && <fog attach="fog" args={[fogColor, Math.max(g.size.w, g.size.d) * 2 + 8, Math.max(g.size.w, g.size.d) * 7 + 40]} />}
       <group onPointerMove={onMove} onPointerDown={onDown} onPointerUp={onUp} onClick={onClick} onPointerLeave={() => (usePointer.getState().set(0, 0, false), useHover.getState().set({}))}>
-        <Ground kind={g.kind} w={g.size.w} d={g.size.d} />
+        <Ground kind={g.kind} w={g.size.w} d={g.size.d} holes={basins} />
         <PlantField g={g} />
+        {g.property && <PropertyModel />}
         {top.map((it) => (
           <ItemNode key={it.id} it={it} g={g} hidden={hidden} children={kidsOf.get(it.id) ?? NO_KIDS} />
         ))}
@@ -914,6 +935,9 @@ export default function GardenCanvas() {
   const q = QUALITY[tier]
   // a close-up is the one moment the scene is asked for sharpness: more pixels, only while it lasts
   const dpr = focus ? focusDpr(tier) : q.dpr
+  const place = useGarden((s) => s.garden?.place)
+  const hour = useHouseView((s) => (kind === 'property' ? s.hour : undefined))
+  const day = daylight(sunFor(place, hour).elevation)
   const cursor = placing ? 'copy' : connecting ? 'crosshair' : dragging ? 'grabbing' : hover.handle === 'rot' ? 'grab' : hover.handle === 'ew' ? 'ew-resize' : hover.handle === 'ns' ? 'ns-resize' : hover.id ? 'grab' : hover.pipe ? 'pointer' : 'default'
   return (
     <Canvas
@@ -923,9 +947,10 @@ export default function GardenCanvas() {
       style={{ cursor, touchAction: 'none' }}
     >
       <Suspense fallback={null}>
-        <Environment files="/hdri/sky.hdr" background={kind !== 'indoor'} environmentIntensity={0.7} resolution={q.envRes} />
+        <Environment files="/hdri/sky.hdr" background={kind !== 'indoor'} environmentIntensity={0.04 + 0.66 * day} backgroundIntensity={0.03 + 0.97 * day} resolution={q.envRes} />
         {kind === 'indoor' && <color attach="background" args={['#EDE7DC']} />}
         <Scene />
+        {kind === 'property' && <HouseEffects />}
       </Suspense>
       <CameraHold />
       <ShadowPacer />

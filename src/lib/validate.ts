@@ -8,6 +8,9 @@
  */
 import { getSmart } from '@/catalog/smart'
 import { getThing } from '@/catalog/things'
+import { getZoneType, isDesignObject } from '@/catalog/design'
+import { pointInPolygon } from './property/geom'
+import { isLandscapePlant } from '@/catalog/design/landscape'
 import type { Garden, Item } from '@/model/garden'
 import { hasCap, kindOf, whyNotHoused } from './domain'
 import { allOn, solveNetwork } from './hydraulics'
@@ -36,7 +39,9 @@ const SOLID_SKIP = new Set(['path', 'fence', 'plant', 'row', ...PASS_THROUGH])
 
 function layout(g: Garden): Finding[] {
   const out: Finding[] = []
-  const top = g.items.filter((i) => !i.parent)
+  // furniture, fittings and landscape plants of a property are judged by the design review (lib/review), which
+  // knows their real sizes, which floor they stand on and which ones belong together (a rug under a sofa)
+  const top = g.items.filter((i) => !i.parent && !isDesignObject(i.thing) && !isLandscapePlant(i.thing))
   for (const it of top) {
     if (it.thing === 'path' || it.thing === 'plant') continue
     const s = sizeOf(it)
@@ -113,7 +118,9 @@ function plants(g: Garden): Finding[] {
     const sp = supportProblem(g, it)
     if (sp) out.push({ id: `plant:support:${it.id}`, level: 'warning', title: sp, items: [it.id], area: 'plants' })
     const host = it.parent ? g.items.find((p) => p.id === it.parent) : undefined
-    if (!host && !hasCap(it.thing, 'plant-host'))
+    // on a property, a plant inside a bed, lawn or veg-garden zone is planted in the ground
+    const inGround = !host && !!g.property?.zones.some((z) => getZoneType(z.type)?.planted && pointInPolygon(it, z.polygon))
+    if (!host && !inGround && !hasCap(it.thing, 'plant-host'))
       out.push({ id: `plant:loose:${it.id}`, level: 'warning', title: `A plant is standing loose, not in a pot, bed or bucket.`, items: [it.id], area: 'plants' })
     else if (host && !hasCap(host.thing, 'plant-host')) out.push({ id: `plant:host:${it.id}`, level: 'problem', title: `A plant is planted in ${name(host).toLowerCase()}, which cannot hold plants.`, items: [it.id, host.id], area: 'plants' })
   }

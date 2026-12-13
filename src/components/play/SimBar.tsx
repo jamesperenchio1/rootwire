@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react'
 import { SIM_SPEEDS, useSim } from '@/lib/sim'
 import { loadedGarden, reloadSim, resetSim, sameWorld, startSim, stopSim, useLive, usePlay } from '@/lib/play'
 import { useGarden } from '@/lib/store'
+import { useStudio } from '@/lib/studio'
 
 const SHORT: Record<number, string> = { 1: 'Live', 60: '1m', 3600: '1h', 21600: '6h', 86400: '1d' }
 
@@ -19,6 +20,7 @@ export function SimBar() {
   const bench = useGarden((s) => s.bench)
   const brain = useGarden((s) => !!s.brain)
   const busy = useGarden((s) => !!s.placing || !!s.connecting)
+  const gardenMode = useStudio((s) => s.mode === 'garden')
 
   // editing a running system rebuilds the world a moment later, carrying on from the same state
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -41,6 +43,8 @@ export function SimBar() {
   useEffect(() => () => stopSim(), [])
 
   if (!garden || bench) return null
+  // house projects show the sim only in the Smart garden mode, or while it runs
+  if (garden.property && !live && !gardenMode) return null
   const empty = garden.items.length === 0
   const seg = (on: boolean) => `min-h-10 px-2.5 text-xs font-bold sm:min-h-0 sm:py-1 ${on ? 'bg-ink text-paper' : 'bg-white hover:bg-sprout/40'}`
   return (

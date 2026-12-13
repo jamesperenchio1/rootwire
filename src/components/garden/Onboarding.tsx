@@ -4,7 +4,12 @@ import { useEffect, useRef, useState } from 'react'
 import { Logo } from '@/components/logo'
 import { locate, searchPlaces } from '@/lib/geo'
 import { useWikiTitle } from '@/lib/photos'
+import { styles } from '@/catalog/design'
+import { listProjects } from '@/lib/projects'
+import { blankLot, starterProperty } from '@/lib/property/starter'
 import { templateGarden } from '@/lib/templates'
+import { ProjectList } from '@/components/studio/Projects'
+import type { Units } from '@/model/property'
 import { useGarden } from '@/lib/store'
 import { type GardenKind, KIND_INFO, newGarden, type Place } from '@/model/garden'
 
@@ -14,6 +19,7 @@ const KIND_PIC: Record<GardenKind, string> = {
   indoor: 'Grow box',
   greenhouse: 'Greenhouse',
   farm: 'Hydroponics',
+  property: 'Landscape architecture',
 }
 
 function KindPic({ kind }: { kind: GardenKind }) {
@@ -63,6 +69,19 @@ export function Onboarding() {
   // a brand-new visitor should land in a garden they can press Play on, not an empty plot
   const [example, setExample] = useState(true)
   const asked = useRef(false)
+  // a whole property starts from the furnished starter house or an empty lot, in a style and units of your choice
+  const [start, setStart] = useState<'starter' | 'blank'>('starter')
+  const [style, setStyle] = useState('contemporary')
+  const [units, setUnits] = useState<Units>('metric')
+  const [hasProjects, setHasProjects] = useState(false)
+  useEffect(() => {
+    void listProjects().then((l) => setHasProjects(l.length > 0))
+  }, [])
+  const isProperty = kind === 'property'
+  const create = () => {
+    if (isProperty) return set(start === 'starter' ? starterProperty({ place, units, style }).garden : blankLot({ w: size.w, d: size.d, place, units, style }))
+    set(example ? { ...templateGarden(kind, place), size: { w: Math.max(size.w, KIND_INFO[kind].size.w), d: Math.max(size.d, KIND_INFO[kind].size.d) } } : { ...newGarden(kind, size, place), name: `My ${KIND_INFO[kind].label.toLowerCase()}` })
+  }
 
   const find = () => {
     setFinding(true)
@@ -92,8 +111,16 @@ export function Onboarding() {
           <span className="font-display text-2xl font-extrabold tracking-tight">Rootwire</span>
         </header>
 
+        {hasProjects && (
+          <section className="flex flex-col gap-3">
+            <h2 className="font-display text-3xl font-extrabold">Your projects</h2>
+            <ProjectList />
+            <p className="text-sm opacity-70">Or start something new:</p>
+          </section>
+        )}
+
         <section className="flex flex-col gap-3">
-          <h2 className="font-display text-3xl font-extrabold">1. Your garden is here</h2>
+          <h2 className="font-display text-3xl font-extrabold">1. {isProperty ? 'The property is here' : 'Your garden is here'}</h2>
           <div className="flex flex-wrap items-center gap-3 rounded-[var(--radius-tile)] border-2 border-ink bg-white p-4 shadow-[var(--shadow-tile)]">
             <MapPinIcon size={28} weight="duotone" className="text-bloom" />
             <div className="min-w-0 flex-1">
@@ -117,8 +144,8 @@ export function Onboarding() {
         </section>
 
         <section className="flex flex-col gap-3">
-          <h2 className="font-display text-3xl font-extrabold">2. What are you growing in?</h2>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+          <h2 className="font-display text-3xl font-extrabold">2. What are you designing?</h2>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
             {(Object.keys(KIND_INFO) as GardenKind[]).map((k) => (
               <button
                 key={k}
@@ -136,8 +163,56 @@ export function Onboarding() {
           </div>
         </section>
 
+        {isProperty && (
+          <section className="flex flex-col gap-3" data-testid="property-start">
+            <h2 className="font-display text-3xl font-extrabold">3. Start from</h2>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {(
+                [
+                  ['starter', 'A furnished family house', 'Eleven rooms, a pool, terraces and planting on a 30 × 40 m lot. Change anything.'],
+                  ['blank', 'An empty lot', 'Set the lot size, then draw the house room by room.'],
+                ] as const
+              ).map(([k, title, hint]) => (
+                <button
+                  key={k}
+                  type="button"
+                  aria-pressed={start === k}
+                  onClick={() => setStart(k)}
+                  className={`rounded-[var(--radius-tile)] border-2 border-ink bg-white p-4 text-left shadow-[var(--shadow-tile)] ${start === k ? 'ring-4 ring-leaf' : ''}`}
+                >
+                  <div className="font-display text-lg font-bold">{title}</div>
+                  <div className="text-xs opacity-70">{hint}</div>
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <label className="flex min-w-56 flex-1 flex-col gap-1">
+                <span className="text-sm font-semibold">Style</span>
+                <select value={style} onChange={(e) => setStyle(e.target.value)} className="rounded-lg border-2 border-ink bg-white px-2 py-2">
+                  {styles.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} — {s.blurb}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="flex flex-col gap-1">
+                <span className="text-sm font-semibold">Units</span>
+                <div className="flex overflow-hidden rounded-full border-2 border-ink">
+                  {(['metric', 'imperial'] as const).map((u) => (
+                    <button key={u} type="button" aria-pressed={units === u} onClick={() => setUnits(u)} className={`min-h-10 px-4 text-sm font-semibold capitalize ${units === u ? 'bg-ink text-paper' : 'bg-white'}`}>
+                      {u === 'metric' ? 'Metres' : 'Feet & inches'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {!(isProperty && start === 'starter') && (
         <section className="flex flex-col gap-3">
-          <h2 className="font-display text-3xl font-extrabold">3. How big is it?</h2>
+          <h2 className="font-display text-3xl font-extrabold">{isProperty ? '4. How big is the lot?' : '3. How big is it?'}</h2>
           <div className="flex flex-col items-center gap-4 rounded-[var(--radius-tile)] border-2 border-ink bg-white p-5 shadow-[var(--shadow-tile)] sm:flex-row">
             <div className="flex h-40 w-full items-center justify-center sm:w-56">
               <div
@@ -175,16 +250,20 @@ export function Onboarding() {
           </div>
         </section>
 
+        )}
+
+        {!isProperty && (
         <label className="flex items-center gap-2 self-center text-sm font-semibold">
           <input type="checkbox" checked={example} onChange={(e) => setExample(e.target.checked)} className="h-4 w-4 accent-leaf" />
           Start with an example {KIND_INFO[kind].label.toLowerCase()} I can change
         </label>
+        )}
         <button
           type="button"
-          onClick={() => set(example ? { ...templateGarden(kind, place), size: { w: Math.max(size.w, KIND_INFO[kind].size.w), d: Math.max(size.d, KIND_INFO[kind].size.d) } } : { ...newGarden(kind, size, place), name: `My ${KIND_INFO[kind].label.toLowerCase()}` })}
+          onClick={create}
           className="flex items-center justify-center gap-3 rounded-full border-2 border-ink bg-ink px-5 py-4 font-display text-lg font-bold text-paper shadow-[var(--shadow-tile)]"
         >
-          Open my garden <ArrowRightIcon size={20} weight="bold" />
+          {isProperty ? 'Open the property' : 'Open my garden'} <ArrowRightIcon size={20} weight="bold" />
         </button>
       </div>
     </main>

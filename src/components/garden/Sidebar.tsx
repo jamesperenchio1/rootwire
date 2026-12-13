@@ -76,7 +76,7 @@ export function PlantPhoto({ plant, className = '' }: { plant: Plant; className?
   )
 }
 
-function PlantsPanel({ onInfo }: { onInfo: (id: string) => void }) {
+export function PlantsPanel({ onInfo }: { onInfo: (id: string) => void }) {
   const [q, setQ] = useState('')
   const [f, setF] = useState('all')
   const placing = useGarden((s) => s.placing)
@@ -160,7 +160,7 @@ export function ThingPic({ id, className = '' }: { id: string; className?: strin
   )
 }
 
-function ThingsPanel({ group }: { group: ThingGroup }) {
+export function ThingsPanel({ group }: { group: ThingGroup }) {
   const placing = useGarden((s) => s.placing)
   const place = usePick()
   const connecting = useGarden((s) => !!s.connecting)
@@ -224,7 +224,7 @@ export function SmartPic({ id, className = '' }: { id: string; className?: strin
   )
 }
 
-function SmartPanel() {
+export function SmartPanel() {
   const [group, setGroup] = useState<SmartGroup>('boards')
   const placing = useGarden((s) => s.placing)
   const place = usePick()
