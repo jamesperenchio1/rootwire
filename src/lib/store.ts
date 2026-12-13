@@ -11,6 +11,16 @@ export const KEY = 'rootwire:garden'
 const onPhone = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches
 const LIMIT = 100
 
+/**
+ * A rule that can veto or charge for an edit (the game: seeds and things cost coins, crops pay). It sees the garden
+ * before and after; `commit` runs once the edit is accepted. Kept as a hook so the store knows nothing about the game.
+ */
+export type EditGate = (prev: Garden, next: Garden, via: 'edit' | 'undo' | 'redo') => { ok: true; commit?: () => void } | { ok: false; reason: string }
+let gate: EditGate | undefined
+export const setEditGate = (g: EditGate | undefined) => {
+  gate = g
+}
+
 export type Tab = 'plants' | 'beds' | 'hydro' | 'water' | 'structures' | 'smart' | 'today'
 import type { Placing as P } from './placement'
 /** what the next tap on the ground places */
@@ -55,7 +65,8 @@ interface State {
   set: (g: Garden) => void
   /** throw this garden away and start again from onboarding (also clears what is stored) */
   startOver: () => void
-  edit: (fn: (g: Garden) => void, opts?: { coalesce?: string }) => void
+  /** `free`: skip the game's prices (crews, land); `quiet`: no undo step */
+  edit: (fn: (g: Garden) => void, opts?: { coalesce?: string; free?: boolean; quiet?: boolean }) => void
   undo: () => void
   redo: () => void
   select: (id?: string) => void
@@ -159,12 +170,31 @@ export const useGarden = create<State>((set, get) => ({
       d.updatedAt = new Date().toISOString()
     })
     if (next === g) return
+    let commit: (() => void) | undefined
+    if (gate && !opts?.free) {
+      const r = gate(g, next, 'edit')
+      if (!r.ok) {
+        get().say(r.reason, true)
+        return
+      }
+      commit = r.commit
+    }
     save(next)
-    if (gestureBase) return set({ garden: next, future: [] })
+    if (opts?.quiet) {
+      set({ garden: next })
+      commit?.()
+      return
+    }
+    if (gestureBase) {
+      set({ garden: next, future: [] })
+      commit?.()
+      return
+    }
     const now = Date.now()
     const merge = !!opts?.coalesce && lastCoalesce?.key === opts.coalesce && now - lastCoalesce.at < COALESCE_MS && get().past.length > 0
     lastCoalesce = opts?.coalesce ? { key: opts.coalesce, at: now } : undefined
     set({ garden: next, past: merge ? get().past : [...get().past, g].slice(-LIMIT), future: [] })
+    commit?.()
   },
   beginGesture: () => {
     if (!gestureBase) gestureBase = get().garden
@@ -181,16 +211,30 @@ export const useGarden = create<State>((set, get) => ({
     const { past, garden, future } = get()
     const prev = past[past.length - 1]
     if (!prev || !garden) return
+    let commit: (() => void) | undefined
+    if (gate) {
+      const r = gate(garden, prev, 'undo')
+      if (!r.ok) return get().say(r.reason, true)
+      commit = r.commit
+    }
     save(prev)
     set({ garden: prev, past: past.slice(0, -1), future: [garden, ...future] })
+    commit?.()
   },
   redo: () => {
     lastCoalesce = undefined
     const { past, garden, future } = get()
     const next = future[0]
     if (!next || !garden) return
+    let commit: (() => void) | undefined
+    if (gate) {
+      const r = gate(garden, next, 'redo')
+      if (!r.ok) return get().say(r.reason, true)
+      commit = r.commit
+    }
     save(next)
     set({ garden: next, past: [...past, garden], future: future.slice(1) })
+    commit?.()
   },
   // on phones the picker sheet and the inspector share the bottom of the screen: only one at a time
   selectMany: (ids) => set({ selection: ids, selected: ids.length === 1 ? ids[0] : undefined, selectedPipe: undefined, placing: ids.length ? undefined : get().placing, connecting: undefined }),

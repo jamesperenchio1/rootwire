@@ -4,6 +4,7 @@
  * and the Today list.
  */
 import { cycleDays, getPlant, type Plant } from '@/catalog'
+import { nowDate } from '@/lib/clock'
 import { getThing } from '@/catalog/things'
 import type { Day, Frost } from '@/lib/climate'
 import { type Garden, type Item, uid } from '@/model/garden'
@@ -279,7 +280,7 @@ export const fmtGrams = (g: number) => (g < 1000 ? `${Math.round(g)} g` : `${(g 
  * A perennial (a berry, a tree, a vine) stays where it is; its new fruiting cycle starts now.
  * Returns what was recorded, or undefined when the item is not a plant any more.
  */
-export function pickPlant(g: Garden, itemId: string, grams: number, now = new Date()) {
+export function pickPlant(g: Garden, itemId: string, grams: number, now = nowDate()) {
   const it = g.items.find((i) => i.id === itemId)
   const p = it?.plantId ? getPlant(it.plantId) : undefined
   if (!it || !p) return undefined

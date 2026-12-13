@@ -29,6 +29,7 @@ import { ShortcutsSheet } from '../input/ShortcutsSheet'
 import { PlayBar } from '../play/PlayBar'
 import { Inspector } from './Inspector'
 import { Onboarding } from './Onboarding'
+import { GameRoot } from '../game/GameRoot'
 import { ConnectBar, PipeInspector } from './PipeInspector'
 import { PlantCard } from './PlantCard'
 import { Sidebar } from './Sidebar'
@@ -81,7 +82,7 @@ function PlacingBar() {
     s.say('No room left for that one — make space and try again.', true)
   }
   return (
-    <div className="pointer-events-auto fixed top-[7.6rem] left-1/2 z-30 flex w-max max-w-[94vw] -translate-x-1/2 items-center gap-2 rounded-3xl border-2 border-ink bg-ink py-1.5 pr-1.5 pl-4 text-sm font-semibold text-paper shadow-[var(--shadow-tile)] md:top-20">
+    <div className={`pointer-events-auto fixed top-[7.6rem] left-1/2 z-30 flex w-max max-w-[94vw] -translate-x-1/2 items-center gap-2 rounded-3xl border-2 border-ink bg-ink py-1.5 pr-1.5 pl-4 text-sm font-semibold text-paper shadow-[var(--shadow-tile)] ${garden?.game ? 'top-[11.6rem] md:top-[10.6rem]' : 'md:top-20'}`}>
       <span>
         {free ? 'Tap any free ground for the' : placing.kind === 'smart' ? 'Tap a glowing spot for the' : `Tap the garden to ${placing.kind === 'plant' ? 'plant' : 'place'}`} <b className="text-sprout">{name}</b>
       </span>
@@ -250,6 +251,7 @@ export function GardenApp() {
       <ConnectBar />
       <PipeInspector />
       <PlayBar />
+      <GameRoot />
       <BrainEditor />
       <Bench />
       <ExportSheet />

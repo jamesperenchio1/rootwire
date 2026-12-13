@@ -2,7 +2,7 @@
 /** Switch between gardens, and create, rename, duplicate and delete them. Each one is its own document. */
 import { CopyIcon, PencilSimpleIcon, PlusIcon, SquaresFourIcon, TrashIcon } from '@phosphor-icons/react'
 import { useCallback, useEffect, useState } from 'react'
-import { type GardenInfo, createGarden, deleteGarden, duplicateGarden, listGardens, renameGarden, switchGarden } from '@/lib/library'
+import { type GardenInfo, createGame, createGarden, deleteGarden, duplicateGarden, listGardens, renameGarden, switchGarden } from '@/lib/library'
 import { useGarden } from '@/lib/store'
 import { KIND_INFO, type GardenKind } from '@/model/garden'
 
@@ -60,6 +60,9 @@ export function GardenSwitcher() {
             </div>
           ))}
           <div className="mt-1 flex flex-wrap gap-1">
+            <button type="button" data-testid="new-game" onClick={() => run(createGame())} className="flex items-center gap-1 rounded-full border-2 border-ink bg-sun px-2 py-0.5 text-[11px] font-bold">
+              <PlusIcon size={11} weight="bold" /> New game
+            </button>
             {(Object.keys(KIND_INFO) as GardenKind[]).map((k) => (
               <button key={k} type="button" data-testid={`new-garden-${k}`} onClick={() => run(createGarden(k))} className="flex items-center gap-1 rounded-full border-2 border-ink bg-white px-2 py-0.5 text-[11px] font-semibold">
                 <PlusIcon size={11} weight="bold" /> {KIND_INFO[k].label}

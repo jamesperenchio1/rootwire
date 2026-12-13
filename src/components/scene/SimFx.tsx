@@ -591,15 +591,18 @@ export function SimSun({ g }: { g: Garden }) {
     [scene],
   )
   useFrame((_, dt) => {
-    const w = usePlay.getState().snap?.weather
+    const snap = usePlay.getState().snap
+    const w = snap?.weather
     if (!w || !sun.current) return
     const c = cur.current
-    const elev = w.sunElevation
+    // at several game days a second the sun would strobe: hold a bright afternoon instead
+    const fast = (snap?.speed ?? 0) >= 21600
+    const elev = fast ? 50 : w.sunElevation
     const day = smooth(-3, 14, elev)
     c.day = c.day < 0 ? day : damp(c.day, day, 6, dt)
     c.cloud = damp(c.cloud, w.cloud, 2, dt)
     const el = (Math.max(elev, 3) * Math.PI) / 180
-    const az = (w.sunAzimuth * Math.PI) / 180
+    const az = ((fast ? 150 : w.sunAzimuth) * Math.PI) / 180
     sun.current.position.set(Math.sin(az) * Math.cos(el) * R, Math.sin(el) * R, -Math.cos(az) * Math.cos(el) * R)
     sun.current.intensity = 2.6 * c.day * (1 - 0.7 * c.cloud)
     sun.current.color.copy(SUN_LOW).lerp(SUN_HIGH, smooth(2, 18, elev))

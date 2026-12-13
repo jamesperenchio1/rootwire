@@ -6,7 +6,9 @@
 import { getPlant } from '@/catalog'
 import { getSmart } from '@/catalog/smart'
 import { getThing } from '@/catalog/things'
-import { removeItem } from '@/lib/layout'
+import { containerAt, fillContainer, removeItem } from '@/lib/layout'
+import { isTreePlant } from '@/lib/plants'
+import { nowIso } from '@/lib/clock'
 import { itemsFor, snapToSpot } from '@/lib/mount'
 import { deletePipe } from '@/lib/pipes'
 import { preview } from '@/lib/placement'
@@ -162,6 +164,25 @@ export function commitPlacing(placing: Placing & object, x: number, z: number, r
     useGarden.setState({ placing: undefined })
     s.say(`${getSmart(placing.id)?.name}: ${snapped.spot.label.toLowerCase()}`)
     return true
+  }
+  // in a game a seed packet is one tap per bed: it sows every free spot in the bed under the pointer
+  if (g.game && placing.kind === 'plant' && !isTreePlant(placing.id)) {
+    const box = containerAt(g, x, z)
+    if (box) {
+      const before = g.items.length
+      s.edit((d) => {
+        const c = d.items.find((i) => i.id === box.id)
+        if (c) fillContainer(d, c, placing.id, nowIso())
+      })
+      // a refused edit (too dear, locked) changes nothing and has already said why
+      const n = (garden()?.items.length ?? before) - before
+      if (n > 0) {
+        s.say(`Sowed ${n} ${getPlant(placing.id)?.common.toLowerCase()}`)
+        return true
+      }
+      // nothing was added: the bed is full, or the edit was refused and said why
+      return false
+    }
   }
   const pv = preview(g, placing, x, z, undefined, rot)
   if (!pv.ok) {

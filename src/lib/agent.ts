@@ -23,6 +23,7 @@ import { buildTent, TENT_METHODS, type TentConfig, tentDefaults, tentFit, tentSp
 import { validateGarden } from './validate'
 import { autowireGarden } from './wiring/apply'
 import { isBoardItem } from './wiring/circuit'
+import { nowIso } from '@/lib/clock'
 
 export type Action =
   | { type: 'ADD_OBJECT'; thing: string; target?: string; count?: number; x?: number; z?: number }
@@ -164,7 +165,7 @@ export function runAction(g: Garden, a: Action): ActionResult {
       const t = find(g, a.target)
       if (!t) return fail('Tell me which bed, pot or bucket to plant in (select one first).')
       if (!getThing(t.thing)?.holdsPlants) return fail(`You can’t plant in a ${nounOf(t.thing)}.`)
-      const n = fillContainer(g, t, a.plantId, new Date().toISOString())
+      const n = fillContainer(g, t, a.plantId, nowIso())
       return n > 0 ? { ok: true, say: `Planted ${n} in ${label(t).toLowerCase()}.`, added: [] } : fail(`There’s no room for more in ${label(t).toLowerCase()}.`)
     }
     case 'ADD_TRELLIS': {
