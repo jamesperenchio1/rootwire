@@ -169,6 +169,14 @@ function PipeBody({ pipe, type, selected, glow, onClick }: { pipe: Pipe; type: P
       m.color.copy(state === 'dry' ? dryOf(type.color) : base)
       m.emissive.set(state === 'flow' ? '#0b4a68' : glow ? AMBER : selected ? '#6b4a00' : type.kind === 'hose' ? '#1f7a33' : '#000000')
       m.emissiveIntensity = state === 'flow' ? 0.35 : glow ? 0.8 : selected ? 0.5 : type.kind === 'hose' ? 0.35 : 0
+      // while water runs the wall goes glassy so the water inside shows (hoses and drip lines are too narrow to bother)
+      const glassy = state === 'flow' && type.kind === 'pipe'
+      if (m.transparent !== glassy) {
+        m.transparent = glassy
+        m.depthWrite = !glassy
+        m.needsUpdate = true
+      }
+      m.opacity = glassy ? 0.38 : 1
     }
     if (glow && state === 'off') m.emissiveIntensity = 0.5 + 0.5 * Math.sin(clock.elapsedTime * 5)
   })

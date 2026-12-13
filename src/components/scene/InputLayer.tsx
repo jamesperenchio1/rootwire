@@ -18,6 +18,7 @@ import { sizeOf, snap } from '@/lib/layout'
 import { rootsOf } from '@/lib/input/clipboard'
 import { useGarden } from '@/lib/store'
 import { useWalk } from '@/lib/walk'
+import { useSpaceTool } from '@/lib/spaceTool'
 import type { Garden, Item } from '@/model/garden'
 import { itemIdOf, pipeIdOf } from './pick'
 
@@ -293,7 +294,7 @@ function DomInput() {
 
     const idle = () => {
       const s = useGarden.getState()
-      return !s.placing && !s.connecting && !s.brain && !s.bench
+      return !s.placing && !s.connecting && !s.brain && !s.bench && useSpaceTool.getState().mode === 'off'
     }
 
     /** project an item's footprint to the screen and test it against a pixel box */

@@ -1036,3 +1036,16 @@ export function hydroSpot(garden: Garden, config: HydroConfig): { x: number; z: 
   for (const c of candidates) if (!fitProblem(garden, plan, c)) return { x: c.x, z: c.z }
   return undefined
 }
+
+// dev and test helper (like window.__garden): `__hydro.build(garden, 'nft')` returns what the Hydro panel would place
+if (typeof window !== 'undefined') {
+  Object.assign(window, {
+    __hydro: {
+      build(garden: Garden, method: string, at?: { x: number; z: number }) {
+        const config = hydroDefaults(method)
+        const spot = at ?? hydroSpot(garden, config) ?? { x: 0, z: 0 }
+        return hydroGardenItems(garden, config, spot)
+      },
+    },
+  })
+}

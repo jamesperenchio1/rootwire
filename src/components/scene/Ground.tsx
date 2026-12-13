@@ -1,20 +1,24 @@
 'use client'
-import type { GardenKind } from '@/model/garden'
+import { useMemo } from 'react'
+import * as THREE from 'three'
+import type { GardenKind, Space } from '@/model/garden'
 import { usePbr } from './materials'
 
 /** The plot surface, its surroundings, and walls/railings for balconies and rooms. */
-export function Ground({ kind, w, d }: { kind: GardenKind; w: number; d: number }) {
+export function Ground({ kind, w, d, space }: { kind: GardenKind; w: number; d: number; space?: Space }) {
+  const inside = space?.style === 'room' || space?.style === 'warehouse'
   const big = Math.max(60, Math.max(w, d) * 4)
-  const surround = usePbr(kind === 'indoor' ? 'concrete' : 'grass', [big / 2.5, big / 2.5], {
-    tint: kind === 'indoor' ? '#b8b4ac' : '#c4cfa8',
+  const surround = usePbr(inside || kind === 'indoor' ? 'concrete' : 'grass', [big / 2.5, big / 2.5], {
+    tint: inside || kind === 'indoor' ? '#b8b4ac' : '#c4cfa8',
   })
-  const plotTex = kind === 'backyard' ? 'grass' : kind === 'balcony' ? 'paving' : kind === 'indoor' ? 'wood' : kind === 'greenhouse' ? 'gravel' : 'soil'
+  const plotTex = space?.floor === 'concrete' ? 'concrete' : space?.floor === 'wood' ? 'wood' : space?.floor === 'gravel' ? 'gravel' : space?.floor === 'soil' ? 'soil' : space?.floor === 'grass' ? 'grass' : space?.floor === 'tile' ? 'paving' : kind === 'backyard' ? 'grass' : kind === 'balcony' ? 'paving' : kind === 'indoor' ? 'wood' : kind === 'greenhouse' ? 'gravel' : 'soil'
   const tile = plotTex === 'grass' ? 2 : plotTex === 'paving' ? 1.2 : plotTex === 'wood' ? 1.5 : plotTex === 'gravel' ? 1 : 2.5
   const plot = usePbr(plotTex, [w / tile, d / tile], { tint: plotTex === 'grass' ? '#e6f0d0' : undefined })
+  const flat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#cfc9bd', roughness: 1 }), [])
   const wall = usePbr('concrete', [w / 2, 1.5], { tint: '#e8e2d6' })
   return (
     <group>
-      <mesh rotation-x={-Math.PI / 2} position={[0, kind === 'balcony' ? -9 : -0.01, 0]} receiveShadow material={surround}>
+      <mesh rotation-x={-Math.PI / 2} position={[0, kind === 'balcony' ? -9 : -0.01, 0]} receiveShadow material={inside ? flat : surround}>
         <planeGeometry args={[big, big]} />
       </mesh>
       <mesh rotation-x={-Math.PI / 2} position={[0, 0, 0]} receiveShadow material={plot}>
@@ -64,16 +68,6 @@ export function Ground({ kind, w, d }: { kind: GardenKind; w: number; d: number 
               </mesh>
             </group>
           ))}
-        </group>
-      )}
-      {kind === 'indoor' && (
-        <group>
-          <mesh position={[0, 1.3, -d / 2 - 0.05]} receiveShadow material={wall}>
-            <boxGeometry args={[w + 0.2, 2.6, 0.1]} />
-          </mesh>
-          <mesh position={[-w / 2 - 0.05, 1.3, 0]} receiveShadow material={wall}>
-            <boxGeometry args={[0.1, 2.6, d]} />
-          </mesh>
         </group>
       )}
     </group>

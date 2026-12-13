@@ -101,6 +101,40 @@ export const Harvest = z.object({
   at: z.string(),
 })
 
+/** a door, window, roller door or vent cut into a wall */
+export const Opening = z.object({
+  id: z.string(),
+  kind: z.enum(['door', 'window', 'roller', 'vent']),
+  /** metres from the wall's start to the middle of the opening */
+  at: z.number(),
+  w: z.number().positive(),
+  h: z.number().positive(),
+  /** height of the bottom edge above the floor (0 for a door) */
+  sill: z.number().nonnegative().default(0),
+})
+
+/** one straight wall, from a to b in plot metres (the plot's middle is 0,0) */
+export const Wall = z.object({
+  id: z.string(),
+  a: z.object({ x: z.number(), z: z.number() }),
+  b: z.object({ x: z.number(), z: z.number() }),
+  thick: z.number().positive().default(0.12),
+  openings: z.array(Opening).default([]),
+})
+
+/**
+ * The space the garden is in: a room, a warehouse, a greenhouse or open ground, drawn to scale. Gardens saved before this
+ * existed have none, and `spaceOf` (lib/space.ts) works one out from their kind.
+ */
+export const Space = z.object({
+  style: z.enum(['room', 'warehouse', 'greenhouse', 'outdoor']),
+  /** ceiling height in metres */
+  height: z.number().positive().default(2.6),
+  walls: z.array(Wall).default([]),
+  /** what the floor is made of (defaults from the style) */
+  floor: z.enum(['wood', 'concrete', 'tile', 'gravel', 'soil', 'grass']).optional(),
+})
+
 export const Garden = z.object({
   v: z.literal(1),
   id: z.string(),
@@ -109,6 +143,8 @@ export const Garden = z.object({
   /** plot size in metres */
   size: z.object({ w: z.number().positive(), d: z.number().positive() }),
   place: Place.optional(),
+  /** walls, doors and windows (see lib/space.ts); none means "work it out from the kind" */
+  space: Space.optional(),
   /** the main soil type (for watering maths) */
   soil: z.enum(['sandy', 'loam', 'clay', 'potting-mix']).default('loam'),
   /** "I water by hand" until smart parts are added */
@@ -130,6 +166,9 @@ export const Garden = z.object({
 })
 
 export type Place = z.infer<typeof Place>
+export type Opening = z.infer<typeof Opening>
+export type Wall = z.infer<typeof Wall>
+export type Space = z.infer<typeof Space>
 export type GardenKind = z.infer<typeof GardenKind>
 export type Item = z.infer<typeof Item>
 export type Garden = z.infer<typeof Garden>

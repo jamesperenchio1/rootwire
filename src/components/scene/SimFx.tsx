@@ -21,6 +21,7 @@ import { useGarden } from '@/lib/store'
 import type { Garden, Item, Pipe } from '@/model/garden'
 import { pipeCurve } from './Pipes'
 import { addWind, plantMaterial } from './plantGeo'
+import { makeWaterMaterial, waterTint, waterUniforms } from './water'
 
 const noRay = () => null
 /** how much water, rain and spray this tier can afford (1 = the full effect) */
@@ -46,6 +47,7 @@ function FxClock() {
   useFrame((_, dt) => {
     fx.dt = usePlay.getState().snap?.running ? Math.min(dt, 0.1) : 0
     fx.t += fx.dt
+    waterUniforms.uWt.value = fx.t
   }, -100)
   return null
 }
@@ -54,27 +56,39 @@ export const stateOf = (id: string): ItemState | undefined => usePlay.getState()
 
 /* ------------------------------------------------------------------ water in the pipes */
 
-/** the glowing dashes that ride on top of a pipe, moving the way the water goes */
+/**
+ * The water inside a pipe: a column that fills the bore, with streaks and bubbles sliding along it the way the water goes.
+ * The pipe wall turns glassy while water moves (see PipeBody), so you see it. One tube and one shader per flowing pipe.
+ */
+const coreMat = {
+  vert: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  frag: `varying vec2 vUv; uniform float uPhase; uniform float uLen; uniform float uSpeed; uniform vec3 uCol;
+    void main() {
+      float a = vUv.x * uLen;
+      float ang = vUv.y * 6.2831853;
+      float shade = 0.72 + 0.28 * cos(ang - 1.2);
+      float streak = smoothstep(0.55, 1.0, sin(a * 16.0 - uPhase * 7.0 + sin(ang * 2.0) * 1.4) * 0.5 + 0.5);
+      float cell = floor(a * 26.0 - uPhase * 5.0);
+      float bubble = step(0.975, fract(sin(cell * 12.9898 + floor(ang * 1.0) * 78.233) * 43758.5453));
+      vec3 c = uCol * shade;
+      c = mix(c, vec3(0.9, 0.97, 1.0), streak * 0.22 * uSpeed + bubble * 0.55);
+      gl_FragColor = vec4(c, 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+}
+
 function Flow({ pipe, curve, len, r }: { pipe: Pipe; curve: THREE.CatmullRomCurve3; len: number; r: number }) {
-  const ref = useRef<THREE.InstancedMesh>(null)
-  const particles = useQuality((s) => QUALITY[s.tier].particles)
-  const n = clamp(Math.floor((len / 0.16) * scaleOf(particles)), 2, 150)
-  const table = useMemo(() => {
-    const N = Math.max(8, Math.ceil(len / 0.05))
-    const pos = new Float32Array((N + 1) * 3)
-    const quat: THREE.Quaternion[] = []
-    for (let i = 0; i <= N; i++) {
-      const u = i / N
-      const p = curve.getPointAt(u)
-      pos.set([p.x, p.y, p.z], i * 3)
-      quat.push(new THREE.Quaternion().setFromUnitVectors(Y, curve.getTangentAt(u).normalize()))
-    }
-    return { N, pos, quat }
-  }, [curve, len])
-  const phase = useRef(hash(hashStr(pipe.id)) * len)
-  const lift = r * 1.0
-  const geo = useMemo(() => new THREE.CapsuleGeometry(Math.max(0.0085, r * 1.05), 0.065, 2, 6), [r])
-  const mat = useMemo(() => new THREE.MeshBasicMaterial({ color: '#8fe0ff', toneMapped: false }), [])
+  const geo = useMemo(() => new THREE.TubeGeometry(curve, Math.max(8, Math.ceil(len / 0.06)), Math.max(0.004, r * 0.84), 8, false), [curve, len, r])
+  const mat = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        vertexShader: coreMat.vert,
+        fragmentShader: coreMat.frag,
+        uniforms: { uPhase: { value: hash(hashStr(pipe.id)) * 10 }, uLen: { value: len }, uSpeed: { value: 1 }, uCol: { value: new THREE.Color('#4fb4e8') } },
+      }),
+    [pipe.id, len],
+  )
   useEffect(
     () => () => {
       geo.dispose()
@@ -82,6 +96,7 @@ function Flow({ pipe, curve, len, r }: { pipe: Pipe; curve: THREE.CatmullRomCurv
     },
     [geo, mat],
   )
+  const ref = useRef<THREE.Mesh>(null)
   useFrame(() => {
     const m = ref.current
     if (!m) return
@@ -90,22 +105,10 @@ function Flow({ pipe, curve, len, r }: { pipe: Pipe; curve: THREE.CatmullRomCurv
     if (!m.visible) return
     // metres per second: slow trickle to a brisk run, never so fast the eye can't follow
     const v = clamp(0.12 + 0.55 * Math.sqrt(flow), 0.15, 1.9)
-    phase.current = (phase.current + v * fx.dt) % len
-    const { N, pos, quat } = table
-    for (let i = 0; i < n; i++) {
-      const d = (phase.current + (i * len) / n) % len
-      const f = (d / len) * N
-      const k = Math.min(N - 1, Math.floor(f))
-      const t = f - k
-      dummy.position.set(lerp(pos[k * 3] as number, pos[k * 3 + 3] as number, t), lerp(pos[k * 3 + 1] as number, pos[k * 3 + 4] as number, t) + lift, lerp(pos[k * 3 + 2] as number, pos[k * 3 + 5] as number, t))
-      dummy.quaternion.copy(quat[k] as THREE.Quaternion)
-      dummy.scale.setScalar(1)
-      dummy.updateMatrix()
-      m.setMatrixAt(i, dummy.matrix)
-    }
-    m.instanceMatrix.needsUpdate = true
+    mat.uniforms.uPhase.value += (v * fx.dt) / 0.45
+    mat.uniforms.uSpeed.value = clamp(v / 0.8, 0.3, 1)
   })
-  return <instancedMesh ref={ref} args={[geo, mat, n]} frustumCulled={false} raycast={noRay} />
+  return <mesh ref={ref} geometry={geo} material={mat} raycast={noRay} frustumCulled={false} />
 }
 
 /** a drop forming and falling at every dripper, with a little splash where it lands */
@@ -272,7 +275,15 @@ export function SoilFx({ id, w, d, y, round }: { id: string; w: number; d: numbe
 /** a shallow puddle on the ground that grows when a bed or tank overflows */
 export function PuddleFx({ id, w, d, lift }: { id: string; w: number; d: number; lift: number }) {
   const ref = useRef<THREE.Mesh>(null)
-  const mat = useRef<THREE.MeshStandardMaterial>(null)
+  const mat = useRef<THREE.MeshPhysicalMaterial>(null)
+  const puddleMat = useMemo(() => {
+    const m = makeWaterMaterial({ color: '#4d6f86', opacity: 0.5, ripple: 0.5 })
+    m.polygonOffset = true
+    m.polygonOffsetFactor = -3
+    m.polygonOffsetUnits = -3
+    return m
+  }, [])
+  useEffect(() => () => puddleMat.dispose(), [puddleMat])
   const cur = useRef(0)
   const base = Math.max(w, d) / 2
   useFrame((_, dt) => {
@@ -290,21 +301,25 @@ export function PuddleFx({ id, w, d, lift }: { id: string; w: number; d: number;
   return (
     <mesh ref={ref} position-y={0.007 - lift} rotation-x={-Math.PI / 2} raycast={noRay} renderOrder={1} visible={false}>
       <circleGeometry args={[1, 36]} />
-      <meshStandardMaterial ref={mat} color="#4d6f86" transparent opacity={0.5} roughness={0.04} metalness={0.1} depthWrite={false} polygonOffset polygonOffsetFactor={-3} polygonOffsetUnits={-3} />
+      <primitive object={puddleMat} ref={mat} attach="material" />
     </mesh>
   )
 }
 
-/** the water inside a tank, barrel or bucket, rising and falling with `level` */
+/** the water inside a tank, barrel or bucket, rising and falling with `level`, tinted by what is dissolved in it */
 export function TankWater({ id, thing, w, d, h }: { id: string; thing: string; w: number; d: number; h: number }) {
   const ref = useRef<THREE.Group>(null)
   const cur = useRef(-1)
   const H = h * 0.94
   const y0 = h * 0.02
+  const mat = useMemo(() => makeWaterMaterial({ opacity: 0.66 }), [])
+  const ec = useRef(0)
+  useEffect(() => () => mat.dispose(), [mat])
   useFrame((_, dt) => {
     const m = ref.current
     if (!m) return
-    const lv = stateOf(id)?.level
+    const st = stateOf(id)
+    const lv = st?.level
     if (lv === undefined) {
       m.visible = false
       return
@@ -312,13 +327,22 @@ export function TankWater({ id, thing, w, d, h }: { id: string; thing: string; w
     cur.current = cur.current < 0 ? lv : damp(cur.current, lv, 4, dt)
     m.visible = cur.current > 0.004
     m.scale.y = Math.max(0.001, cur.current)
+    ec.current = damp(ec.current, st?.ec ?? 0, 1.5, dt)
+    const murk = /algae|slime|rot|murk|green/i.test(st?.problem ?? st?.note ?? '') ? 0.7 : 0
+    waterTint(mat.color, ec.current, murk)
   })
   const round = thing !== 'tank'
+  const rt = w * (thing === 'dwc-bucket' ? 0.42 : 0.45)
+  const rb = w * (thing === 'dwc-bucket' ? 0.38 : 0.45)
   return (
     <group ref={ref} position-y={y0}>
-      <mesh position-y={H / 2} raycast={noRay} renderOrder={2}>
-        {round ? <cylinderGeometry args={[w * (thing === 'dwc-bucket' ? 0.42 : 0.45), w * (thing === 'dwc-bucket' ? 0.38 : 0.45), H, 28]} /> : <boxGeometry args={[w * 0.94, H, d * 0.94]} />}
-        <meshPhysicalMaterial color="#3D9BD6" transparent opacity={0.62} roughness={0.05} metalness={0} clearcoat={1} depthWrite={false} />
+      <mesh position-y={H / 2} raycast={noRay} renderOrder={2} material={mat}>
+        {round ? <cylinderGeometry args={[rt, rb, H, 32]} /> : <boxGeometry args={[w * 0.94, H, d * 0.94]} />}
+      </mesh>
+      {/* the bright rim where the surface meets the wall */}
+      <mesh position-y={H + 0.001} rotation-x={-Math.PI / 2} raycast={noRay} renderOrder={3}>
+        {round ? <ringGeometry args={[rt * 0.97, rt, 32]} /> : <ringGeometry args={[Math.min(w, d) * 0.45, Math.min(w, d) * 0.47, 4, 1, Math.PI / 4, Math.PI * 2]} />}
+        <meshBasicMaterial color="#e8f6ff" transparent opacity={0.55} depthWrite={false} toneMapped={false} />
       </mesh>
     </group>
   )

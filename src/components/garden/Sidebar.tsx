@@ -24,6 +24,7 @@ import { type Tab, useGarden } from '@/lib/store'
 import { useThumbs } from '@/lib/thumbs'
 import { HydroBuildCard } from './HydroPanel'
 import { QuickStartCard } from './QuickStartCard'
+import { SpacePanel } from './SpacePanel'
 import { TentBuildCard } from './TentPanel'
 import { Today } from './Today'
 
@@ -173,6 +174,7 @@ function ThingsPanel({ group }: { group: ThingGroup }) {
         </>
       )}
       <div className="grid auto-rows-max grid-cols-2 gap-2 overflow-y-auto pb-4">
+        {group === 'structures' && <SpacePanel />}
         {group === 'water' && (
           <button
             type="button"

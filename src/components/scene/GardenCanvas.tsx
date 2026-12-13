@@ -30,6 +30,8 @@ import { Gauges } from './Gauges'
 import { PopIn, Puffs, useJustPlaced } from './Pop'
 import { LivePlant, SimFx, SimSun, SmartLive, ThingFx } from './SimFx'
 import { Ground } from './Ground'
+import { SpaceView } from './Space'
+import { SpaceTool } from './SpaceTool'
 import { preloadTextures } from './materials'
 import { Pipes } from './Pipes'
 import { SmartModel } from './PartModel'
@@ -40,6 +42,8 @@ import { ThingModel } from './ThingModel'
 import { TreeModel } from './TreeModel'
 import PovRig from './PovRig'
 import { focusDpr, QUALITY, useQuality } from '@/lib/quality'
+import { spaceOf } from '@/lib/space'
+import { useSpaceTool } from '@/lib/spaceTool'
 import { useWalk } from '@/lib/walk'
 import { getBlueprint } from '@/lib/blueprint'
 
@@ -683,6 +687,7 @@ function Scene() {
   }
 
   const onMove = (e: ThreeEvent<PointerEvent>) => {
+    if (useSpaceTool.getState().mode !== 'off') return // a wall tool owns the pointer
     e.stopPropagation()
     if (walking) return
     const s = useGarden.getState()
@@ -702,6 +707,7 @@ function Scene() {
   }
 
   const onDown = (e: ThreeEvent<PointerEvent>) => {
+    if (useSpaceTool.getState().mode !== 'off') return
     e.stopPropagation()
     if (walking) return
     const s = useGarden.getState()
@@ -723,6 +729,7 @@ function Scene() {
   }
 
   const onUp = (e: ThreeEvent<PointerEvent>) => {
+    if (useSpaceTool.getState().mode !== 'off') return
     const p = press.current
     press.current = undefined
     holdCamera(false)
@@ -762,6 +769,7 @@ function Scene() {
   }
 
   const onClick = (e: ThreeEvent<MouseEvent>) => {
+    if (useSpaceTool.getState().mode !== 'off') return
     e.stopPropagation()
     if (walking) return
     const s = useGarden.getState()
@@ -798,7 +806,9 @@ function Scene() {
       {live ? <SimSun g={g} /> : <Sun g={g} />}
       {g.kind !== 'indoor' && view === '3d' && <fog attach="fog" args={['#d4dde2', Math.max(g.size.w, g.size.d) * 2 + 8, Math.max(g.size.w, g.size.d) * 7 + 40]} />}
       <group onPointerMove={onMove} onPointerDown={onDown} onPointerUp={onUp} onClick={onClick} onPointerLeave={() => (usePointer.getState().set(0, 0, false), useHover.getState().set({}))}>
-        <Ground kind={g.kind} w={g.size.w} d={g.size.d} />
+        <Ground kind={g.kind} w={g.size.w} d={g.size.d} space={spaceOf(g)} />
+        <SpaceView g={g} />
+        <SpaceTool g={g} />
         <PlantField g={g} />
         {top.map((it) => (
           <ItemNode key={it.id} it={it} g={g} hidden={hidden} children={kidsOf.get(it.id) ?? NO_KIDS} />
@@ -809,7 +819,6 @@ function Scene() {
           <meshBasicMaterial transparent opacity={0} depthWrite={false} />
         </mesh>
       </group>
-      {g.kind === 'greenhouse' && <ThingModel thing="greenhouse" w={g.size.w + 0.2} d={g.size.d + 0.2} h={2.5} look="alu" />}
       {!walking && <Selection g={g} />}
       <Pipes g={g} />
       <Cables />

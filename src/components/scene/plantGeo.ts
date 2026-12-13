@@ -336,19 +336,20 @@ export function buildPlant(p: Plant): THREE.BufferGeometry {
       break
     }
     case 'herb': {
-      const stems = 11
+      const stems = 7
       for (let s = 0; s < stems; s++) {
         const yaw = r() * Math.PI * 2
         const lean = 0.15 + r() * 0.35
         const h = H * (0.7 + r() * 0.3)
-        add(stem(h, 0.004, undefined, lean, yaw), STEM)
-        for (let k = 1; k <= 5; k++) {
-          const t = k / 5.5
-          const x = Math.sin(lean) * h * t * Math.cos(-yaw)
-          const z = Math.sin(lean) * h * t * Math.sin(-yaw)
+        add(stem(h * 0.9, 0.003, undefined, lean, yaw), STEM)
+        for (let k = 1; k <= 6; k++) {
+          const t = 0.2 + (k / 6) * 0.7
+          const x = -Math.sin(lean) * h * t * Math.cos(yaw)
+          const z = Math.sin(lean) * h * t * Math.sin(yaw)
           const y = Math.cos(lean) * h * t
-          const ls = Math.max(0.03, W * 0.22) * (1.1 - t * 0.5)
-          add(put(leaf(ls * 0.7, ls, 0.2, /basil|mint|oregano/.test(p.id) ? 'oval' : 'blade'), x, y, z, r() * 6.28, 0.3), leafC.clone().offsetHSL(0, 0, (r() - 0.5) * 0.08))
+          const ls = Math.max(0.04, W * 0.34) * (1.15 - t * 0.55)
+          const ya = r() * 6.28
+          for (const side of [0, Math.PI]) add(put(leaf(ls * 0.7, ls, 0.2, /basil|mint|oregano/.test(p.id) ? 'oval' : 'blade'), x, y, z, ya + side, 0.3), leafC.clone().offsetHSL(0, 0, (r() - 0.5) * 0.08))
         }
       }
       break
@@ -382,7 +383,7 @@ export function buildPlant(p: Plant): THREE.BufferGeometry {
         const lf = pepper ? 3 : 5
         for (let j = 0; j < lf; j++) {
           const u = (j + 1) / lf
-          const ls = L * (pepper ? 0.55 : 0.36) * (1 - u * 0.25)
+          const ls = L * (pepper ? 0.6 : 0.5) * (1 - u * 0.25)
           const px = Math.sin(yaw) * L * u
           const pz = Math.cos(yaw) * L * u
           const py = y + Math.sin(pitch) * L * u - u * u * 0.03
@@ -474,8 +475,8 @@ export function buildPlant(p: Plant): THREE.BufferGeometry {
         const lean = stems > 1 ? 0.1 + r() * 0.25 : 0
         const h = H * (0.8 + r() * 0.2)
         add(stem(h, /sunflower/.test(p.id) ? 0.015 : 0.004, undefined, lean, yaw), STEM)
-        const tx = Math.sin(lean) * h * Math.cos(-yaw)
-        const tz = Math.sin(lean) * h * Math.sin(-yaw)
+        const tx = -Math.sin(lean) * h * Math.cos(yaw)
+        const tz = Math.sin(lean) * h * Math.sin(yaw)
         const ty = Math.cos(lean) * h
         for (let k = 1; k < 5; k++) add(put(leaf(W * 0.15, W * 0.25, 0.2, /cannabis/.test(p.id) ? 'blade' : 'oval'), tx * (k / 5), ty * (k / 5), tz * (k / 5), r() * 6.28, 0.2), leafC)
         const fr = /sunflower/.test(p.id) ? 0.12 : 0.03
@@ -763,7 +764,7 @@ float lkGlow = 0.0;
     col *= 1.0 - 0.25 * vC.y * n2;
     // powdery mildew
     float mf = lkFbm(p * 2.6 + 3.0);
-    float m = smoothstep(1.0 - vA.w * 1.15, 1.0 - vA.w * 1.15 + 0.12, mf) * step(0.001, vA.w);
+    float m = smoothstep(1.0 - vA.w * 0.8, 1.0 - vA.w * 0.8 + 0.1, mf) * step(0.001, vA.w);
     col = mix(col, vec3(0.86, 0.88, 0.84), m * 0.92);
     lkRough = mix(lkRough, 1.0, m);
     // dead: dry and brown

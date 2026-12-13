@@ -5,7 +5,8 @@ import { Logo } from '@/components/logo'
 import { locate, searchPlaces } from '@/lib/geo'
 import { useBuilder } from '@/lib/builder'
 import { useGarden } from '@/lib/store'
-import { type GardenKind, KIND_INFO, newGarden, type Place } from '@/model/garden'
+import { SPACE_STYLES, type SpaceStyle, spacePreset } from '@/lib/space'
+import { newGarden, type Place } from '@/model/garden'
 
 export function PlaceSearch({ onPick, autoFocus }: { onPick: (p: Place) => void; autoFocus?: boolean }) {
   const [q, setQ] = useState('')
@@ -39,10 +40,11 @@ export function PlaceSearch({ onPick, autoFocus }: { onPick: (p: Place) => void;
   )
 }
 
-const SPACES: { kind: GardenKind; label: string; hint: string }[] = [
-  { kind: 'indoor', label: 'Tent or room', hint: 'Indoor, lights and fans' },
-  { kind: 'greenhouse', label: 'Greenhouse', hint: 'Benches and tanks' },
-  { kind: 'farm', label: 'Farm hall', hint: 'Dozens of systems' },
+const SPACES: { style: SpaceStyle; label: string; hint: string; max: number }[] = [
+  { style: 'room', label: 'Room', hint: 'A spare room or garage with a door and window', max: 12 },
+  { style: 'warehouse', label: 'Warehouse', hint: 'A big hall for dozens of systems', max: 60 },
+  { style: 'greenhouse', label: 'Greenhouse', hint: 'Glass walls and roof, benches', max: 30 },
+  { style: 'outdoor', label: 'Outdoor plot', hint: 'Open ground under the sky', max: 60 },
 ]
 
 const SYSTEMS: { id: string; kind: 'hydro' | 'tent' | 'none'; method?: string; label: string; hint: string }[] = [
@@ -61,8 +63,8 @@ export function Onboarding() {
   const [place, setPlace] = useState<Place | undefined>()
   const [finding, setFinding] = useState(true)
   const [searching, setSearching] = useState(false)
-  const [kind, setKind] = useState<GardenKind>('indoor')
-  const [size, setSize] = useState(KIND_INFO.indoor.size)
+  const [style, setStyle] = useState<SpaceStyle>('room')
+  const [size, setSize] = useState(SPACE_STYLES.room.size)
   const [system, setSystem] = useState('dwc')
   const asked = useRef(false)
 
@@ -78,16 +80,17 @@ export function Onboarding() {
     find()
   }, [])
 
-  const pickKind = (k: GardenKind) => {
-    setKind(k)
-    setSize(KIND_INFO[k].size)
+  const pickStyle = (st: SpaceStyle) => {
+    setStyle(st)
+    setSize(SPACE_STYLES[st].size)
   }
-  const info = KIND_INFO[kind]
+  const info = { max: (SPACES.find((x) => x.style === style) ?? SPACES[0]!).max }
   const sys = SYSTEMS.find((x) => x.id === system) ?? (SYSTEMS[0] as (typeof SYSTEMS)[number])
   const tile = (on: boolean) => `rounded-[var(--radius-tile)] border-2 border-ink bg-white p-3 text-left shadow-[var(--shadow-tile)] transition-transform hover:-translate-y-0.5 ${on ? 'ring-4 ring-leaf' : ''}`
 
   const start = () => {
-    set({ ...newGarden(kind, size, place), name: sys.kind === 'none' ? 'My hydroponics' : `My ${sys.label.toLowerCase()}` })
+    const sp = spacePreset(style, size)
+    set({ ...newGarden(sp.kind, size, place), space: sp.space, name: sys.kind === 'none' ? 'My hydroponics' : `My ${sys.label.toLowerCase()}` })
     // the template opens as an editable preview; nothing is in the room until you place it
     if (sys.kind !== 'none') show(sys.kind, sys.method)
   }
@@ -116,9 +119,9 @@ export function Onboarding() {
 
         <section className="flex flex-col gap-3">
           <h2 className="font-display text-2xl font-extrabold">Where does it go?</h2>
-          <div className="grid grid-cols-3 gap-3" role="radiogroup" aria-label="Space">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" role="radiogroup" aria-label="Space">
             {SPACES.map((x) => (
-              <button key={x.kind} type="button" role="radio" aria-checked={kind === x.kind} data-testid={`start-space-${x.kind}`} onClick={() => pickKind(x.kind)} className={tile(kind === x.kind)}>
+              <button key={x.style} type="button" role="radio" aria-checked={style === x.style} data-testid={`start-space-${x.style}`} onClick={() => pickStyle(x.style)} className={tile(style === x.style)}>
                 <div className="font-display text-base font-bold">{x.label}</div>
                 <div className="text-xs opacity-70">{x.hint}</div>
               </button>
