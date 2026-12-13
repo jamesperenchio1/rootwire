@@ -23,6 +23,7 @@ import {
   TUBE_MM,
 } from '@/lib/hydro'
 import { useGarden } from '@/lib/store'
+import { HydroPreview3D } from './HydroPreview3D'
 
 const DIFFICULTY = ['', 'Easy', 'Easy-ish', 'Involved', 'Advanced', 'Expert']
 const FAMILY_ORDER = ['substrate', 'hydroponic', 'aeroponic', 'aquaponic', 'soil'] as const
@@ -197,6 +198,7 @@ export function HydroPanel({ onClose }: { onClose: () => void }) {
   const garden = useGarden((s) => s.garden)
   const [config, setConfig] = useState<HydroConfig>(() => hydroDefaults('nft'))
   const [picking, setPicking] = useState(true)
+  const [previewView, setPreviewView] = useState<'3d' | 'top'>('3d')
 
   const system = getHydroSystem(config.method)
   const method = growingMethods.find((m) => m.id === config.method)
@@ -308,7 +310,14 @@ export function HydroPanel({ onClose }: { onClose: () => void }) {
             {plan.sites} sites · {plan.sites} plants · {plan.bounds.w.toFixed(1)} × {plan.bounds.d.toFixed(1)} m
           </span>
         </div>
-        <Preview config={config} />
+        <div className="flex gap-1" role="tablist" aria-label="Preview style">
+          {(['3d', 'top'] as const).map((v) => (
+            <button key={v} type="button" role="tab" aria-selected={previewView === v} data-testid={`hydro-view-${v}`} onClick={() => setPreviewView(v)} className={`rounded-full border-2 border-ink px-2.5 py-0.5 text-[11px] font-bold ${previewView === v ? 'bg-ink text-paper' : 'bg-white'}`}>
+              {v === '3d' ? '3D · drag to turn' : 'Top view'}
+            </button>
+          ))}
+        </div>
+        {previewView === '3d' ? <HydroPreview3D config={config} /> : <Preview config={config} />}
         <div className="flex flex-wrap gap-1 font-mono text-[10px] opacity-70">
           <span>{plan.pipes.length} pipe runs</span>
           <span>·</span>

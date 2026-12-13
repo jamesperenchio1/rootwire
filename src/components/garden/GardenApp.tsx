@@ -16,6 +16,7 @@ import { commitPlacing } from '@/lib/input/actions'
 import { type Tab, useGarden } from '@/lib/store'
 import { templateGarden } from '@/lib/templates'
 import { useClimate } from '@/lib/useClimate'
+import { WalkPad } from './WalkPad'
 import { labelFor, readingsFor, useWalk } from '@/lib/walk'
 import { Bench } from '../bench/Bench'
 import { ProjectsSheet } from '../studio/Projects'
@@ -150,6 +151,7 @@ function WalkHud() {
           )}
         </>
       )}
+      {on && !focus && <WalkPad />}
       {stick && (
         <>
           <div className="absolute rounded-full border-2 border-ink/35 bg-paper/10" style={{ left: stick.x - 56, top: stick.y - 56, width: 112, height: 112 }} />

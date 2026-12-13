@@ -401,6 +401,9 @@ export type WalkStore = {
   hover?: string
   /** where the left-thumb joystick was put down and how far it is pulled, in page pixels (for the HUD to draw) */
   stick?: { x: number; y: number; dx: number; dy: number }
+  /** on-screen buttons currently held: -1..1 each (forward, strafe right, turn right, look down) */
+  pad: { fwd: number; side: number; turn: number; tilt: number }
+  setPad: (p: Partial<{ fwd: number; side: number; turn: number; tilt: number }>) => void
   enter: (fromCamera?: CameraRestore) => void
   leave: () => void
   toggle: (fromCamera?: CameraRestore) => void
@@ -419,9 +422,11 @@ export const useWalk = create<WalkStore>((set, get) => ({
   pose: { x: 0, y: EYE, z: 0, yaw: 0, pitch: 0 },
   noclip: false,
   locked: false,
+  pad: { fwd: 0, side: 0, turn: 0, tilt: 0 },
+  setPad: (p) => set((st) => ({ pad: { ...st.pad, ...p } })),
   enter: (fromCamera) => set({ on: true, restore: fromCamera ?? undefined, focus: undefined, back: undefined, locked: false }),
   // the camera to go back to belongs to one walk: a later walk captures its own
-  leave: () => set({ on: false, restore: undefined, focus: undefined, back: undefined, locked: false, hover: undefined, stick: undefined }),
+  leave: () => set({ on: false, restore: undefined, focus: undefined, back: undefined, locked: false, hover: undefined, stick: undefined, pad: { fwd: 0, side: 0, turn: 0, tilt: 0 } }),
   toggle: (fromCamera) => (get().on ? get().leave() : get().enter(fromCamera)),
   setPose: (pose) => set({ pose }),
   step: (input, dt, g) => {
