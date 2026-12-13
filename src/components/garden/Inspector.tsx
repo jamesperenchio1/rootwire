@@ -55,8 +55,8 @@ const STAGE: Record<string, string> = {
 }
 
 /**
- * "Look closer": fly the camera to a framed close-up that opens the thing up — water level in a barrel, boards inside
- * a box, plants on a bed. Works from the normal view as well as while walking.
+ * "Look closer": fly the camera to a top-down view straight over the thing — water level in a barrel, boards inside
+ * a box, plants and wires on a bed. Works from the normal view as well as while walking.
  */
 function LookCloser({ id }: { id: string }) {
   return (
