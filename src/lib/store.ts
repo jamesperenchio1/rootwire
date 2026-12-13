@@ -7,7 +7,7 @@ import { reattachPipes } from './pipes'
 import { pruneDone } from './schedule'
 import { pruneWiring } from './wiring/apply'
 
-const KEY = 'rootwire:garden'
+export const KEY = 'rootwire:garden'
 const onPhone = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches
 const LIMIT = 100
 
