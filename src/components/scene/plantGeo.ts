@@ -661,21 +661,21 @@ export function addWind<T extends THREE.Material>(m: T): T {
  * Without instancing (previews, thumbnails) everything is healthy and fully grown.
  */
 const LOOK_COMMON = /* glsl */ `
-varying vec4 vA; varying vec4 vB; varying vec4 vC; varying vec3 vTag; varying vec2 vLuv;
+varying vec4 vA; varying vec4 vB; varying vec4 vC; varying vec4 vD; varying vec3 vTag; varying vec2 vLuv;
 `
 const LOOK_VERT_DECL = /* glsl */ `
 attribute vec3 aTag; attribute vec3 aPivot;
 #ifdef USE_INSTANCING
-attribute vec4 aSymA; attribute vec4 aSymB; attribute vec4 aSymC;
+attribute vec4 aSymA; attribute vec4 aSymB; attribute vec4 aSymC; attribute vec4 aSymD;
 #endif
 `
 const LOOK_VERT = /* glsl */ `
 {
   #ifdef USE_INSTANCING
-    vA = aSymA; vB = aSymB; vC = aSymC;
+    vA = aSymA; vB = aSymB; vC = aSymC; vD = aSymD;
     vec3 lkIp = vec3(instanceMatrix[3]);
   #else
-    vA = vec4(0.0); vB = vec4(0.0); vC = vec4(0.0, 0.0, 1.0, 0.0);
+    vA = vec4(0.0); vB = vec4(0.0); vC = vec4(0.0, 0.0, 1.0, 0.0); vD = vec4(0.0);
     vec3 lkIp = vec3(modelMatrix[3]);
   #endif
   vTag = aTag; vLuv = uv;
@@ -739,7 +739,8 @@ float lkGlow = 0.0;
     lkGlow = gl_FrontFacing ? 0.04 : 0.13;
 
     // yellowing between the veins, old leaves first
-    float k = clamp(vA.x * (0.45 + age) + vA.x * (n1 - 0.5) * 0.4, 0.0, 1.0);
+    float ageY = mix(age, 1.0 - age, vD.x);
+    float k = clamp(vA.x * (0.45 + ageY) + vA.x * (n1 - 0.5) * 0.4, 0.0, 1.0);
     col = mix(col, vec3(0.8, 0.74, 0.2), k * (1.0 - vein * 0.75));
     // purple veins and undersides
     float pu = vB.y * (0.4 + 0.6 * age) * (0.55 + 0.45 * au);
@@ -755,7 +756,7 @@ float lkGlow = 0.0;
     col = mix(col, vec3(0.16, 0.09, 0.04), spot);
     // burnt tips and margins
     float edge = max(pow(au, 3.0), pow(t, 5.0));
-    float thr = 1.0 - vA.y * (0.4 + 0.45 * age);
+    float thr = 1.0 - vA.y * (0.4 + 0.45 * ageY);
     float b = smoothstep(thr - 0.14, thr, edge + (n2 - 0.5) * 0.35);
     col = mix(col, vec3(0.34, 0.2, 0.07), b);
     col *= 1.0 - 0.25 * smoothstep(0.8, 1.0, b);
@@ -812,7 +813,7 @@ function addLook<T extends THREE.Material>(m: T): T {
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = lkRough;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * lkGlow;')
   }
-  m.customProgramCacheKey = () => 'wind1+look1'
+  m.customProgramCacheKey = () => 'wind1+look2'
   return m
 }
 
@@ -835,9 +836,10 @@ export function symptomAttributes(n: number) {
   const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4)
   const b = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4)
   const c = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4)
-  for (const at of [a, b, c]) at.setUsage(THREE.DynamicDrawUsage)
+  const d = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4)
+  for (const at of [a, b, c, d]) at.setUsage(THREE.DynamicDrawUsage)
   for (let i = 0; i < n; i++) c.setZ(i, 1)
-  return { a, b, c }
+  return { a, b, c, d }
 }
 
 /** a geometry that shares another's buffers but has its own instanced attributes (the cached plant geometry is shared by every garden) */
@@ -850,5 +852,6 @@ export function instancedShell(src: THREE.BufferGeometry, attrs: ReturnType<type
   g.setAttribute('aSymA', attrs.a)
   g.setAttribute('aSymB', attrs.b)
   g.setAttribute('aSymC', attrs.c)
+  g.setAttribute('aSymD', attrs.d)
   return g
 }

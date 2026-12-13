@@ -47,7 +47,7 @@ const quat = new THREE.Quaternion()
 const euler = new THREE.Euler()
 const matrix = new THREE.Matrix4()
 
-const SYM_KEYS = ['chlorosis', 'burn', 'spots', 'mould', 'pests', 'purple', 'bolt', 'wilt', 'rot', 'dead'] as const
+const SYM_KEYS = ['chlorosis', 'burn', 'spots', 'mould', 'pests', 'purple', 'bolt', 'wilt', 'rot', 'dead', 'young'] as const
 const SYM_N = SYM_KEYS.length
 const YELLOW = new THREE.Color('#e8de6a')
 const BROWN = new THREE.Color('#8a6a3a')
@@ -184,6 +184,7 @@ function PlantGroup({ plant, plants, live, minPx, cap }: { plant: Plant; plants:
     const nA = meshes.nearSym.a.array as Float32Array
     const nB = meshes.nearSym.b.array as Float32Array
     const nC = meshes.nearSym.c.array as Float32Array
+    const nD = meshes.nearSym.d.array as Float32Array
     const over = look.over
     const everyone = over['*']
 
@@ -234,6 +235,7 @@ function PlantGroup({ plant, plants, live, minPx, cap }: { plant: Plant; plants:
         nC[q + 1] = cur[o + 8] as number
         nC[q + 2] = growth
         nC[q + 3] = qk.seed
+        nD[q] = cur[o + 10] as number
         meshes.nearIds[nc] = p.id
         nc++
       } else {
@@ -247,6 +249,7 @@ function PlantGroup({ plant, plants, live, minPx, cap }: { plant: Plant; plants:
     meshes.nearSym.a.needsUpdate = true
     meshes.nearSym.b.needsUpdate = true
     meshes.nearSym.c.needsUpdate = true
+    meshes.nearSym.d.needsUpdate = true
     meshes.nearIds.length = nc
     meshes.farIds.length = fc
     meshes.near.count = nc

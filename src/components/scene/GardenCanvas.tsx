@@ -30,6 +30,7 @@ import { Gauges } from './Gauges'
 import { PopIn, Puffs, useJustPlaced } from './Pop'
 import { LivePlant, SimFx, SimSun, SmartLive, ThingFx } from './SimFx'
 import { Ground } from './Ground'
+import { LightMap } from './LightMap'
 import { SpaceView } from './Space'
 import { SpaceTool } from './SpaceTool'
 import { preloadTextures } from './materials'
@@ -808,6 +809,7 @@ function Scene() {
       <group onPointerMove={onMove} onPointerDown={onDown} onPointerUp={onUp} onClick={onClick} onPointerLeave={() => (usePointer.getState().set(0, 0, false), useHover.getState().set({}))}>
         <Ground kind={g.kind} w={g.size.w} d={g.size.d} space={spaceOf(g)} />
         <SpaceView g={g} />
+        <LightMap g={g} />
         <SpaceTool g={g} />
         <PlantField g={g} />
         {top.map((it) => (

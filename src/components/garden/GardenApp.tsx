@@ -29,6 +29,7 @@ import { BoxOverlay, MultiBar } from '../input/Overlays'
 import { QuickSearch } from '../input/QuickSearch'
 import { ShortcutsSheet } from '../input/ShortcutsSheet'
 import { SimBar } from '../play/SimBar'
+import { LightLegend } from './LightLegend'
 import { getBlueprint } from '@/lib/blueprint'
 import { CloseUp } from '../closeup/CloseUp'
 import { Inspector } from './Inspector'
@@ -295,6 +296,7 @@ export function GardenApp() {
       <ConnectBar />
       <PipeInspector />
       <SimBar />
+      <LightLegend />
       <BrainEditor />
       <Bench />
       <ExportSheet />

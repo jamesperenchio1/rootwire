@@ -14,6 +14,8 @@ const STATES: [string, Partial<Symptoms>, number?][] = [
   ['healthy', {}],
   ['yellowing', { chlorosis: 0.8 }],
   ['tip burn', { burn: 0.8 }],
+  ['new-leaf burn', { burn: 0.8, young: 1 }],
+  ['new-leaf yellow', { chlorosis: 0.8, young: 1 }],
   ['leaf spot', { spots: 0.9 }],
   ['mildew', { mould: 0.7 }],
   ['pests', { pests: 0.8 }],
@@ -34,6 +36,7 @@ function One({ plantId, x, sym, growth }: { plantId: string; x: number; sym: Par
     attrs.a.setXYZW(0, s.chlorosis, s.burn, s.spots, s.mould)
     attrs.b.setXYZW(0, s.pests, s.purple, s.bolt, Math.max(s.wilt, s.dead))
     attrs.c.setXYZW(0, s.dead, s.rot, growth, 0.37)
+    attrs.d.setXYZW(0, s.young, 0, 0, 0)
     m.setMatrixAt(0, new THREE.Matrix4().makeTranslation(x, 0, 0))
     m.frustumCulled = false
     m.castShadow = m.receiveShadow = true

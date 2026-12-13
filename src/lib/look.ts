@@ -28,14 +28,47 @@ export type Symptoms = {
   /** brown, slimy, collapsing: roots rotting */
   rot: number
   dead: number
+  /** 0 = yellowing and burn show on the old leaves first, 1 = on the new growth (calcium, iron, boron) */
+  young: number
 }
 
-export const NO_SYMPTOMS: Readonly<Symptoms> = Object.freeze({ chlorosis: 0, burn: 0, spots: 0, mould: 0, pests: 0, purple: 0, bolt: 0, wilt: 0, rot: 0, dead: 0 })
+export const NO_SYMPTOMS: Readonly<Symptoms> = Object.freeze({ chlorosis: 0, burn: 0, spots: 0, mould: 0, pests: 0, purple: 0, bolt: 0, wilt: 0, rot: 0, dead: 0, young: 0 })
 
 const clamp = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x))
 
 /** the same keys the engine may put on `ItemState.sym` */
 export type SymptomsPatch = Partial<Symptoms>
+
+/**
+ * What the engine's hands-on signs (see engine/hydro/crops.ts) look like on a leaf. Each sign is a nutrient or a stress, and
+ * where it shows (old or new leaves) decides which leaves the shader damages first.
+ */
+function fromSigns(s: Symptoms, signs: { id: string; sev: number; part?: string }[]) {
+  const bump = (k: keyof Symptoms, v: number) => {
+    s[k] = Math.max(s[k], clamp(v))
+  }
+  let young = 0
+  let w = 0
+  for (const sg of signs) {
+    const v = clamp(sg.sev * 1.2)
+    const [dir, el] = sg.id.split('-')
+    if (sg.id === 'salt') bump('burn', v)
+    else if (sg.id === 'ph') bump('chlorosis', v * 0.5)
+    else if (sg.id === 'nh4') bump('wilt', v * 0.2)
+    else if (dir === 'low') {
+      if (el === 'P') bump('purple', v)
+      else if (el === 'K' || el === 'Ca' || el === 'B') bump('burn', v * 0.9)
+      else bump('chlorosis', v)
+    } else if (dir === 'high') {
+      if (el === 'Mn' || el === 'Fe' || el === 'P') bump('spots', v * 0.7)
+      else if (el === 'B') bump('burn', v)
+      else if (el === 'Cu' || el === 'Zn') bump('chlorosis', v * 0.5)
+    }
+    if (sg.part === 'new leaves' || sg.part === 'tips') young += v
+    w += v
+  }
+  if (w > 0) s.young = young / w
+}
 
 /** words in `problem` to a symptom and how strong it is on its own */
 const WORDS: [RegExp, keyof Symptoms, number][] = [
@@ -61,6 +94,7 @@ export function symptomsOf(st: ItemState | undefined, over?: SymptomsPatch): Sym
     if (st.problem && !st.dead) {
       for (const [re, key, amt] of WORDS) if (re.test(st.problem)) s[key] = Math.max(s[key], clamp(amt * (0.5 + stress)))
     }
+    if (st.signs?.length && !st.dead) fromSigns(s, st.signs)
     const sym = (st as ItemState & { sym?: SymptomsPatch }).sym
     if (sym) for (const k of Object.keys(sym) as (keyof Symptoms)[]) s[k] = clamp(sym[k] ?? 0)
   }

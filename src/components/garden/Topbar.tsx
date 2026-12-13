@@ -34,6 +34,7 @@ import { CITIES } from '@/engine/cities'
 import { WATERS } from '@/engine/hydro/products'
 import { reloadSim, useLive, usePlay } from '@/lib/play'
 import { useGarden } from '@/lib/store'
+import { useLightMap } from '@/lib/lightmapUi'
 import { useWalk } from '@/lib/walk'
 import { KIND_INFO } from '@/model/garden'
 import { PlaceSearch } from './Onboarding'
@@ -225,6 +226,8 @@ export function Topbar() {
   const g = useGarden((s) => s.garden)
   const { view, setView, undo, redo, past, future } = useGarden()
   const walking = useWalk((s) => s.on)
+  const lightMap = useLightMap((s) => s.on)
+  const toggleLightMap = useLightMap((s) => s.toggle)
   if (!g) return null
   const seg = (on: boolean) => `flex min-h-10 min-w-10 items-center justify-center px-2.5 text-xs font-bold sm:min-h-0 sm:min-w-0 sm:py-1 ${on ? 'bg-ink text-paper' : 'bg-white'}`
   // walking puts the tools away: nothing is selected, nothing is being placed, nothing is being wired
@@ -283,6 +286,17 @@ export function Topbar() {
           className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-ink bg-white sm:h-auto sm:w-auto sm:p-1.5"
         >
           <ListChecksIcon size={18} />
+        </button>
+        <button
+          type="button"
+          data-testid="light-map"
+          aria-pressed={lightMap}
+          aria-label="Light map"
+          title="Light map: where the grow lights land, and the dead spots"
+          onClick={toggleLightMap}
+          className={`flex h-10 w-10 items-center justify-center rounded-full border-2 border-ink sm:h-auto sm:w-auto sm:p-1.5 ${lightMap ? 'bg-sun' : 'bg-white'}`}
+        >
+          <SunIcon size={18} weight={lightMap ? 'fill' : 'regular'} />
         </button>
         <GardenSwitcher />
         <AgentButton />

@@ -153,3 +153,6 @@ export function tentSpot(g: Garden, c: TentConfig): { x: number; z: number } | u
   }
   return undefined
 }
+
+// dev and test helper (like window.__garden): `__garden.getState().edit((d) => __tent.build(d, { ...__tent.defaults(), size: 2.4, lights: 1 }, { x: 0, z: 0 }))`
+if (typeof window !== 'undefined') Object.assign(window, { __tent: { build: buildTent, defaults: tentDefaults } })
