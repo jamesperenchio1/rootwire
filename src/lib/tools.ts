@@ -57,7 +57,7 @@ export const toolOf = (id: ToolId) => TOOLS.find((t) => t.id === id) as ToolDef
 export const BOTTLE_FULL: Record<BottleId, number> = { 'bottle-nutrient': 1000, 'bottle-ph-down': 500, 'bottle-ph-up': 500, jug: 10_000 }
 export const BOTTLE_KIND: Partial<Record<BottleId, DoseKind>> = { 'bottle-nutrient': 'nutrient', 'bottle-ph-down': 'ph-down', 'bottle-ph-up': 'ph-up' }
 /** mL per pour, per bottle, to pick from (the jug pours litres) */
-export const POURS: Record<BottleId, number[]> = { 'bottle-nutrient': [1, 5, 20], 'bottle-ph-down': [0.5, 2, 10], 'bottle-ph-up': [0.5, 2, 10], jug: [1000, 5000] }
+export const POURS: Record<BottleId, number[]> = { 'bottle-nutrient': [5, 20, 50], 'bottle-ph-down': [1, 5, 20], 'bottle-ph-up': [1, 5, 20], jug: [1000, 5000] }
 
 const KEY = 'rootwire:tools'
 
@@ -65,7 +65,7 @@ type Saved = { ml: Record<BottleId, number>; drift: Record<MeterId, number>; pou
 const fresh = (): Saved => ({
   ml: { ...BOTTLE_FULL },
   drift: { 'ph-pen': 0.12, 'ec-meter': 0, 'do-meter': 0, thermometer: 0, 'par-meter': 0, 'moisture-probe': 0 },
-  pour: { 'bottle-nutrient': 5, 'bottle-ph-down': 2, 'bottle-ph-up': 2, jug: 5000 },
+  pour: { 'bottle-nutrient': 20, 'bottle-ph-down': 5, 'bottle-ph-up': 5, jug: 5000 },
 })
 function load(): Saved {
   const base = fresh()
