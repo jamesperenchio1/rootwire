@@ -11,6 +11,7 @@
  *    plants you grow from seed such as lettuce), and the mother is left alone.
  */
 import { getPlant } from '@/catalog'
+import { getThing } from '@/catalog/things'
 import { daysSince } from './grow'
 import { plantSpot } from './layout'
 import { type Garden, type Item, uid } from '@/model/garden'
@@ -51,15 +52,17 @@ export function prune(g: Garden, id: string, now = new Date()): CareResult {
     care.pruned = Math.max(0, care.pruned - 0.5)
     return no(`Pruned the ${p.common.toLowerCase()} again too soon: it is stressed. Leave it ${PRUNE_REST_DAYS} days between prunings.`)
   }
-  care.pruned++
-  return yes(care.pruned > 3 ? `Pruned the ${p.common.toLowerCase()}. It has had all the benefit from pruning.` : `Pruned the ${p.common.toLowerCase()}: bushier growth and a bigger crop to come.`)
+  const spent = care.pruned >= 3
+  care.pruned = Math.min(3, care.pruned + 1)
+  return yes(spent ? `Pruned the ${p.common.toLowerCase()}. It has had all the benefit from pruning.` : `Pruned the ${p.common.toLowerCase()}: bushier growth and a bigger crop to come.`)
 }
 
-export function train(g: Garden, id: string, now = new Date()): CareResult {
+export function train(g: Garden, id: string, now = new Date(), stage?: string): CareResult {
   const it = plantOf(g, id)
   if (!it) return no('Nothing to tie up there.')
   const p = getPlant(it.plantId ?? '')
   if (!p) return no('Nothing to tie up there.')
+  if (stage === 'harvest-ready' || stage === 'dead') return no(`Too late to tie the ${p.common.toLowerCase()} up: it is done growing.`)
   const age = daysSince(it.plantedAt, now)
   if (age < 10) return no(`The ${p.common.toLowerCase()} is too small to tie up yet.`)
   const care = (it.care ??= { pruned: 0, trained: 0 })
@@ -101,7 +104,7 @@ export function takeCutting(g: Garden, id: string, now = new Date()): { held?: H
 export function plantOut(g: Garden, held: Held, targetId: string): CareResult {
   let container = g.items.find((i) => i.id === targetId)
   if (container?.thing === 'plant' && container.parent) container = g.items.find((i) => i.id === container?.parent)
-  if (!container) return no('Aim at a bed, pot or channel to plant it.')
+  if (!container || !getThing(container.thing)?.holdsPlants) return no('Aim at a bed, pot or channel to plant it.')
   const spot = plantSpot(g, container, held.plantId, 0, 0)
   if ('error' in spot) {
     // the centre is taken: try the free places across the container

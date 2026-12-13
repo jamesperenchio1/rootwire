@@ -118,8 +118,8 @@ export function poke(w: World, id: string, p: Poke): void {
       sol.ph = r.ph
       sol.ec = r.ec
     }
-    if (p.ecDelta) sol.ec = Math.max(0, Math.min(6, sol.ec + p.ecDelta))
-    if (p.phDelta) sol.ph = Math.max(3, Math.min(10, sol.ph + p.phDelta))
+    if (p.ecDelta) sol.ec = Math.min(6, Math.max(0, sol.ec + p.ecDelta))
+    if (p.phDelta) sol.ph = Math.min(10, Math.max(3, sol.ph + p.phDelta))
   }
   const tank = w.tanks[id]
   if (tank && p.fill !== undefined) tank.volumeL = Math.max(0, Math.min(1, p.fill)) * tank.capacityL

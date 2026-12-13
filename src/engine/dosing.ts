@@ -4,13 +4,9 @@
  * (and says so once); an empty reservoir takes nothing.
  */
 import { getSmart } from '@/catalog/smart'
-import { doseResult, DOSE_INFO } from '@/lib/dosing'
-import { worldPos } from '@/lib/layout'
+import { doseResult, DOSE_INFO, nearestReservoir } from '@/lib/dosing'
 import { emit, emitOnce } from './events'
 import type { World } from './types'
-
-/** how far from a reservoir a dosing pump can stand and still reach it, metres */
-const REACH_M = 1.5
 
 type Sess = { ml: number; ph0: number; ec0: number }
 const sessions = new WeakMap<World, Record<string, Sess>>()
@@ -19,28 +15,11 @@ const targets = new WeakMap<World, Record<string, string | null>>()
 function targetOf(w: World, id: string): string | null {
   let t = targets.get(w)
   if (!t) targets.set(w, (t = {}))
-  if (id in t) return t[id] as string | null
-  const it = w.byId.get(id)
-  let best: string | null = null
-  if (it) {
-    const p = worldPos(w.garden, it)
-    let bd = REACH_M
-    for (const r of w.garden.items) {
-      const isRes = w.tanks[r.id] !== undefined || (w.cIndex[r.id] !== undefined && w.containers[w.cIndex[r.id] as number]?.hydro === 'bucket')
-      if (!isRes) continue
-      const q = worldPos(w.garden, r)
-      const d = Math.hypot(q.x - p.x, q.z - p.z)
-      if (d <= bd) {
-        bd = d
-        best = r.id
-      }
-    }
-  }
-  t[id] = best
-  return best
+  if (!(id in t)) t[id] = nearestReservoir(w.garden, id, (r) => solOf(w, r.id) !== undefined) ?? null
+  return t[id] as string | null
 }
 
-const solOf = (w: World, id: string) => {
+function solOf(w: World, id: string) {
   const t = w.tanks[id]
   if (t) return t
   const ci = w.cIndex[id]

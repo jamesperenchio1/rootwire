@@ -5,28 +5,12 @@ export interface Pt {
   y: number
 }
 
-/** a smooth cable between two pins that leaves each pin the way it faces */
-export function wirePath(a: Pt, ao: Dir, b: Pt, bo: Dir): string {
-  const d = Math.hypot(a.x - b.x, a.y - b.y)
-  const k = Math.min(260, Math.max(46, d * 0.45))
-  return `M ${a.x} ${a.y} C ${a.x + ao.x * k} ${a.y + ao.y * k}, ${b.x + bo.x * k} ${b.y + bo.y * k}, ${b.x} ${b.y}`
-}
-
-/** the middle of the curve (for the little dot you tap) */
-export function wireMid(a: Pt, ao: Dir, b: Pt, bo: Dir): Pt {
-  const d = Math.hypot(a.x - b.x, a.y - b.y)
-  const k = Math.min(260, Math.max(46, d * 0.45))
-  const c1 = { x: a.x + ao.x * k, y: a.y + ao.y * k }
-  const c2 = { x: b.x + bo.x * k, y: b.y + bo.y * k }
-  return { x: (a.x + 3 * c1.x + 3 * c2.x + b.x) / 8, y: (a.y + 3 * c1.y + 3 * c2.y + b.y) / 8 }
-}
-
 /**
  * A tidy cable: it leaves each pin straight out, runs in orthogonal segments with rounded corners, and takes its own
  * lane (`lane` shifts the middle run) so neighbouring cables sit side by side instead of piling up. Returns the SVG
  * path and a point on the longest run for the cable's tag.
  */
-export function routeCable(a: Pt, ao: Dir, b: Pt, bo: Dir, lane = 0): { d: string; mid: Pt; ends: [Pt, Pt] } {
+export function routeCable(a: Pt, ao: Dir, b: Pt, bo: Dir, lane = 0): { d: string; mid: Pt } {
   const stub = 22 + Math.abs(lane) * 0.5
   const sa = { x: a.x + ao.x * stub, y: a.y + ao.y * stub }
   const sb = { x: b.x + bo.x * stub, y: b.y + bo.y * stub }
@@ -68,5 +52,5 @@ export function routeCable(a: Pt, ao: Dir, b: Pt, bo: Dir, lane = 0): { d: strin
       mid = { x: ((p[i] as Pt).x + (p[i - 1] as Pt).x) / 2, y: ((p[i] as Pt).y + (p[i - 1] as Pt).y) / 2 }
     }
   }
-  return { d, mid, ends: [sa, sb] }
+  return { d, mid }
 }

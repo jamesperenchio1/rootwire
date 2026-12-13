@@ -14,6 +14,7 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
+import { useCloseUp } from '@/lib/closeup'
 import { useUi } from '@/lib/input/ui'
 import { useGarden } from '@/lib/store'
 import {
@@ -158,6 +159,8 @@ function WalkRig() {
     // capture phase, so Space plays no part here: it climbs instead
     const down = (e: KeyboardEvent) => {
       if (typing(e.target)) return
+      // a flat close-up is open: it owns the keys (Esc closes it, the walk stays where it was)
+      if (useCloseUp.getState().id) return
       const k = e.key.toLowerCase()
       if (k === 'escape') {
         const ui = useUi.getState()
@@ -312,7 +315,9 @@ function WalkRig() {
     const a0 = tween.current
     if (a0?.at && (a0.at.x !== live.x || a0.at.y !== live.y || a0.at.z !== live.z)) tween.current = null
 
-    if (st.focus) {
+    if (useCloseUp.getState().id) {
+      held.current = live // a close-up panel is open: the eye stays put
+    } else if (st.focus) {
       const a = tween.current
       if (a) {
         a.t = Math.min(1, a.t + dt / a.dur)

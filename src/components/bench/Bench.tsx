@@ -85,7 +85,11 @@ function BenchInner({ boardId: initial }: { boardId: string }) {
   const items = useMemo(() => (g ? electronics(g) : []), [g])
   const nodes = useMemo(() => items.map((i) => nodeOf(i)).filter((n): n is CNode => !!n), [items])
   const boards = items.filter(isBoardItem)
-  const shownWires = useMemo(() => (g ? g.wires.filter((w) => nodes.some((n) => n.id === w.from.item) && nodes.some((n) => n.id === w.to.item)) : []), [g, nodes])
+  const shownWires = useMemo(() => {
+    const ids = new Set(nodes.map((n) => n.id))
+    return g ? g.wires.filter((w) => ids.has(w.from.item) && ids.has(w.to.item)) : []
+  }, [g, nodes])
+  const tags = useMemo(() => new Map((g?.wires ?? []).map((w, i) => [w.id, `C${i + 1}`])), [g?.wires])
   const circuitWires = useMemo(() => shownWires.map((w) => ({ id: w.id, from: { node: w.from.item, pin: w.from.pin }, to: { node: w.to.item, pin: w.to.pin }, color: w.color, auto: w.auto })), [shownWires])
 
   // real Wokwi art loads in the background; redraw when it arrives
@@ -144,14 +148,14 @@ function BenchInner({ boardId: initial }: { boardId: string }) {
     const small = window.innerWidth < 768
     const pad = small ? 14 : 40
     const bottomPad = small ? 80 : 20
-    const sidePad = small ? 0 : 130
+    const sidePad = small ? 0 : panel ? 372 : 130
     const fitK = Math.min((r.width - pad * 2 - sidePad) / (maxX - minX), (r.height - pad * 2 - bottomPad) / (maxY - minY))
     // on a phone text must stay readable: never zoom out past 0.6, pan for the rest
     const k = Math.min(MAX_K, Math.max(small ? 0.6 : MIN_K, fitK))
     const w = (maxX - minX) * k
     const h = (maxY - minY) * k
     setView({ k, x: small && w > r.width ? pad - minX * k : (r.width - sidePad - w) / 2 - minX * k, y: small && h > r.height - bottomPad ? pad - minY * k : (r.height - bottomPad - h) / 2 - minY * k + (small ? 0 : 30) })
-  }, [nodes, arranged, geoms])
+  }, [nodes, arranged, geoms, panel])
   const touched = useRef(false)
   useEffect(() => {
     if (tick && !touched.current) fit()
@@ -458,7 +462,7 @@ function BenchInner({ boardId: initial }: { boardId: string }) {
       </header>
 
       <div className="flex min-h-0 flex-1">
-      {!narrow && wiredCount > 0 && <CableSchedule wires={shownWires} all={g.wires} nodes={nodes} hot={hotWire} onHot={setHotWire} onPick={(id) => setWireSel({ id, x: 340, y: 160 })} onRemove={(id) => edit((d) => void (d.wires = d.wires.filter((x) => x.id !== id)))} />}
+      {!narrow && wiredCount > 0 && <CableSchedule wires={shownWires} tags={tags} nodes={nodes} hot={hotWire} onHot={setHotWire} onPick={(id) => setWireSel({ id, x: LIST_POPOVER.x, y: LIST_POPOVER.y })} onRemove={(id) => edit((d) => void (d.wires = d.wires.filter((x) => x.id !== id)))} />}
       {/* stage */}
       <div
         ref={stage}
@@ -491,7 +495,7 @@ function BenchInner({ boardId: initial }: { boardId: string }) {
               const sel = wireSel?.id === w.id
               const on = hotWire === w.id || sel
               const dim = (hotWire || wireSel) && !on
-              const tag = cableTag(g?.wires ?? [], w.id)
+              const tag = tags.get(w.id)
               return (
                 <g key={w.id} data-wire={w.id} opacity={dim ? 0.22 : 1} onPointerEnter={() => setHotWire(w.id)} onPointerLeave={() => setHotWire((h) => (h === w.id ? undefined : h))}>
                   {on && <path d={d} fill="none" stroke="#fff" strokeWidth={13} strokeLinecap="round" strokeLinejoin="round" />}
@@ -573,13 +577,12 @@ function BenchInner({ boardId: initial }: { boardId: string }) {
   )
 }
 
-/** the tag printed on a cable: C1, C2 ... in the order the cables were made */
-function cableTag(all: { id: string }[], id: string) {
-  return `C${all.findIndex((w) => w.id === id) + 1}`
-}
+/** where the cable popover opens when a cable is picked from the list */
+const LIST_POPOVER = { x: 340, y: 160 }
 
-function CableSchedule({ wires, all, nodes, hot, onHot, onPick, onRemove }: { wires: Wire[]; all: Wire[]; nodes: CNode[]; hot?: string; onHot: (id?: string) => void; onPick: (id: string) => void; onRemove: (id: string) => void }) {
-  const name = (id: string) => nodes.find((n) => n.id === id)?.label ?? id
+function CableSchedule({ wires, tags, nodes, hot, onHot, onPick, onRemove }: { wires: Wire[]; tags: Map<string, string>; nodes: CNode[]; hot?: string; onHot: (id?: string) => void; onPick: (id: string) => void; onRemove: (id: string) => void }) {
+  const labels = new Map(nodes.map((n) => [n.id, n.label]))
+  const name = (id: string) => labels.get(id) ?? id
   return (
     <aside className="flex w-72 shrink-0 flex-col border-r-2 border-ink bg-paper" aria-label="Cable list">
       <div className="border-b-2 border-ink/20 px-3 py-2">
@@ -589,13 +592,13 @@ function CableSchedule({ wires, all, nodes, hot, onHot, onPick, onRemove }: { wi
       <ul className="min-h-0 flex-1 overflow-auto">
         {wires.map((w) => (
           <li key={w.id} onPointerEnter={() => onHot(w.id)} onPointerLeave={() => onHot(undefined)} className={`group flex items-center gap-2 border-b border-ink/10 px-3 py-1.5 text-xs ${hot === w.id ? 'bg-sun/40' : ''}`}>
-            <span className="rounded-full border-2 border-ink bg-white px-1.5 font-mono text-[10px] font-extrabold">{cableTag(all, w.id)}</span>
+            <span className="rounded-full border-2 border-ink bg-white px-1.5 font-mono text-[10px] font-extrabold">{tags.get(w.id)}</span>
             <span className="h-3 w-3 shrink-0 rounded-sm border border-ink" style={{ background: w.color }} title={colorName(w.color)} />
             <button type="button" className="min-w-0 flex-1 text-left leading-tight" onClick={() => onPick(w.id)}>
               <span className="block truncate font-semibold">{name(w.from.item)} · {w.from.pin}</span>
               <span className="block truncate opacity-70">to {name(w.to.item)} · {w.to.pin}</span>
             </button>
-            <button type="button" aria-label={`Remove cable ${cableTag(all, w.id)}`} onClick={() => onRemove(w.id)} className="rounded-full p-1 opacity-0 group-hover:opacity-100 hover:bg-bloom/20">
+            <button type="button" aria-label={`Remove cable ${tags.get(w.id)}`} onClick={() => onRemove(w.id)} className="rounded-full p-1 opacity-0 group-hover:opacity-100 hover:bg-bloom/20">
               <TrashIcon size={14} />
             </button>
           </li>

@@ -52,6 +52,10 @@ function useBeltKeys(active: boolean) {
       if (typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return
       const s = useTools.getState()
       const k = e.key
+      // these keys are the belt's while you walk, so the planner's own shortcuts (frame, rotate, tabs) stay out of it
+      const lower = k.toLowerCase()
+      const mine = SLOT_KEYS.includes(k) || k === '[' || k === ']' || k === 'Tab' || lower === 'f' || lower === 'r' || lower === 'i' || (lower === 'x' && !!s.held)
+      if (mine) e.stopPropagation()
       const slot = SLOT_KEYS.indexOf(k)
       if (slot >= 0 && TOOLS[slot]) {
         e.preventDefault()

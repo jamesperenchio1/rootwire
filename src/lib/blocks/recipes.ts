@@ -5,6 +5,7 @@
  */
 import { autoWaterRules, lightRules, type Rule, watchTankRules } from '@/engine/rules'
 import { getSmart } from '@/catalog/smart'
+import { nearestReservoir } from '@/lib/dosing'
 import { type KitId, kitsFor } from '@/lib/kits'
 import { type Garden, type Item, uid } from '@/model/garden'
 import { type ActuatorChoice, channelOf, partsOf, type SensorChoice } from './parts'
@@ -61,10 +62,12 @@ function doseRecipe(o: { id: string; name: string; hint: string; channel: 'ph' |
     build(g, boardId) {
       const p = partsOf(g)
       const probe = prefer(g, p.sensors.filter((s) => s.channel === o.channel), boardId)[0]
-      const pump = prefer(g, p.actuators.filter((a) => a.dose === o.dose), boardId)[0]
+      // the pump has to stand at the tank the probe is in, or it would dose water nobody is measuring
+      const tank = probe ? nearestReservoir(g, probe.item) : undefined
+      const pump = prefer(g, p.actuators.filter((a) => a.dose === o.dose && nearestReservoir(g, a.item) === tank), boardId)[0]
       if (!probe || !pump) {
         const need = [!probe && o.probe, !pump && o.pump].filter(Boolean).join(' and ')
-        return { ok: false, rules: [], missing: `Needs ${need}. Add them from Smart parts (the pump stands beside the tank), then wire them to the board.` }
+        return { ok: false, rules: [], missing: `Needs ${need}. Add them from Smart parts (the pump stands beside the same tank as the probe), then wire them to the board.` }
       }
       const rule: Rule = {
         id: rid(),

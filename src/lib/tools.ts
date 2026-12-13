@@ -14,7 +14,8 @@ import { pickPlant } from './schedule'
 import { useSim } from './sim'
 import { useGarden } from './store'
 import { usePlay } from './play'
-import { RESERVOIR_THINGS } from './closeup'
+import { useWalk } from './walk'
+import { RESERVOIRS } from '@/catalog/smart'
 import type { ItemState } from '@/engine/types'
 import type { Garden, Item } from '@/model/garden'
 
@@ -98,7 +99,7 @@ export interface ToolStore extends Saved {
   restock: () => void
   calibrate: (m: MeterId) => void
   /** use the selected tool on an item */
-  use: (targetId: string | undefined) => void
+  use: (targetId: string | undefined, asTool?: ToolId) => void
   /** put what you are holding back where it came from */
   dropHeld: () => void
 }
@@ -169,7 +170,7 @@ function stateHolder(g: Garden, it: Item): Item {
   return it
 }
 
-export const isReservoir = (it: Item | undefined) => !!it && RESERVOIR_THINGS.includes(it.thing)
+export const isReservoir = (it: Item | undefined) => !!it && RESERVOIRS.includes(it.thing)
 
 let counter = 0
 
@@ -190,7 +191,7 @@ export const useTools = create<ToolStore>((set, get) => ({
   setInventory: (inventoryOpen) => set({ inventoryOpen }),
   restock: () => {
     const f = fresh()
-    set({ ml: f.ml, drift: f.drift, say: { text: 'Refilled the bottles and calibrated the meters.', bad: false, n: ++counter } })
+    set({ ml: f.ml, drift: { ...f.drift, 'ph-pen': 0 }, say: { text: 'Refilled the bottles and calibrated the meters.', bad: false, n: ++counter } })
     save(get())
   },
   calibrate: (m) => {
@@ -200,22 +201,31 @@ export const useTools = create<ToolStore>((set, get) => ({
   dropHeld: () => {
     const h = get().held
     if (!h) return
-    set({ held: undefined })
-    const g = useGarden.getState().garden
-    if (!h.from || !g) return
-    // a plant goes back where it came from; a cutting is just binned
-    if (h.kind === 'plant') useGarden.getState().edit((d) => void plantOut(d, h, h.from?.parent ?? ''))
+    const say = (text: string, bad: boolean) => set({ say: { text, bad, n: ++counter } })
+    if (h.kind === 'cutting' || !h.from) {
+      set({ held: undefined })
+      return say('Put the cutting down.', false)
+    }
+    // a plant goes back where it came from; if that is gone or full it stays in your hand
+    let ok = false
+    useGarden.getState().edit((d) => {
+      ok = plantOut(d, h, h.from?.parent ?? '').ok
+    })
+    if (ok) {
+      set({ held: undefined })
+      say('Put the plant back.', false)
+    } else say('There is no room to put it back. Click a bed, pot or channel to plant it.', true)
   },
-  use: (targetId) => {
+  use: (targetId, asTool) => {
     const say = (text: string, bad = false) => set({ say: { text, bad, n: ++counter } })
     const st = get()
     const g = useGarden.getState().garden
     if (!g) return
-    const tool = toolOf(st.selected)
+    const tool = toolOf(asTool ?? st.selected)
     const it = targetId ? g.items.find((i) => i.id === targetId) : undefined
 
     // something in your hand: the next click puts it down
-    if (st.held) {
+    if (st.held && !asTool) {
       if (!it) return say('Aim at a bed, pot or channel to plant it, or press X to put it back.', true)
       let res: ReturnType<typeof plantOut> | undefined
       useGarden.getState().edit((d) => {
@@ -256,16 +266,27 @@ export const useTools = create<ToolStore>((set, get) => ({
     if (tool.kind === 'bottle') {
       const b = tool.id as BottleId
       if (!isReservoir(it)) return say(`${tool.name}: aim at a tank, bucket or barrel to pour.`, true)
-      if (!usePlay.getState().snap) return say('Run the system first, then dose the tank.', true)
-      const want = st.pour[b]
+      const snapNow = usePlay.getState().snap
+      if (!snapNow) return say('Run the system first, then dose the tank.', true)
+      if (snapNow.items[it.id]?.ph === undefined) return say(`${it.label ?? it.thing} holds no nutrient solution to dose.`, true)
       const have = st.ml[b]
       if (have <= 0) return say(`The ${tool.name.toLowerCase()} is empty. Refill it from the shelf (Tab).`, true)
-      const ml = Math.min(want, have)
-      if (b === 'jug') useSim.getState().poke(it.id, { topUpL: ml / 1000 })
-      else useSim.getState().poke(it.id, { doseMl: { kind: BOTTLE_KIND[b] as DoseKind, ml } })
+      const ts = snapNow.items[it.id]
+      const volumeL = ts?.volumeL ?? 0
+      const capacityL = ts?.level ? volumeL / ts.level : volumeL
+      let ml = Math.min(st.pour[b], have)
+      if (b === 'jug') {
+        // only what fits goes in; the rest stays in the jug
+        ml = Math.min(ml, Math.max(0, (capacityL - volumeL) * 1000))
+        if (ml < 1) return say(`${it.label ?? it.thing} is already full.`, true)
+        useSim.getState().poke(it.id, { topUpL: ml / 1000 })
+      } else {
+        if (volumeL < 0.5) return say(`${it.label ?? it.thing} is empty: there is nothing to dose.`, true)
+        useSim.getState().poke(it.id, { doseMl: { kind: BOTTLE_KIND[b] as DoseKind, ml } })
+      }
       set((s) => ({ ml: { ...s.ml, [b]: Math.max(0, s.ml[b] - ml) } }))
       save(get())
-      return say(b === 'jug' ? `Poured ${ml / 1000} L of plain water into ${it.label ?? it.thing}.` : `Poured ${ml} mL of ${DOSE_INFO[BOTTLE_KIND[b] as DoseKind].name} into ${it.label ?? it.thing}.`)
+      return say(b === 'jug' ? `Poured ${+(ml / 1000).toFixed(1)} L of plain water into ${it.label ?? it.thing}.` : `Poured ${ml} mL of ${DOSE_INFO[BOTTLE_KIND[b] as DoseKind].name} into ${it.label ?? it.thing}.`)
     }
 
     // plant tools
@@ -280,7 +301,7 @@ export const useTools = create<ToolStore>((set, get) => ({
           const r = pickPlant(d, it.id, live.yieldG ?? 0, now)
           res = { ok: !!r, say: r ? `Picked ${Math.round(r.picked.g)} g of ${r.name.toLowerCase()}.` : 'Nothing to pick.' }
         } else res = prune(d, it.id, now)
-      } else if (tool.id === 'ties') res = train(d, it.id, now)
+      } else if (tool.id === 'ties') res = train(d, it.id, now, usePlay.getState().snap?.items[it.id]?.stage)
       else if (tool.id === 'trowel') {
         const r = digUp(d, it.id, now)
         held = r.held
@@ -296,4 +317,12 @@ export const useTools = create<ToolStore>((set, get) => ({
   },
 }))
 
-if (typeof window !== 'undefined') Object.assign(window, { __tools: useTools })
+// stepping out of first person with a plant in your hand puts it back rather than losing it
+if (typeof window !== 'undefined') {
+  Object.assign(window, { __tools: useTools })
+  let was = useWalk.getState().on
+  useWalk.subscribe((w) => {
+    if (was && !w.on && useTools.getState().held) useTools.getState().dropHeld()
+    was = w.on
+  })
+}

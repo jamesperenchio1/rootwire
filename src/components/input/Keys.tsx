@@ -20,8 +20,8 @@ import { useUi } from '@/lib/input/ui'
 import { benchBoardFor } from '@/lib/wiring/circuit'
 import { useGarden, usePointer, type Tab } from '@/lib/store'
 
-const TAB_KEYS: Record<string, Tab> = { p: 'plants', b: 'beds', h: 'hydro', i: 'water', u: 'structures', c: 'smart', y: 'today' }
-const TAB_ORDER: Tab[] = ['plants', 'beds', 'hydro', 'water', 'structures', 'smart', 'today']
+const TAB_KEYS: Record<string, Tab> = { h: 'hydro', p: 'plants', i: 'water', c: 'smart', u: 'structures' }
+const TAB_ORDER: Tab[] = ['hydro', 'plants', 'water', 'smart', 'structures']
 const ARROWS: Record<string, [number, number]> = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }
 
 /** the rail is a sheet on phones, so Esc has to close it first there */

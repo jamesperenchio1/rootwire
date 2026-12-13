@@ -37,12 +37,12 @@ async function sheetClearsRail(page) {
     await L.shot(page, `phone-${name}`)
   }
   await report('idle')
-  for (const [tab, name] of [[/^Plants/, 'plants'], [/Beds & pots/, 'beds'], [/Hydro/, 'hydro'], [/^Water/, 'water'], [/Build/, 'build'], [/Smart parts/, 'smart'], [/Today/, 'today']]) {
+  for (const [tab, name] of [[/Systems/, 'hydro'], [/Crops/, 'plants'], [/Plumbing/, 'water'], [/Electronics/, 'smart'], [/Space/, 'build']]) {
     await page.locator('nav').getByRole('button', { name: tab }).click()
     await page.waitForTimeout(500)
     await report('tab-' + name)
   }
-  await page.locator('nav').getByRole('button', { name: /Today/ }).click() // close
+  await page.locator('nav').getByRole('button', { name: /Space/ }).click() // close
   // inspector for a bed
   const g = await L.garden(page)
   const bed = g.items.find((i) => i.thing === 'raised-bed-xl' && !i.parent)

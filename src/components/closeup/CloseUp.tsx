@@ -2,13 +2,13 @@
 import { ArrowLeftIcon, DropIcon, FlaskIcon, PlayIcon, PowerIcon } from '@phosphor-icons/react'
 import { useEffect } from 'react'
 import type { ItemState } from '@/engine/types'
-import { RESERVOIR_THINGS, useCloseUp } from '@/lib/closeup'
+import { getSmart, RESERVOIRS } from '@/catalog/smart'
+import { useCloseUp } from '@/lib/closeup'
 import { startSim, useLive, usePlay } from '@/lib/play'
 import { useSim } from '@/lib/sim'
 import { useGarden } from '@/lib/store'
 import { type BottleId, toolOf, useTools } from '@/lib/tools'
 import { labelFor, readingsFor } from '@/lib/walk'
-import { getSmart } from '@/catalog/smart'
 import type { Item } from '@/model/garden'
 import { ControllerPanel } from './ControllerPanel'
 
@@ -98,9 +98,7 @@ function ReservoirPanel({ it, st, live }: { it: Item; st?: ItemState; live: bool
   // a probe left in the water reads all the time; otherwise you dip a meter and get the number from that moment
   const probes = new Set((items ?? []).filter((i) => i.parent === it.id).map((i) => i.thing))
   const dip = (k: keyof typeof METER_FOR) => {
-    const t = useTools.getState()
-    t.select(METER_FOR[k])
-    t.use(it.id)
+    useTools.getState().use(it.id, METER_FOR[k])
   }
   const shown = (k: keyof typeof METER_FOR): { value?: number; note?: string; dipLabel?: string; onDip?: () => void } => {
     const truth = k === 'ph' ? st?.ph : k === 'ec' ? st?.ec : k === 'doMgL' ? st?.doMgL : st?.tempC
@@ -113,7 +111,7 @@ function ReservoirPanel({ it, st, live }: { it: Item; st?: ItemState; live: bool
   const pourBtn = (b: BottleId, Icon: typeof FlaskIcon, label: string) => {
     const amt = pour[b]
     return (
-      <button type="button" data-testid={`pour-${b}`} className={btn} onClick={() => { const t = useTools.getState(); t.select(b); t.use(it.id) }}>
+      <button type="button" data-testid={`pour-${b}`} className={btn} onClick={() => useTools.getState().use(it.id, b)}>
         <Icon size={20} /> {label} <span className="ml-auto font-mono opacity-70">{amt >= 1000 ? `${amt / 1000} L` : `${amt} mL`} · {ml[b] >= 1000 ? `${+(ml[b] / 1000).toFixed(1)} L` : `${Math.round(ml[b])} mL`} left</span>
       </button>
     )
@@ -232,7 +230,7 @@ export function CloseUp() {
     if (id && !item) close()
   }, [id, item, close])
   if (!id || !item) return null
-  const kind = RESERVOIR_THINGS.includes(item.thing) ? 'reservoir' : getSmart(item.thing)?.isBoard ? 'controller' : st?.on !== undefined ? 'device' : 'other'
+  const kind = RESERVOIRS.includes(item.thing) ? 'reservoir' : getSmart(item.thing)?.isBoard ? 'controller' : st?.on !== undefined || getSmart(item.thing)?.role === 'actuator' ? 'device' : 'other'
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-[#0f1b26] text-white" data-testid="closeup" role="dialog" aria-label={`${labelFor(item)} close-up`}>
       <div className="flex items-center gap-3 border-b border-white/15 px-5 py-3">
@@ -251,7 +249,14 @@ export function CloseUp() {
       ) : (
         <div className="p-6">
           <ReadingList rows={readingsFor(item, st)} />
-          {!st && <p className="text-sm opacity-60">Run the system to see live numbers for this part.</p>}
+          {!st && (
+            <div className="flex flex-col items-start gap-3">
+              <p className="text-sm opacity-60">Run the system to see live numbers for this part.</p>
+              <button type="button" className={`${btn} bg-[#7CFFB2] text-black hover:bg-[#7CFFB2]`} onClick={() => startSim()}>
+                <PlayIcon size={18} weight="fill" /> Run the system
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

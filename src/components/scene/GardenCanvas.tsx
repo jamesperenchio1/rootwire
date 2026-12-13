@@ -591,6 +591,7 @@ function Cameras({ g }: { g: Garden }) {
         maxDistance={span * 4 + 10}
         enableDamping
         dampingFactor={0.18}
+        enableZoom={false}
         screenSpacePanning
         mouseButtons={{ LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN }}
         touches={{ ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }}
@@ -603,6 +604,7 @@ function Cameras({ g }: { g: Garden }) {
         makeDefault
         enabled={!dragging}
         enableRotate={false}
+        enableZoom={false}
         target={[0, 0, 0]}
         screenSpacePanning
         mouseButtons={{ LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN }}

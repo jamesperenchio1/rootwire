@@ -8,7 +8,6 @@
  */
 import { CubeIcon, DropIcon, FishIcon, FlowerTulipIcon, MinusIcon, PlantIcon, PlusIcon, WindIcon, XIcon } from '@phosphor-icons/react'
 import { useMemo, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { getMedium, growingMedia, growingMethods } from '@/catalog'
 import { getHydroSystem, type HydroField } from '@/catalog/hydroSystems'
 import { PUMP_MODELS } from '@/catalog/ports'
@@ -23,6 +22,7 @@ import {
   PIPE_MM,
   TUBE_MM,
 } from '@/lib/hydro'
+import { useBuilder } from '@/lib/builder'
 import { useGarden } from '@/lib/store'
 import { setBlueprint } from '@/lib/blueprint'
 import { HydroPreview3D } from './HydroPreview3D'
@@ -196,10 +196,10 @@ function Preview({ config }: { config: HydroConfig }) {
   )
 }
 
-export function HydroPanel({ onClose }: { onClose: () => void }) {
+export function HydroPanel({ onClose, method: startMethod }: { onClose: () => void; method?: string }) {
   const garden = useGarden((s) => s.garden)
-  const [config, setConfig] = useState<HydroConfig>(() => hydroDefaults('nft'))
-  const [picking, setPicking] = useState(true)
+  const [config, setConfig] = useState<HydroConfig>(() => hydroDefaults(startMethod ?? 'nft'))
+  const [picking, setPicking] = useState(!startMethod)
   const [previewView, setPreviewView] = useState<'3d' | 'top'>('3d')
 
   const system = getHydroSystem(config.method)
@@ -446,13 +446,13 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 /** the card in the Hydro tab that opens the builder */
 export function HydroBuildCard() {
-  const [open, setOpen] = useState(false)
+  const show = useBuilder((s) => s.show)
   return (
     <>
       <button
         type="button"
         data-testid="hydro-build"
-        onClick={() => setOpen(true)}
+        onClick={() => show('hydro')}
         className="flex w-full items-center gap-2 rounded-xl border-2 border-ink bg-water/20 px-2.5 py-2 text-left shadow-[var(--shadow-tile)] active:bg-water/35"
       >
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border-2 border-ink bg-water text-paper">
@@ -464,8 +464,6 @@ export function HydroBuildCard() {
         </span>
         <PlusIcon size={16} weight="bold" className="shrink-0" />
       </button>
-      {/* the builder is a sheet over the whole app, not a card inside the sidebar's stacking context */}
-      {open && typeof document !== 'undefined' && createPortal(<HydroPanel onClose={() => setOpen(false)} />, document.body)}
     </>
   )
 }

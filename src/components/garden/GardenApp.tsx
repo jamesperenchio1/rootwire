@@ -33,6 +33,9 @@ import { getBlueprint } from '@/lib/blueprint'
 import { CloseUp } from '../closeup/CloseUp'
 import { Inspector } from './Inspector'
 import { Onboarding } from './Onboarding'
+import { HydroPanel } from './HydroPanel'
+import { TentPanel } from './TentPanel'
+import { useBuilder } from '@/lib/builder'
 import { ConnectBar, PipeInspector } from './PipeInspector'
 import { PlantCard } from './PlantCard'
 import { Sidebar } from './Sidebar'
@@ -117,7 +120,15 @@ function SidebarWhileStanding({ onInfo }: { onInfo: (id: string) => void }) {
   return <Sidebar onInfo={onInfo} />
 }
 
-const TABS: Tab[] = ['plants', 'beds', 'hydro', 'water', 'structures', 'smart', 'today']
+const TABS: Tab[] = ['hydro', 'plants', 'water', 'smart', 'structures']
+
+/** the template builders: an editable preview over the app, placed into the world only when you say so */
+function BuilderHost() {
+  const open = useBuilder((s) => s.open)
+  const close = useBuilder((s) => s.close)
+  if (!open) return null
+  return open.kind === 'tent' ? <TentPanel onClose={close} /> : <HydroPanel key={open.method ?? 'any'} onClose={close} method={open.method} />
+}
 
 /**
  * The first-person overlay: a crosshair, the way out, and — when you look closely at something — a strip of its live
@@ -296,6 +307,7 @@ export function GardenApp() {
       <WalkHud />
       <ToolBelt />
       <CloseUp />
+      <BuilderHost />
       <Toast />
       <ThumbFactory />
       {info && <PlantCard id={info} onClose={() => setInfo(undefined)} />}
