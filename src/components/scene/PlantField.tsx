@@ -25,7 +25,8 @@ import { usePlay } from '@/lib/play'
 import { QUALITY, useQuality } from '@/lib/quality'
 import { useGarden } from '@/lib/store'
 import type { Garden } from '@/model/garden'
-import { plantGeometry, plantMaterial, plantPickMaterial, plantStandIn } from './plantGeo'
+import { NO_SYMPTOMS, symptomsOf, useLook, type Symptoms } from '@/lib/look'
+import { instancedShell, plantGeometry, plantMaterial, plantPickMaterial, plantStandIn, symptomAttributes } from './plantGeo'
 
 const clamp = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x))
 const frac = (x: number) => x - Math.floor(x)
@@ -46,10 +47,21 @@ const quat = new THREE.Quaternion()
 const euler = new THREE.Euler()
 const matrix = new THREE.Matrix4()
 
-/** the same tint buckets LivePlant used: 0 healthy … 6 wilting, 7 dead */
-function tintFor(bucket: number): THREE.Color {
-  if (bucket >= 7) return DEAD
-  return tint.copy(WHITE).lerp(WILT, bucket / 6)
+const SYM_KEYS = ['chlorosis', 'burn', 'spots', 'mould', 'pests', 'purple', 'bolt', 'wilt', 'rot', 'dead'] as const
+const SYM_N = SYM_KEYS.length
+const YELLOW = new THREE.Color('#e8de6a')
+const BROWN = new THREE.Color('#8a6a3a')
+const PALE = new THREE.Color('#dfe3d8')
+
+/** the colour a far-away stand-in blob takes on: a sick field looks sick from the hill too */
+function tintFromSymptoms(c: Float32Array, o: number): THREE.Color {
+  tint.copy(WHITE)
+  tint.lerp(YELLOW, Math.min(1, (c[o] as number) * 0.8))
+  tint.lerp(BROWN, Math.min(1, (c[o + 1] as number) * 0.5 + (c[o + 8] as number) * 0.5))
+  tint.lerp(PALE, (c[o + 3] as number) * 0.5)
+  tint.lerp(WILT, (c[o + 7] as number) * 0.6)
+  tint.lerp(DEAD, c[o + 9] as number)
+  return tint
 }
 
 type Meshes = {
@@ -59,13 +71,18 @@ type Meshes = {
   pick: THREE.InstancedMesh
   nearIds: string[]
   farIds: string[]
+  /** the shader's per-instance symptoms, for the near and the far mesh */
+  nearSym: ReturnType<typeof symptomAttributes>
+  farSym: ReturnType<typeof symptomAttributes>
 }
 
 function makeMeshes(plant: Plant, n: number): Meshes {
   const mat = plantMaterial()
-  const near = new THREE.InstancedMesh(plantGeometry(plant), mat, n)
+  const nearSym = symptomAttributes(n)
+  const farSym = symptomAttributes(n)
+  const near = new THREE.InstancedMesh(instancedShell(plantGeometry(plant), nearSym), mat, n)
   const farGeo = plantStandIn(plant)
-  const far = new THREE.InstancedMesh(farGeo, mat, n)
+  const far = new THREE.InstancedMesh(instancedShell(farGeo, farSym), mat, n)
   // picking uses the same stand-in shape that is drawn far away: what you see is what you tap
   const pick = new THREE.InstancedMesh(farGeo, plantPickMaterial(), n)
   for (const m of [near, far]) {
@@ -90,7 +107,7 @@ function makeMeshes(plant: Plant, n: number): Meshes {
   pick.userData.itemIds = ids
   const group = new THREE.Group()
   group.add(near, far, pick)
-  return { group, near, far, pick, nearIds, farIds }
+  return { group, near, far, pick, nearIds, farIds, nearSym, farSym }
 }
 
 /** room for `n` plants, in steps: planting or pulling one plant must not rebuild the instanced meshes and their buffers */
@@ -103,7 +120,7 @@ function PlantGroup({ plant, plants, live, minPx, cap }: { plant: Plant; plants:
 
   /** live-simulation state per plant, in draw order */
   const sim = useMemo(
-    () => ({ g: new Float32Array(space), w: new Float32Array(space), d: new Float32Array(space), init: false, at: -1, key: '', plants: undefined as PlantInstance[] | undefined }),
+    () => ({ g: new Float32Array(space), w: new Float32Array(space), d: new Float32Array(space), s: new Float32Array(space * SYM_N), init: false, at: -1, key: '', plants: undefined as PlantInstance[] | undefined }),
     [space],
   )
   /** the droop direction and the twist of each plant, so a farm does not wilt in lockstep */
@@ -111,7 +128,7 @@ function PlantGroup({ plant, plants, live, minPx, cap }: { plant: Plant; plants:
     () =>
       plants.map((p) => {
         const h = hashStr(p.id)
-        return { sign: hash(h) < 0.5 ? -1 : 1, turn: hash(h, 2) * 0.8 - 0.4 }
+        return { sign: hash(h) < 0.5 ? -1 : 1, turn: hash(h, 2) * 0.8 - 0.4, seed: hash(h, 5) }
       }),
     [plants],
   )
@@ -142,7 +159,9 @@ function PlantGroup({ plant, plants, live, minPx, cap }: { plant: Plant; plants:
     sim.at = now
     const cam = state.camera
     // the tier's thresholds are in the key too, so a step-down takes effect without moving the camera
-    const key = `${cam.uuid}|${Math.round(cam.position.x * 8)},${Math.round(cam.position.y * 8)},${Math.round(cam.position.z * 8)}|${Math.round((cam.zoom ?? 1) * 64)}|${Math.round(state.size.height)}|${n}|${live ? 1 : 0}|${minPx}:${cap}`
+    const look = useLook.getState()
+    const snapT = live ? Math.floor((usePlay.getState().snap?.time ?? 0) / 20000) : 0
+    const key = `${look.rev}|${snapT}|${cam.uuid}|${Math.round(cam.position.x * 8)},${Math.round(cam.position.y * 8)},${Math.round(cam.position.z * 8)}|${Math.round((cam.zoom ?? 1) * 64)}|${Math.round(state.size.height)}|${n}|${live ? 1 : 0}|${minPx}:${cap}`
     // the plants themselves count too: moving or re-planting one changes no count and no camera
     if (key === sim.key && plants === sim.plants) return
     sim.key = key
@@ -153,62 +172,68 @@ function PlantGroup({ plant, plants, live, minPx, cap }: { plant: Plant; plants:
 
     // 2. the instance transforms: fixed while planning, following the simulation while playing
     const snap = live ? usePlay.getState().snap : undefined
-    if (live) {
-      if (!meshes.near.instanceColor) meshes.near.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(space * 3).fill(1), 3)
-      if (!meshes.far.instanceColor) meshes.far.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(space * 3).fill(1), 3)
-    }
+    if (!meshes.far.instanceColor) meshes.far.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(space * 3).fill(1), 3)
     const nearMatrix = meshes.near.instanceMatrix.array as Float32Array
     const farMatrix = meshes.far.instanceMatrix.array as Float32Array
     const pickMatrix = meshes.pick.instanceMatrix.array as Float32Array
-    const nearColor = (meshes.near.instanceColor?.array as Float32Array | undefined) ?? undefined
     const farColor = (meshes.far.instanceColor?.array as Float32Array | undefined) ?? undefined
     let nc = 0
     let fc = 0
+    let color: THREE.Color
+
+    const nA = meshes.nearSym.a.array as Float32Array
+    const nB = meshes.nearSym.b.array as Float32Array
+    const nC = meshes.nearSym.c.array as Float32Array
+    const over = look.over
+    const everyone = over['*']
 
     for (let i = 0; i < n; i++) {
       const p = plants[i] as PlantInstance
-      const qk = quirks[i] as { sign: number; turn: number }
-      let sx = p.scale
-      let sy = p.scale
-      let rx = 0
-      let rz = 0
-      let turn = 0
-      let color = WHITE
-      if (live) {
-        const st = snap?.items[p.id]
-        const gt = st?.growth ?? 1
-        const wt = st?.dead ? 1 : (st?.wilt ?? 0)
-        const dd = st?.dead ? 1 : 0
-        if (!sim.init) {
-          sim.g[i] = gt
-          sim.w[i] = wt
-          sim.d[i] = dd
-        } else {
-          sim.g[i] = damp(sim.g[i] as number, gt, 2.5, dt)
-          sim.w[i] = damp(sim.w[i] as number, wt, 2.5, dt)
-          sim.d[i] = damp(sim.d[i] as number, dd, 2, dt)
+      const qk = quirks[i] as { sign: number; turn: number; seed: number }
+      let sc = p.scale
+      let growth = 1
+      const cur = sim.s
+      const o = i * SYM_N
+      // what this plant should look like now: from the simulation, or an override (the gallery, the console)
+      const patch = over[p.id] ?? everyone
+      let target: Symptoms = NO_SYMPTOMS
+      if (live || patch) {
+        const st = live ? snap?.items[p.id] : undefined
+        target = symptomsOf(st, patch)
+        if (live) {
+          const gt = st?.growth ?? 1
+          sim.g[i] = sim.init ? damp(sim.g[i] as number, gt, 2.5, dt) : gt
+          growth = sim.g[i] as number
+          sc = growthScale(growth)
         }
-        const w = sim.w[i] as number
-        const d = sim.d[i] as number
-        const sc = growthScale(sim.g[i] as number)
-        // the same droop and twist LivePlant gave each plant while the garden plays
-        sx = sc * (1 + 0.06 * w)
-        sy = sc * (1 - (0.3 * w + 0.15 * d))
-        rx = qk.sign * w * 0.22 + d * 0.2 * qk.sign
-        rz = -qk.sign * w * 0.3
-        turn = qk.turn
-        color = tintFor(d > 0.5 ? 7 : Math.round(clamp(w) * 6))
       }
+      for (let k = 0; k < SYM_N; k++) {
+        const to = target[SYM_KEYS[k] as keyof Symptoms]
+        cur[o + k] = sim.init ? damp(cur[o + k] as number, to, 2.5, dt) : to
+      }
+      color = tintFromSymptoms(cur, o)
       pos.set(p.x, p.y, p.z)
-      euler.set(rx, p.rot + turn, rz, 'YXZ')
+      euler.set(0, p.rot + qk.turn, 0, 'YXZ')
       quat.setFromEuler(euler)
-      scl.set(sx, sy, sx)
+      scl.set(sc, sc, sc)
       matrix.compose(pos, quat, scl)
       // the pick proxy keeps every plant, in item order, so a hit maps straight back to an id
       matrix.toArray(pickMatrix, i * 16)
       if (want.has(i)) {
         matrix.toArray(nearMatrix, nc * 16)
-        if (nearColor) color.toArray(nearColor, nc * 3)
+        const q = nc * 4
+        nA[q] = cur[o] as number
+        nA[q + 1] = cur[o + 1] as number
+        nA[q + 2] = cur[o + 2] as number
+        nA[q + 3] = cur[o + 3] as number
+        nB[q] = cur[o + 4] as number
+        nB[q + 1] = cur[o + 5] as number
+        nB[q + 2] = cur[o + 6] as number
+        nB[q + 3] = Math.max(cur[o + 7] as number, cur[o + 9] as number)
+        nC[q] = cur[o + 9] as number
+        nC[q + 1] = cur[o + 8] as number
+        nC[q + 2] = growth
+        nC[q + 3] = qk.seed
         meshes.nearIds[nc] = p.id
         nc++
       } else {
@@ -218,7 +243,10 @@ function PlantGroup({ plant, plants, live, minPx, cap }: { plant: Plant; plants:
         fc++
       }
     }
-    if (live) sim.init = true
+    sim.init = true
+    meshes.nearSym.a.needsUpdate = true
+    meshes.nearSym.b.needsUpdate = true
+    meshes.nearSym.c.needsUpdate = true
     meshes.nearIds.length = nc
     meshes.farIds.length = fc
     meshes.near.count = nc
@@ -227,7 +255,6 @@ function PlantGroup({ plant, plants, live, minPx, cap }: { plant: Plant; plants:
     meshes.far.instanceMatrix.needsUpdate = true
     meshes.pick.instanceMatrix.needsUpdate = true
     meshes.pick.computeBoundingSphere()
-    if (meshes.near.instanceColor) meshes.near.instanceColor.needsUpdate = true
     if (meshes.far.instanceColor) meshes.far.instanceColor.needsUpdate = true
   })
 
