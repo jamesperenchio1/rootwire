@@ -30,7 +30,7 @@ async function goto(page, { clean = true } = {}) {
   await page.goto(BASE + '/garden', { waitUntil: 'domcontentloaded', timeout: 120000 })
   if (clean) {
     await page.evaluate(() => indexedDB.databases && indexedDB.databases().then((ds) => ds.forEach((d) => indexedDB.deleteDatabase(d.name))))
-    await page.evaluate(() => localStorage.clear())
+    await page.evaluate(() => (localStorage.clear(), localStorage.setItem('rootwire:autoplay', 'off')))
     await page.reload({ waitUntil: 'domcontentloaded' })
   }
   await page.waitForFunction(() => window.__garden, null, { timeout: 120000 })

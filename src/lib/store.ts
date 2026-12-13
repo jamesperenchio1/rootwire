@@ -3,7 +3,9 @@ import { get as idbGet, set as idbSet } from 'idb-keyval'
 import { produce } from 'immer'
 import { create } from 'zustand'
 import { Garden, type Item } from '@/model/garden'
+import { markFresh } from './fresh'
 import { reattachPipes } from './pipes'
+import { sfx } from './sound'
 import { pruneDone } from './schedule'
 import { pruneWiring } from './wiring/apply'
 
@@ -55,7 +57,8 @@ interface State {
   set: (g: Garden) => void
   /** throw this garden away and start again from onboarding (also clears what is stored) */
   startOver: () => void
-  edit: (fn: (g: Garden) => void, opts?: { coalesce?: string }) => void
+  /** `quiet`: no undo step (the garden tending itself) */
+  edit: (fn: (g: Garden) => void, opts?: { coalesce?: string; quiet?: boolean }) => void
   undo: () => void
   redo: () => void
   select: (id?: string) => void
@@ -111,7 +114,10 @@ export const useGarden = create<State>((set, get) => ({
   view: '3d',
   growth: 'grown',
   setGrowth: (growth) => set({ growth }),
-  say: (text, bad) => set({ toast: { text, bad, at: Date.now() } }),
+  say: (text, bad) => {
+    if (bad) sfx('nope')
+    set({ toast: { text, bad, at: Date.now() } })
+  },
   openBench: (bench) => set({ bench, placing: undefined, connecting: undefined }),
   openBrain: (board) => set({ brain: { board }, placing: undefined, connecting: undefined }),
   closeBrain: () => set({ brain: undefined }),
@@ -160,6 +166,11 @@ export const useGarden = create<State>((set, get) => ({
     })
     if (next === g) return
     save(next)
+    if (next.items.length > g.items.length) {
+      markFresh(g, next)
+      sfx('place')
+    } else if (next.items.length < g.items.length) sfx('remove')
+    if (opts?.quiet) return set({ garden: next })
     if (gestureBase) return set({ garden: next, future: [] })
     const now = Date.now()
     const merge = !!opts?.coalesce && lastCoalesce?.key === opts.coalesce && now - lastCoalesce.at < COALESCE_MS && get().past.length > 0

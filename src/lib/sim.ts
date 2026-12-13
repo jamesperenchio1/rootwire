@@ -25,6 +25,7 @@ export const SIM_SPEEDS = [
   { id: 1, label: 'Real time' },
   { id: 60, label: '1 min/s' },
   { id: 3600, label: '1 h/s' },
+  { id: 21600, label: '6 h/s' },
   { id: 86400, label: '1 day/s' },
 ] as const
 
