@@ -260,3 +260,37 @@ Last updated 2026-12-14 05:55Z. Everything below is merged to main (last track c
 - `pnpm dev --port 3300`; `npx tsc --noEmit -p .`; `npx vitest run`.
 - Browser: Playwright from repo node_modules, `CHROMIUM_PATH=/opt/pw-browsers/chromium NODE_PATH=$PWD/node_modules`; helpers `e2e/lib.cjs` (`open`, `openGarden`); globals `window.__garden`, `__walk`, `__tools`, `__sim`, `__play`.
 - Push: `git pull --no-rebase origin main` then `git push origin HEAD:main`.
+## Track: UX shell, start flow, menus, cabling, close-ups, units, tutorial (hydro pivot)
+
+Updated 2026-12-14. Owner thread: "Rebuild as a lean hydroponics simulator". Goal from James: a lean hydroponics simulator for DIYers and farms (planner first, playable too, desktop only). No XP or money. Merge straight to main, no PRs. Pre-pivot app = commit 81d0e1e.
+
+### Done (all on main)
+- Archive of game layer (ambient sound, coach, play bar, autoplay) in `archive/` (excluded from tsconfig); slim `src/components/play/SimBar.tsx` replaces it.
+- Zoom: `src/components/scene/SmoothZoom.tsx` (proportional wheel zoom toward cursor; OrbitControls has `enableZoom={false}`).
+- Start flow: `components/garden/Onboarding.tsx` (system + space + size) -> `lib/builder.ts` opens HydroPanel/TentPanel preview (edit before placing).
+- Menus: Systems, Crops, Plumbing, Electronics, Space (`Sidebar.tsx`, keys in `input/Keys.tsx` TAB_KEYS).
+- Close-ups (Among-Us style full-screen panels): `components/closeup/CloseUp.tsx` + `lib/closeup.ts`. Plants (signs, grade, treatments), reservoirs (meter, dosing), devices/appliances (setpoint, maintenance), seed tray dome, controllers. Gauge green bands come from the crops fed.
+- Cabling screen (2D bench): `components/bench/Bench.tsx` right-angle routing, tags C1.., cable schedule list, hover highlight.
+- Hand-routed cables in 3D (commit daf473b): `Wire.clips` (optional) in `model/garden.ts`; `cablePath` routes through clips; `scene/Cables.tsx` (click cable = pick, click again = add clip, drag amber dot, double-click removes, "Tidy" clears). Click is routed via `clickCable()` from GardenCanvas's ground onClick (R3F only raycasts objects with handlers; see `noop` in Cables.tsx).
+- Settings gear (Topbar): units, "Simulated world" (city/real weather, fault rate, tap water), Replay the quick tour.
+- Units: `lib/units.ts` (fmtTemp/fmtVol/fmtFlow/fmtLen, `useUnits`). Engine and saved data stay metric.
+- First-run quick tour (commit 59dd32f): `components/garden/Tutorial.tsx`, `lib/tutorial.ts`; ticks steps by watching state (build, run, tank close-up, cabling).
+
+### In progress / next, in order
+1. Finish unit conversion in: PipeInspector, Inspector (tank litres), PlantCard, PlantStatus, Today, ExportSheet, ToolBelt, SpaceTool labels.
+2. Hand-routed pipes: pipes already have bends (drag yellow dots, click selected pipe to add one). Missing: wall/clip snapping and a Tidy button like cables.
+3. Cables: also show clips in the 2D Cabling screen; some cables still route behind small boxes there.
+4. Cleanup: delete dead orbit-focus code (walk.ts focus/back/angle, PovRig, GardenCanvas, WalkHud); one Esc/overlay stack; make top-up pH log-averaged in `engine/control.ts`.
+5. Export: parts list + wiring diagram export polish; cloud account saves check.
+6. Keep asking James design questions via the coordinator.
+
+### Known bugs / rough edges
+- Zoom-to-cursor can push the camera inside glass shells at high zoom (greenhouse/balcony); clicks then miss small things.
+- Tutorial only shows after a garden exists; Escape does not deselect a picked cable (click empty ground does).
+- Reservoir kinds come from `RESERVOIRS` in `catalog/smart.ts`; bucket/tower must stay listed there.
+
+### How to test
+- `pnpm test` (672 pass), `npx tsc --noEmit -p .`.
+- Dev server: `pnpm dev --port 3300` (dies between turns; restart and poll `curl localhost:3300/garden`).
+- Browser: Playwright with `executablePath: '/opt/pw-browsers/chromium'`, args `--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader`, run with `NODE_PATH=$(pwd)/node_modules`. e2e: `CHROMIUM_PATH=/opt/pw-browsers/chromium SHOTS=/tmp/shots node e2e/onboarding.cjs` (also smart, tent). Helpers in `e2e/lib.cjs` (`openGarden`, `clickWorld`, `toScreen`); `window.__three()`, `__garden`, `__template(kind)`.
+- Push: `git fetch origin main && git merge origin/main && git push origin claude/project-thread-mkeffk:main` (James authorized merging to main).
