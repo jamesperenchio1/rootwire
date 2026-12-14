@@ -241,7 +241,7 @@ Last updated 2026-12-14 05:55Z. Everything below is merged to main (last track c
 1. Finish /simplify fixes (DONE: ToolBelt uses `isTyping`, one shared `isReservoir` in smart.ts, unused DOSE_INFO.short removed). Remaining: dedupe `say`/Reading objects in tools.ts; drop dead `focus`/`back` orbit state in walk.ts/PovRig (bigger, check with rebuild thread).
 2. More English rule phrasings (and/or conditions, "when the tank is low top up", pump on/off by name).
 3. Hotbar polish (held-item visuals in first person, tooltips).
-4. Cloud-save end to end test (see below).
+4. Cloud-save end to end test (BLOCKED on email confirmation, see below). Option: add Sign in with Google (Supabase Google provider, needs a Google OAuth client set up in the Supabase dashboard, then a button in `SyncPanel.tsx` calling `/auth/v1/authorize?provider=google`). Offered to James, not yet decided.
 5. Parts list / wiring export of a finished plan: verify once more after the rebuild thread's UI changes.
 
 ### Known issues / risks
