@@ -90,6 +90,11 @@ export function cablePath(g: Garden, w: Wire, lane = 0, lanes = 1): V3[] | undef
   const b = pinPoint(g, ib, w.to.pin)
   const d = Math.hypot(a[0] - b[0], a[2] - b[2])
   const off = (lane - (lanes - 1) / 2) * 0.012
+  if (w.clips?.length) {
+    // hand-routed: leave each part upward, then pass through every clip in order
+    const lift = (p: V3): V3 => [p[0], p[1] + 0.05, p[2]]
+    return [a, lift(a), ...w.clips.map((c) => [c.x + off, c.y, c.z + off] as V3), lift(b), b]
+  }
   const sameHost = ia.parent && ia.parent === ib.parent
   if (d < 0.9 || sameHost) {
     // a short loose cable with a bit of slack, bowed sideways by its lane

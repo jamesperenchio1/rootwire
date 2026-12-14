@@ -76,6 +76,8 @@ export const Wire = z.object({
   color: z.string().default('#E53935'),
   /** added by auto-wire rather than by hand */
   auto: z.boolean().default(false),
+  /** hand-routed points the cable is clipped to, in order from `from` to `to` (metres); empty = auto route */
+  clips: z.array(z.object({ x: z.number(), y: z.number(), z: z.number() })).optional(),
 })
 
 /** The garden's brain: block programs per board, and the rules they compile to */

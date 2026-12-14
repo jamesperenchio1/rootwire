@@ -36,6 +36,15 @@ describe('cable routing', () => {
     // it never dips below the ground
     for (const q of p) expect(q[1]).toBeGreaterThan(0)
   })
+  it('a hand-routed cable passes through its clips in order', () => {
+    const g = yard()
+    const w = { ...wire('w', 'relay', 'NO', 'pump', '+'), clips: [{ x: 1, y: 0.01, z: 2 }, { x: 3, y: 0.01, z: 2 }] }
+    const p = cablePath(g, w)!
+    const i1 = p.findIndex((q) => Math.abs(q[0] - 1) < 1e-6 && Math.abs(q[2] - 2) < 1e-6)
+    const i2 = p.findIndex((q) => Math.abs(q[0] - 3) < 1e-6 && Math.abs(q[2] - 2) < 1e-6)
+    expect(i1).toBeGreaterThan(0)
+    expect(i2).toBeGreaterThan(i1)
+  })
   it('parallel wires get their own lanes', () => {
     const ws = [wire('a', 'mcu', 'GND', 'relay', 'GND'), wire('b', 'mcu', '5V', 'relay', 'VCC'), wire('c', 'tank', 'x', 'pump', 'y')]
     const l = lanesOf(ws)

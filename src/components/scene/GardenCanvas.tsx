@@ -24,7 +24,7 @@ import { dayOfYear, sunPosition } from '@/lib/sun'
 import type { Garden, Item } from '@/model/garden'
 import { pickItem } from '@/lib/connect'
 import { useLive } from '@/lib/play'
-import { Cables } from './Cables'
+import { Cables, clickCable, useCableSel } from './Cables'
 import { SmoothZoom } from './SmoothZoom'
 import { Gauges } from './Gauges'
 import { PopIn, Puffs, useJustPlaced } from './Pop'
@@ -790,6 +790,8 @@ function Scene() {
       commitPlacing(s.placing, pt.x, pt.z, s.placeRot)
       return
     }
+    if (clickCable(e.intersections)) return
+    useCableSel.getState().set(undefined)
     const id = itemIdOf(e.object, e.instanceId)
     if (useWalk.getState().focus) {
       // inspecting: a tap on another thing moves the inspection to it
