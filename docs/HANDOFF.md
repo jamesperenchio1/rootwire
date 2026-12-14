@@ -222,6 +222,44 @@ UI `src/components/blocks/`: `BrainEditor.tsx` (right panel on desktop so the ga
 - Editing blocks while code mode is on re-generates the code (unless hand-edited); Play re-loads the world after 700 ms like any edit, which recompiles the Uno sketch (about 1.5 s) and reboots the board.
 - `public/avr` is 54 MB (gitignored, built at deploy).
 
+## Track: tools, inventory, controllers (thread "Add hand tools, inventory and controllers")
+
+Last updated 2026-12-14 05:55Z. Everything below is merged to main (last track commit bfb813f, rebased/merged with later main).
+
+### Done
+- Dosers (smart parts `doser-ph-down/up/nutrient`, catalog `src/catalog/smart.ts`), engine `src/engine/dosing.ts` pours generic products via `addProduct`/`syncMeters`. Recipes keep-ph / raise-ph / feed-ec in `src/lib/blocks/recipes.ts` (`doseRecipe`). BOM rows carry a `spec` (bom.ts, wiringDoc, ExportSheet).
+- Hand tools: `src/lib/tools.ts` (15 tools, `useTools` store, persists `rootwire:tools`), hotbar + Inventory in `src/components/play/ToolBelt.tsx`. Keys: 1-9/0, [ ], F use, X put down, R pour size, Tab/I inventory. Meters have noise and pH-pen drift; bottles pour honestly (clamped to free space).
+- Care: `src/lib/care.ts` prune/train/dig up/cutting/plant out; yield bonus via `careMul` in engine.
+- Walk: ladders (`ladder` thing, climb by walking into one), crouch (C), no free flight (`src/lib/walk.ts`).
+- Controller close-up `src/components/closeup/ControllerPanel.tsx`: live sensors, force switches, rules in plain English, type a rule in English (`src/lib/blocks/english.ts` `parseRule`).
+- Tests: 610 unit tests + tsc were green at last full run.
+
+### In progress
+- /simplify cleanup pass over the above (findings gathered, applying the safe ones). Not started on anything risky.
+
+### Next, in order
+1. Finish /simplify fixes (DONE: ToolBelt uses `isTyping`, one shared `isReservoir` in smart.ts, unused DOSE_INFO.short removed). Remaining: dedupe `say`/Reading objects in tools.ts; drop dead `focus`/`back` orbit state in walk.ts/PovRig (bigger, check with rebuild thread).
+2. More English rule phrasings (and/or conditions, "when the tank is low top up", pump on/off by name).
+3. Hotbar polish (held-item visuals in first person, tooltips).
+4. Cloud-save end to end test (see below).
+5. Parts list / wiring export of a finished plan: verify once more after the rebuild thread's UI changes.
+
+### Known issues / risks
+- walk.ts `stepPose` now applies gravity to every pose; anything that sets `pose.y` directly (tweens) is pulled to eye height next step. Not audited against all callers.
+- `tools.ts` derives tank capacity as volumeL / level, which breaks on an empty tank (jug refuses). Better: expose capacity from the engine.
+- Engine dosing target cache (`targets` WeakMap) does not invalidate if the garden is edited mid-run.
+- `window.__tools` debug global is still exposed (used by e2e).
+- /code-review was run; /simplify fixes still being applied.
+
+### Cloud saves (BLOCKED on email confirmation, James said skip for now)
+- Table `rootwire_gardens` with RLS exists on Supabase project ref `zlpnxnexlxdkhsygbtnr` (migration applied). Env `NEXT_PUBLIC_SUPABASE_URL` / `_ANON_KEY` set in Vercel (prod + preview); prod redeployed; anon REST returns 200.
+- App only does email + password (`src/lib/sync.ts`, `SyncPanel.tsx`); no Google SSO.
+- A test user was signed up but its email is unconfirmed (confirmation mail never arrived). To finish: confirm the email, or turn off "Confirm email" in Supabase Auth settings, then sign in on rootwire.vercel.app, save a garden, reopen in a fresh browser context. The Supabase project is shared with another app (pt_* tables): don't touch those.
+
+### How to test
+- `pnpm dev --port 3300`; `npx tsc --noEmit -p .`; `npx vitest run`.
+- Browser: Playwright from repo node_modules, `CHROMIUM_PATH=/opt/pw-browsers/chromium NODE_PATH=$PWD/node_modules`; helpers `e2e/lib.cjs` (`open`, `openGarden`); globals `window.__garden`, `__walk`, `__tools`, `__sim`, `__play`.
+- Push: `git pull --no-rebase origin main` then `git push origin HEAD:main`.
 ## Track: UX shell, start flow, menus, cabling, close-ups, units, tutorial (hydro pivot)
 
 Updated 2026-12-14. Owner thread: "Rebuild as a lean hydroponics simulator". Goal from James: a lean hydroponics simulator for DIYers and farms (planner first, playable too, desktop only). No XP or money. Merge straight to main, no PRs. Pre-pivot app = commit 81d0e1e.

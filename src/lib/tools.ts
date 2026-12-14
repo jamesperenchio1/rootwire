@@ -15,7 +15,7 @@ import { useSim } from './sim'
 import { useGarden } from './store'
 import { usePlay } from './play'
 import { useWalk } from './walk'
-import { RESERVOIRS } from '@/catalog/smart'
+import { isReservoir } from '@/catalog/smart'
 import type { ItemState } from '@/engine/types'
 import type { Garden, Item } from '@/model/garden'
 
@@ -170,7 +170,6 @@ function stateHolder(g: Garden, it: Item): Item {
   return it
 }
 
-export const isReservoir = (it: Item | undefined) => !!it && RESERVOIRS.includes(it.thing)
 
 let counter = 0
 

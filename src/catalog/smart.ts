@@ -12,6 +12,7 @@ export type SmartGroup = 'boards' | 'sensors' | 'water' | 'lights' | 'air' | 'po
 /** things a smart part can live in or next to (ids from the things catalog) */
 export const TANKS = ['tank', 'rain-barrel']
 export const RESERVOIRS = ['tank', 'rain-barrel', 'dwc-bucket', 'tower']
+export const isReservoir = (it: { thing: string } | undefined) => !!it && RESERVOIRS.includes(it.thing)
 /** beds, pots and rows: where soil is */
 export const SOIL = ['bato-bucket', 'pot-s', 'pot-m', 'pot-l', 'grow-bag', 'planter', 'raised-bed', 'raised-bed-xl', 'row']
 export const LIGHTABLE = [...SOIL, 'tent', 'nft-channel', 'dwc-bucket']
