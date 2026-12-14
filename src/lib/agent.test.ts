@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import '@/catalog/smart'
 import { newGarden } from '@/model/garden'
 import { validateGarden } from './validate'
-import { parseRequest, runActions } from './agent'
+import { parseRequest, runActions, sanitizeActions } from './agent'
 
 const garden = () => {
   const g = newGarden('backyard', { w: 10, d: 8 })
@@ -112,5 +112,19 @@ describe('model output is checked before it runs', () => {
       { type: 'MOVE_OBJECT', id: 'bed', x: 200, z: 1 },
       { type: 'BUILD_TENT', config: { size: 6, plants: 3 } },
     ])
+  })
+})
+
+describe('BUILD_HYDRO', () => {
+  it('places a hydroponic system the assistant asks for', async () => {
+    const g = newGarden('indoor', { w: 6, d: 4 })
+    const rep = runActions(g, sanitizeActions([{ type: 'BUILD_HYDRO', method: 'nft', config: { sites: 12, rows: 2 } }], g))
+    expect(g.items.length).toBeGreaterThan(5)
+    expect(g.pipes.length).toBeGreaterThan(0)
+    expect(JSON.stringify(rep)).not.toContain('"ok":false')
+  })
+  it('drops an unknown method', () => {
+    const g = newGarden('indoor', { w: 6, d: 4 })
+    expect(sanitizeActions([{ type: 'BUILD_HYDRO', method: 'nope' }], g)).toHaveLength(0)
   })
 })

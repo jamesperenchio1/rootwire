@@ -17,6 +17,7 @@ Action types (use only these):
 {"type":"ADD_TRELLIS","target"?:<item id>,"net"?:boolean}
 {"type":"AUTOMATE_WATERING","target":<item id>}
 {"type":"BUILD_TENT","config":{"size"?:metres,"heightM"?:number,"method"?:"dwc"|"dutch-bucket"|"soil-container"|"kratky","plants"?:number,"lights"?:number,"fans"?:number,"airSensor"?:boolean,"waterSensor"?:boolean,"trellis"?:boolean}}
+{"type":"BUILD_HYDRO","method":"nft"|"dwc"|"dutch-bucket"|"kratky"|"drip"|"ebb-flow"|"tower" (use ids from the context),"config"?:{"sites"?:number,"rows"?:number,"lengthM"?:metres,"spacingM"?:metres,"flowLph"?:number,"reservoirL"?:litres}}
 {"type":"QUICK_START","id":<quick start id>}
 {"type":"RESIZE_OBJECT","id":<item id>,"scale"?:number}
 {"type":"VALIDATE_SYSTEM"}

@@ -19,6 +19,8 @@ import { freeGroundNear, itemsFor, validSpots } from './mount'
 import { connectPipe } from './pipes'
 import { getQuickStart, QUICKSTARTS } from './quickstart'
 import { type Training, tiePlants } from './support'
+import { hydroMethodIds } from '@/catalog/hydroSystems'
+import { type HydroConfig, hydroDefaults, hydroFit, hydroGardenItems, hydroPlan, hydroSpot } from './hydro'
 import { buildTent, TENT_METHODS, type TentConfig, tentDefaults, tentFit, tentSpot } from './tent'
 import { validateGarden } from './validate'
 import { autowireGarden } from './wiring/apply'
@@ -36,6 +38,7 @@ export type Action =
   | { type: 'ADD_TRELLIS'; target?: string; net?: boolean; training?: Training }
   | { type: 'AUTOMATE_WATERING'; target: string }
   | { type: 'BUILD_TENT'; config: Partial<TentConfig> }
+  | { type: 'BUILD_HYDRO'; method: string; config: Partial<HydroConfig> }
   | { type: 'QUICK_START'; id: string }
   | { type: 'RESIZE_OBJECT'; id: string; w?: number; d?: number; h?: number; scale?: number }
   | { type: 'VALIDATE_SYSTEM' }
@@ -201,6 +204,16 @@ export function runAction(g: Garden, a: Action): ActionResult {
       if (c.trellis) bits.push('a trellis net')
       if (c.airSensor) bits.push('a climate sensor')
       return { ok: true, say: `Built a ${c.size} m grow tent with ${bits.join(', ')}, and wired it. ${r.notes.join(' ')}`.trim(), added: r.ids }
+    }
+    case 'BUILD_HYDRO': {
+      const c = { ...hydroDefaults(a.method), ...a.config, method: a.method }
+      const at = hydroSpot(g, c)
+      if (!at) return fail(hydroFit(c).warnings[0] ?? 'There is no free spot that size in this space. Try fewer sites or a bigger space.')
+      const placed = hydroGardenItems(g, c, at)
+      if (!placed.ok) return fail(placed.reason ?? 'That build does not fit here.')
+      g.items.push(...placed.items)
+      g.pipes.push(...placed.pipes)
+      return { ok: true, say: `Built ${c.sites} sites of ${hydroPlan(c).name.toLowerCase()}: ${placed.items.length} parts and ${placed.pipes.length} pipe runs.`, added: placed.items.map((i) => i.id) }
     }
     case 'QUICK_START': {
       const q = getQuickStart(a.id)
@@ -419,6 +432,18 @@ export function sanitizeActions(raw: unknown, g: Garden): Action[] {
         out.push({ type: 'BUILD_TENT', config })
         break
       }
+      case 'BUILD_HYDRO': {
+        if (typeof a.method !== 'string' || !hydroMethodIds.includes(a.method)) break
+        const c = (a.config ?? {}) as Record<string, unknown>
+        const config: Partial<HydroConfig> = {}
+        const lim: Record<string, [number, number]> = { sites: [1, 120], rows: [1, 12], lengthM: [0.5, 12], spacingM: [0.1, 1.5], flowLph: [50, 5000], reservoirL: [10, 2000] }
+        for (const k of Object.keys(lim)) {
+          const v = num(c[k], lim[k][0], lim[k][1])
+          if (v !== undefined) (config as Record<string, number>)[k] = k === 'sites' || k === 'rows' ? Math.round(v) : v
+        }
+        out.push({ type: 'BUILD_HYDRO', method: a.method, config })
+        break
+      }
       case 'QUICK_START':
         if (typeof a.id === 'string' && getQuickStart(a.id)) out.push({ type: 'QUICK_START', id: a.id })
         break
@@ -443,6 +468,8 @@ export async function askModel(text: string, g: Garden, selected?: string): Prom
       items: g.items.slice(0, 80).map((i) => ({ id: i.id, thing: i.thing, name: label(i), x: Math.round(i.x * 10) / 10, z: Math.round(i.z * 10) / 10 })),
       catalog: [...things.map((t) => t.id), ...smartParts.filter((p) => !p.helper).map((p) => p.id)],
       quickStarts: QUICKSTARTS.map((q) => q.id),
+      hydroMethods: hydroMethodIds,
+      space: { w: g.size.w, d: g.size.d, kind: g.kind },
       plants: plants.slice(0, 60).map((p) => p.id),
     }
     const r = await fetch('/api/assistant', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, context }), signal: AbortSignal.timeout(55000) })
