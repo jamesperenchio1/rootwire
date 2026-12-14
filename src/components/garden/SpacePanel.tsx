@@ -4,6 +4,7 @@ import { DoorIcon, EraserIcon, FrameCornersIcon, SquaresFourIcon, WallIcon } fro
 import { SPACE_STYLES, type SpaceStyle, makeSpace, spaceOf, styleOf } from '@/lib/space'
 import { type SpaceMode, useSpaceTool } from '@/lib/spaceTool'
 import { useGarden } from '@/lib/store'
+import { fmtLen, useUnits } from '@/lib/units'
 
 const TOOLS: { mode: SpaceMode; label: string; hint: string; Icon: typeof WallIcon }[] = [
   { mode: 'wall', label: 'Draw wall', hint: 'Click a start, click each corner', Icon: WallIcon },
@@ -61,7 +62,7 @@ export function SpacePanel() {
           </div>
           <p className="mt-1.5 text-[11px] opacity-70">{mode === 'off' ? `${walls} wall${walls === 1 ? '' : 's'}. Pick a tool, then click on the floor or a wall.` : (TOOLS.find((t) => t.mode === mode)?.hint ?? '')}</p>
           <label className="mt-1.5 flex items-center justify-between gap-2 text-xs font-bold">
-            Ceiling height {space.height.toFixed(1)} m
+            Ceiling height {fmtLen(space.height)}
             <input
               type="range"
               min={2}

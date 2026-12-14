@@ -17,6 +17,7 @@ import { getThing } from '@/catalog/things'
 import type { ItemState } from '@/engine/types'
 import { plantSurface, sizeOf, worldPos } from './layout'
 import type { Garden, Item } from '@/model/garden'
+import { fmtFlow, fmtTemp, fmtVol } from './units'
 
 /** eye height, metres (a tall adult; everything in the garden is drawn to real size) */
 export const EYE = 1.62
@@ -449,12 +450,12 @@ export function readingsFor(it: Item, s?: ItemState): Reading[] {
   const out: Reading[] = []
   if (s.moisture !== undefined) out.push({ label: it.thing === 'plant' ? 'Soil' : 'Moisture', value: pct(s.moisture) })
   if (s.level !== undefined) out.push({ label: 'Water level', value: pct(s.level * 100) })
-  if (s.waterL !== undefined) out.push({ label: 'In the soil', value: `${s.waterL.toFixed(1)} L` })
-  if (s.volumeL !== undefined) out.push({ label: 'In the tank', value: `${s.volumeL.toFixed(1)} L` })
-  if (s.flowLpm !== undefined) out.push({ label: 'Flow', value: `${s.flowLpm.toFixed(1)} L/min` })
+  if (s.waterL !== undefined) out.push({ label: 'In the soil', value: fmtVol(s.waterL) })
+  if (s.volumeL !== undefined) out.push({ label: 'In the tank', value: fmtVol(s.volumeL) })
+  if (s.flowLpm !== undefined) out.push({ label: 'Flow', value: fmtFlow(s.flowLpm) })
   if (s.ec !== undefined) out.push({ label: 'EC', value: `${s.ec.toFixed(2)} mS` })
   if (s.ph !== undefined) out.push({ label: 'pH', value: s.ph.toFixed(1) })
-  if (s.tempC !== undefined) out.push({ label: 'Temp', value: `${s.tempC.toFixed(1)} °C` })
+  if (s.tempC !== undefined) out.push({ label: 'Temp', value: fmtTemp(s.tempC) })
   if (s.ppfd !== undefined) out.push({ label: 'Light', value: `${Math.round(s.ppfd)} PPFD` })
   if (s.on !== undefined) out.push({ label: 'Power', value: s.on ? (s.duty !== undefined && s.duty < 0.995 ? pct(s.duty * 100) : 'On') : 'Off' })
   if (s.pins) {
@@ -466,7 +467,7 @@ export function readingsFor(it: Item, s?: ItemState): Reading[] {
   if (s.problem) out.push({ label: 'Problem', value: s.problem })
   if (s.health !== undefined) out.push({ label: 'Health', value: pct(s.health * 100) })
   if (s.stage) out.push({ label: 'Stage', value: s.stage })
-  if (s.puddleL !== undefined && s.puddleL > 0.05) out.push({ label: 'Puddle', value: `${s.puddleL.toFixed(2)} L` })
+  if (s.puddleL !== undefined && s.puddleL > 0.05) out.push({ label: 'Puddle', value: fmtVol(s.puddleL, undefined, 2) })
   return out
 }
 

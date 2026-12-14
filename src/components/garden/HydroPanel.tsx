@@ -26,6 +26,7 @@ import { useBuilder } from '@/lib/builder'
 import { useGarden } from '@/lib/store'
 import { setBlueprint } from '@/lib/blueprint'
 import { HydroPreview3D } from './HydroPreview3D'
+import { fmtLen, useUnits } from '@/lib/units'
 
 const DIFFICULTY = ['', 'Easy', 'Easy-ish', 'Involved', 'Advanced', 'Expert']
 const FAMILY_ORDER = ['substrate', 'hydroponic', 'aeroponic', 'aquaponic', 'soil'] as const
@@ -197,6 +198,7 @@ function Preview({ config }: { config: HydroConfig }) {
 }
 
 export function HydroPanel({ onClose, method: startMethod }: { onClose: () => void; method?: string }) {
+  useUnits((u) => u.system)
   const garden = useGarden((s) => s.garden)
   const [config, setConfig] = useState<HydroConfig>(() => hydroDefaults(startMethod ?? 'nft'))
   const [picking, setPicking] = useState(!startMethod)
@@ -322,7 +324,7 @@ export function HydroPanel({ onClose, method: startMethod }: { onClose: () => vo
         <div className="flex items-baseline justify-between gap-2">
           <span className="text-[11px] font-bold tracking-wide uppercase">Layout</span>
           <span className="font-mono text-[10px] opacity-70">
-            {plan.sites} sites · {plan.sites} plants · {plan.bounds.w.toFixed(1)} × {plan.bounds.d.toFixed(1)} m
+            {plan.sites} sites · {plan.sites} plants · {fmtLen(plan.bounds.w)} × {fmtLen(plan.bounds.d)}
           </span>
         </div>
         <div className="flex gap-1" role="tablist" aria-label="Preview style">

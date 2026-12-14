@@ -34,6 +34,8 @@ import { CITIES } from '@/engine/cities'
 import { WATERS } from '@/engine/hydro/products'
 import { reloadSim, useLive, usePlay } from '@/lib/play'
 import { useGarden } from '@/lib/store'
+import { fmtLen, useUnits } from '@/lib/units'
+import { UnitToggle } from './UnitToggle'
 import { useLightMap } from '@/lib/lightmapUi'
 import { useWalk } from '@/lib/walk'
 import { KIND_INFO } from '@/model/garden'
@@ -98,6 +100,7 @@ function SimSettings() {
 }
 
 function Settings() {
+  useUnits((u) => u.system)
   const g = useGarden((s) => s.garden)
   const edit = useGarden((s) => s.edit)
   const set = useGarden((s) => s.set)
@@ -124,11 +127,15 @@ function Settings() {
           {(['w', 'd'] as const).map((k) => (
             <label key={k} className="flex flex-col">
               <span className="font-semibold">
-                {k === 'w' ? 'Width' : 'Depth'} {g.size[k]} m
+                {k === 'w' ? 'Width' : 'Depth'} {fmtLen(g.size[k])}
               </span>
               <input type="range" min={1} max={max} step={max > 50 ? 1 : 0.5} value={g.size[k]} onChange={(e) => edit((d) => void (d.size[k] = Number(e.target.value)))} className="accent-leaf" />
             </label>
           ))}
+          <div className="flex flex-col gap-1">
+            <span className="font-semibold">Units</span>
+            <UnitToggle />
+          </div>
           <SimSettings />
           <div className="flex flex-col gap-1">
             <span className="font-semibold">Graphics</span>

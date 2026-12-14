@@ -13,6 +13,7 @@ import { getPlant } from '@/catalog'
 import { TREATMENTS } from '@/engine/hydro/problems'
 import type { Garden, Item } from '@/model/garden'
 import { ControllerPanel } from './ControllerPanel'
+import { fmtFlow, fmtLen, fmtTemp, fmtVol, tempUnit, toTempUnit, useUnits } from '@/lib/units'
 
 /** where a healthy reading sits, for the colour of each gauge */
 const BANDS = {
@@ -48,8 +49,8 @@ function Gauge({ k, value, note, onDip, dipLabel, band }: { k: keyof typeof BAND
       <div className="flex items-baseline justify-between">
         <span className="text-xs font-semibold tracking-wide uppercase opacity-70">{b.label}</span>
         <span className={`font-mono text-2xl font-bold tabular-nums ${value === undefined ? 'opacity-40' : ok ? 'text-[#7CFFB2]' : 'text-[#FFB347]'}`}>
-          {value === undefined ? '--' : value.toFixed(k === 'ph' || k === 'ec' ? 2 : 1)}
-          <span className="ml-1 text-xs font-normal opacity-70">{b.unit}</span>
+          {value === undefined ? '--' : (k === 'tempC' ? toTempUnit(value) : value).toFixed(k === 'ph' || k === 'ec' ? 2 : 1)}
+          <span className="ml-1 text-xs font-normal opacity-70">{k === 'tempC' ? tempUnit() : b.unit}</span>
         </span>
       </div>
       {(note || onDip) && (
@@ -172,7 +173,7 @@ function ReservoirPanel({ it, st, live }: { it: Item; st?: ItemState; live: bool
             {say && <div role="status" data-testid="closeup-say" className={`rounded-xl px-3 py-2 text-sm font-bold ${say.bad ? 'bg-[#FFB347]/25 text-[#FFB347]' : 'bg-[#7CFFB2]/20 text-[#7CFFB2]'}`}>{say.text}</div>}
             <p className="text-xs leading-relaxed opacity-60">
               Plants drink water faster than they use feed, so EC creeps up as the level falls and pH drifts upward. Measure first, dose a little, wait for it to mix, measure again. Aim for pH 5.5 to 6.5.
-              {cap ? ` This holds ${Math.round(cap)} L.` : ''} Pour sizes change in the inventory (Tab while walking).
+              {cap ? ` This holds ${fmtVol(cap, undefined, 0)}.` : ''} Pour sizes change in the inventory (Tab while walking).
             </p>
           </>
         )}
@@ -192,7 +193,7 @@ function DevicePanel({ it, st, live }: { it: Item; st?: ItemState; live: boolean
         </div>
         <div>
           <div className="text-2xl font-extrabold">{st?.on ? 'Running' : 'Off'}</div>
-          {st?.flowLpm !== undefined && <div className="font-mono text-sm opacity-80">{st.flowLpm.toFixed(1)} L/min</div>}
+          {st?.flowLpm !== undefined && <div className="font-mono text-sm opacity-80">{fmtFlow(st.flowLpm)}</div>}
         </div>
       </div>
       {live ? (
@@ -219,11 +220,11 @@ function DevicePanel({ it, st, live }: { it: Item; st?: ItemState; live: boolean
   )
 }
 
-const SETPOINT_UNIT: Record<string, { unit: string; step: number; min: number; max: number }> = {
+const SETPOINT_UNIT: Record<string, { unit: string; step: number; min: number; max: number; temp?: boolean }> = {
   dehumidifier: { unit: '% humidity', step: 5, min: 30, max: 90 },
   humidifier: { unit: '% humidity', step: 5, min: 30, max: 90 },
-  heater: { unit: '°C', step: 1, min: 5, max: 35 },
-  'ac-unit': { unit: '°C', step: 1, min: 10, max: 35 },
+  heater: { unit: '°C', step: 1, min: 5, max: 35, temp: true },
+  'ac-unit': { unit: '°C', step: 1, min: 10, max: 35, temp: true },
 }
 
 /** room appliances run themselves toward a target: nudge it */
@@ -231,13 +232,14 @@ function SetpointControl({ id, value, thing }: { id: string; value: number; thin
   const poke = useSim((s) => s.poke)
   const u = SETPOINT_UNIT[thing] ?? { unit: '', step: 1, min: 0, max: 100 }
   const set = (v: number) => poke(id, { setpoint: Math.min(u.max, Math.max(u.min, v)) })
+  const shown = u.temp ? Math.round(toTempUnit(value)) : value
   return (
     <div className="flex max-w-xl items-center justify-between rounded-2xl bg-white/10 p-4">
       <div>
         <div className="text-xs font-semibold tracking-wide uppercase opacity-70">Target</div>
         <div className="font-mono text-3xl font-bold tabular-nums">
-          {value}
-          <span className="ml-1 text-sm font-normal opacity-70">{u.unit}</span>
+          {shown}
+          <span className="ml-1 text-sm font-normal opacity-70">{u.temp ? tempUnit() : u.unit}</span>
         </div>
       </div>
       <div className="flex gap-2">
@@ -413,6 +415,7 @@ function ReadingList({ rows }: { rows: { label: string; value: string }[] }) {
 }
 
 export function CloseUp() {
+  useUnits((u) => u.system) // re-print in the other units when they are switched
   const id = useCloseUp((s) => s.id)
   const close = useCloseUp((s) => s.close)
   const item = useGarden((s) => (id ? s.garden?.items.find((i) => i.id === id) : undefined))

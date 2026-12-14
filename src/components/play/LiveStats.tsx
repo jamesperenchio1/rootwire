@@ -1,6 +1,7 @@
 'use client'
 import type { ItemState } from '@/engine/types'
 import { usePlay } from '@/lib/play'
+import { fmtFlow, fmtLen, fmtTemp, fmtVol, tempUnit, toTempUnit, useUnits } from '@/lib/units'
 
 function bar(frac: number, color: string) {
   return (
@@ -44,18 +45,18 @@ function rows(s: ItemState) {
       <Row key="l" k="Water level">
         {bar(s.level, s.level < 0.2 ? '#E8523F' : '#2F9BE8')}
         <span className="font-mono tabular-nums">{Math.round(s.level * 100)}%</span>
-        {s.volumeL !== undefined && <span className="text-[11px] opacity-70">{s.volumeL.toFixed(0)} L</span>}
+        {s.volumeL !== undefined && <span className="text-[11px] opacity-70">{fmtVol(s.volumeL, undefined, 0)}</span>}
       </Row>,
     )
   }
   if (s.ph !== undefined) out.push(<Row key="ph" k="Acidity (pH)"><span className="font-mono">{s.ph.toFixed(1)}</span></Row>)
   if (s.ec !== undefined) out.push(<Row key="ec" k="Nutrients (EC)"><span className="font-mono">{s.ec.toFixed(2)} mS/cm</span></Row>)
-  if (s.tempC !== undefined) out.push(<Row key="t" k="Temperature"><span className="font-mono">{s.tempC.toFixed(1)}°C</span></Row>)
+  if (s.tempC !== undefined) out.push(<Row key="t" k="Temperature"><span className="font-mono">{fmtTemp(s.tempC)}</span></Row>)
   if (s.on !== undefined) {
     out.push(
       <Row key="on" k="Right now">
         <span className={`rounded-full px-2 text-xs ${s.burnt ? 'bg-bloom text-paper' : s.on ? 'bg-leaf text-ink' : 'bg-ink/10'}`}>{s.burnt ? 'Burnt out' : s.on ? 'Running' : 'Off'}</span>
-        {s.on && s.flowLpm !== undefined && s.flowLpm > 0 && <span className="font-mono text-xs">{s.flowLpm.toFixed(1)} L/min</span>}
+        {s.on && s.flowLpm !== undefined && s.flowLpm > 0 && <span className="font-mono text-xs">{fmtFlow(s.flowLpm)}</span>}
       </Row>,
     )
   }
@@ -95,13 +96,14 @@ function rows(s: ItemState) {
   }
   if (s.powered !== undefined) out.push(<Row key="pw" k="Power"><span className={`rounded-full px-2 text-xs ${s.powered ? 'bg-leaf' : 'bg-ink/10'}`}>{s.powered ? 'On' : 'No power'}</span></Row>)
   if (s.amps !== undefined && s.maxAmps) out.push(<Row key="am" k="Load">{bar(s.amps / s.maxAmps, s.amps > s.maxAmps ? '#E8523F' : '#2FBF63')}<span className="font-mono text-xs">{s.amps.toFixed(1)} / {s.maxAmps} A</span></Row>)
-  if (s.puddleL !== undefined && s.puddleL > 0.05) out.push(<Row key="pd" k="Puddle"><span className="font-mono">{s.puddleL.toFixed(1)} L spilled</span></Row>)
+  if (s.puddleL !== undefined && s.puddleL > 0.05) out.push(<Row key="pd" k="Puddle"><span className="font-mono">{fmtVol(s.puddleL)} spilled</span></Row>)
   if (s.note) out.push(<Row key="n" k="Note">{s.note}</Row>)
   return out
 }
 
 /** the live numbers for the selected item while the garden plays (shown in the Inspector) */
 export function LiveStats({ id }: { id: string }) {
+  useUnits((s) => s.system) // re-print in the other units when they are switched
   const s = usePlay((p) => p.snap?.items[id])
   if (!s) return null
   const list = rows(s)

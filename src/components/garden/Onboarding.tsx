@@ -5,6 +5,8 @@ import { Logo } from '@/components/logo'
 import { locate, searchPlaces } from '@/lib/geo'
 import { useBuilder } from '@/lib/builder'
 import { useGarden } from '@/lib/store'
+import { fmtLen, useUnits } from '@/lib/units'
+import { UnitToggle } from './UnitToggle'
 import { SPACE_STYLES, type SpaceStyle, spacePreset } from '@/lib/space'
 import { newGarden, type Place } from '@/model/garden'
 
@@ -58,6 +60,7 @@ const SYSTEMS: { id: string; kind: 'hydro' | 'tent' | 'none'; method?: string; l
 ]
 
 export function Onboarding() {
+  useUnits((u) => u.system)
   const set = useGarden((s) => s.set)
   const show = useBuilder((s) => s.show)
   const [place, setPlace] = useState<Place | undefined>()
@@ -102,6 +105,9 @@ export function Onboarding() {
           <Logo />
           <span className="font-display text-2xl font-extrabold tracking-tight">Rootwire</span>
           <span className="text-sm opacity-60">hydroponics simulator</span>
+          <div className="ml-auto w-72 max-sm:hidden">
+            <UnitToggle />
+          </div>
         </header>
 
         <section className="flex flex-col gap-3">
@@ -129,11 +135,11 @@ export function Onboarding() {
           </div>
           <div className="flex flex-col gap-3 rounded-[var(--radius-tile)] border-2 border-ink bg-white p-4 shadow-[var(--shadow-tile)] sm:flex-row sm:gap-6">
             <label className="flex flex-1 flex-col gap-1">
-              <span className="text-sm font-semibold">Width {size.w} m</span>
+              <span className="text-sm font-semibold">Width {fmtLen(size.w)}</span>
               <input type="range" min={1} max={info.max} step={info.max > 50 ? 1 : 0.5} value={size.w} onChange={(e) => setSize({ ...size, w: Number(e.target.value) })} className="accent-leaf" />
             </label>
             <label className="flex flex-1 flex-col gap-1">
-              <span className="text-sm font-semibold">Depth {size.d} m</span>
+              <span className="text-sm font-semibold">Depth {fmtLen(size.d)}</span>
               <input type="range" min={1} max={info.max} step={info.max > 50 ? 1 : 0.5} value={size.d} onChange={(e) => setSize({ ...size, d: Number(e.target.value) })} className="accent-leaf" />
             </label>
           </div>
