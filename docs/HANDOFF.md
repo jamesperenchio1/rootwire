@@ -239,6 +239,7 @@ Updated 2026-12-14. Owner thread: "Rebuild as a lean hydroponics simulator". Goa
 - First-run quick tour (commit 59dd32f): `components/garden/Tutorial.tsx`, `lib/tutorial.ts`; ticks steps by watching state (build, run, tank close-up, cabling).
 
 ### In progress / next, in order
+0. (James, 2026-12-14, do first, in this order) (a) parts list + wiring export from a finished plan (check `components/*/ExportSheet*` and `lib/` export code), (b) let the DeepSeek assistant (AgentPanel) design and place systems via the builder/template code, (c) full play-through polish pass in a real browser fixing rough edges everywhere. Update this file after each.
 1. Finish unit conversion in: PipeInspector, Inspector (tank litres), PlantCard, PlantStatus, Today, ExportSheet, ToolBelt, SpaceTool labels.
 2. Hand-routed pipes: pipes already have bends (drag yellow dots, click selected pipe to add one). Missing: wall/clip snapping and a Tidy button like cables.
 3. Cables: also show clips in the 2D Cabling screen; some cables still route behind small boxes there.
