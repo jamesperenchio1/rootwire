@@ -151,10 +151,15 @@ export function makeSpace(style: SpaceStyle, size: { w: number; d: number }, hei
 /** the space a garden is in: the one it has, or the one its kind implies (so gardens made before spaces existed still get a room) */
 export function spaceOf(g: Pick<Garden, 'kind' | 'size' | 'space'>): Space | undefined {
   if (g.space) return g.space
-  if (g.kind === 'indoor') return makeSpace('room', g.size)
-  if (g.kind === 'greenhouse') return makeSpace('greenhouse', g.size)
-  return undefined
+  const style = g.kind === 'indoor' ? 'room' : g.kind === 'greenhouse' ? 'greenhouse' : undefined
+  if (!style) return undefined
+  // the same object every time for the same garden shape: stable ids, so clicks find their wall and nothing remounts
+  const key = `${style}:${g.size.w}x${g.size.d}`
+  let sp = implied.get(key)
+  if (!sp) implied.set(key, (sp = makeSpace(style, g.size)))
+  return sp
 }
+const implied = new Map<string, Space>()
 
 /** the style that decides how the surroundings look (a balcony, backyard and farm are all open ground) */
 export const styleOf = (g: Pick<Garden, 'kind' | 'size' | 'space'>): SpaceStyle => spaceOf(g)?.style ?? 'outdoor'

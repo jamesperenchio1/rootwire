@@ -70,7 +70,7 @@ export function canopyHeight(g: Garden): number {
     const p = getPlant(it.plantId)
     if (!p) continue
     const parent = it.parent ? g.items.find((i) => i.id === it.parent) : undefined
-    sum += (it.parent ? baseY(g, parent as Item) + (parent ? plantSurface(parent) : 0) : (it.y ?? 0)) + Math.min(1.5, p.heightCm / 100) * 0.8
+    sum += (parent ? baseY(g, parent as Item) + (parent ? plantSurface(parent) : 0) : (it.y ?? 0)) + Math.min(1.5, p.heightCm / 100) * 0.8
     n++
   }
   return n ? Math.max(0.1, sum / n) : 0.3

@@ -120,7 +120,7 @@ function PlantGroup({ plant, plants, live, minPx, cap }: { plant: Plant; plants:
 
   /** live-simulation state per plant, in draw order */
   const sim = useMemo(
-    () => ({ g: new Float32Array(space), w: new Float32Array(space), d: new Float32Array(space), s: new Float32Array(space * SYM_N), init: false, at: -1, key: '', plants: undefined as PlantInstance[] | undefined }),
+    () => ({ g: new Float32Array(space), w: new Float32Array(space), d: new Float32Array(space), s: new Float32Array(space * SYM_N), init: false, gInit: false, at: -1, key: '', plants: undefined as PlantInstance[] | undefined }),
     [space],
   )
   /** the droop direction and the twist of each plant, so a farm does not wilt in lockstep */
@@ -203,7 +203,7 @@ function PlantGroup({ plant, plants, live, minPx, cap }: { plant: Plant; plants:
         target = symptomsOf(st, patch)
         if (live) {
           const gt = st?.growth ?? 1
-          sim.g[i] = sim.init ? damp(sim.g[i] as number, gt, 2.5, dt) : gt
+          sim.g[i] = sim.gInit ? damp(sim.g[i] as number, gt, 2.5, dt) : gt
           growth = sim.g[i] as number
           sc = growthScale(growth)
         }
@@ -248,6 +248,7 @@ function PlantGroup({ plant, plants, live, minPx, cap }: { plant: Plant; plants:
       }
     }
     sim.init = true
+    if (live) sim.gInit = true
     meshes.nearSym.a.needsUpdate = true
     meshes.nearSym.b.needsUpdate = true
     meshes.nearSym.c.needsUpdate = true
