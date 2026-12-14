@@ -3,6 +3,18 @@ import { Edges, RoundedBox } from '@react-three/drei'
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { usePbr } from './materials'
+import { Roots } from './Roots'
+import { usePlay } from '@/lib/play'
+
+/** 0..1: how far root rot (or a pathogen in the water) has gone in this vessel, from the simulation */
+function useSick(id?: string): number {
+  return usePlay((s) => {
+    const it = id ? s.snap?.items[id] : undefined
+    if (!it) return 0
+    const path = it.water?.pathogen ?? 0
+    return Math.min(1, Math.max(path, /root rot|pythium|slim/i.test(it.problem ?? '') ? 0.8 : 0))
+  })
+}
 import { AcUnit, CircFan, Dehumidifier, Heater, Humidifier, SeedTray } from './Appliances'
 
 const D = THREE.DoubleSide
@@ -400,7 +412,7 @@ function Bench({ w, d, h, look }: { w: number; d: number; h: number; look?: stri
   )
 }
 
-function Bucket({ w, h, look, see, live }: { w: number; h: number; look?: string; see?: boolean; live?: boolean }) {
+function Bucket({ w, h, look, see, live, sick = 0 }: { w: number; h: number; look?: string; see?: boolean; live?: boolean; sick?: number }) {
   const c = see ? '#CFE6EE' : lookColor(look, '#1E1E1E')
   return (
     <group>
@@ -413,6 +425,11 @@ function Bucket({ w, h, look, see, live }: { w: number; h: number; look?: string
           <cylinderGeometry args={[w * 0.44, w * 0.4, h * 0.66, 24]} />
           <meshStandardMaterial color="#3E8FC4" transparent opacity={0.45} roughness={0.1} />
         </mesh>
+      )}
+      {see && (
+        <group position={[0, h * 0.92, 0]}>
+          <Roots length={h * 0.8} spread={w * 0.22} count={64} sick={sick} seed={w * 100} />
+        </group>
       )}
       <mesh position={[0, h + 0.01, 0]}>
         <cylinderGeometry args={[w / 2 + 0.01, w / 2 + 0.01, 0.02, 28]} />
@@ -513,7 +530,7 @@ function Trellis({ w, d, h, look, net }: { w: number; d: number; h: number; look
   )
 }
 
-function Nft({ w, d, h, see }: { w: number; d: number; h: number; see?: boolean }) {
+function Nft({ w, d, h, see, live, sick = 0 }: { w: number; d: number; h: number; see?: boolean; live?: boolean; sick?: number }) {
   return (
     <group>
       <mesh position={[0, h - 0.04, 0]} castShadow receiveShadow>
@@ -521,7 +538,7 @@ function Nft({ w, d, h, see }: { w: number; d: number; h: number; see?: boolean 
         <meshStandardMaterial color="#F2F0EA" roughness={0.4} />
       </mesh>
       {/* looking closely: the shallow film of nutrient running down the channel, and the pots sitting in it */}
-      {see && (
+      {(see || live) && (
         <>
           <mesh position={[0, h - 0.02, 0]} rotation-x={-Math.PI / 2}>
             <planeGeometry args={[w - 0.04, Math.max(0.02, d * 0.6)]} />
@@ -530,10 +547,15 @@ function Nft({ w, d, h, see }: { w: number; d: number; h: number; see?: boolean 
           {Array.from({ length: Math.max(2, Math.round(w / 0.25)) }, (_, i) => i).map((i, _, a) => {
             const x = -w / 2 + 0.12 + (i / Math.max(1, a.length - 1)) * (w - 0.24)
             return (
-              <mesh key={`pot${i}`} position={[x, h + 0.005, 0]}>
-                <cylinderGeometry args={[0.035, 0.028, 0.06, 12]} />
-                <meshStandardMaterial color="#2C2C2C" roughness={0.7} />
-              </mesh>
+              <group key={`pot${i}`} position={[x, 0, 0]}>
+                <mesh position={[0, h + 0.005, 0]}>
+                  <cylinderGeometry args={[0.035, 0.028, 0.06, 12]} />
+                  <meshStandardMaterial color="#2C2C2C" roughness={0.7} />
+                </mesh>
+                <group position={[0, h - 0.012, 0]}>
+                  <Roots flat length={Math.min(0.12, 0.05 + w * 0.02)} spread={d * 0.14} count={12} sick={sick} seed={i + 3} />
+                </group>
+              </group>
             )
           })}
         </>
@@ -584,6 +606,7 @@ function Tower({ w, h }: { w: number; h: number }) {
 /** `see`: show the inside of a tank or bucket (it holds smart parts and is selected) */
 /** `live`: the simulation draws the water inside (the fixed blue block is left out) */
 export function ThingModel({ thing, w, d, h, look, see, live, id }: { id?: string; thing: string; w: number; d: number; h: number; look?: string; see?: boolean; live?: boolean }) {
+  const sick = useSick(id)
   switch (thing) {
     case 'pot-s':
     case 'pot-m':
@@ -599,9 +622,9 @@ export function ThingModel({ thing, w, d, h, look, see, live, id }: { id?: strin
     case 'bato-bucket':
       return <BatoBucket w={w} h={h} look={look} />
     case 'dwc-bucket':
-      return <Bucket w={w} h={h} look={look} see={see} live={live} />
+      return <Bucket w={w} h={h} look={look} see={see} live={live} sick={sick} />
     case 'nft-channel':
-      return <Nft w={w} d={d} h={h} see={see} />
+      return <Nft w={w} d={d} h={h} see={see} live={live} sick={sick} />
     case 'tower':
       return <Tower w={w} h={h} />
     case 'tank':

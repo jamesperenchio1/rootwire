@@ -12,12 +12,13 @@ import { useLightMap } from '@/lib/lightmapUi'
 import { usePlay } from '@/lib/play'
 import type { Garden } from '@/model/garden'
 
-const MAX = 32
+/** lamps the map can hold: they travel in a float texture, so a farm's light bars all count */
+const MAX = 2048
 
 const vert = /* glsl */ `varying vec3 vWp; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vWp = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`
 const frag = /* glsl */ `
 varying vec3 vWp;
-uniform vec4 uL[${MAX}];
+uniform sampler2D uT;
 uniform int uN;
 uniform float uY;
 uniform float uM;
@@ -37,9 +38,8 @@ vec3 ramp(float v) {
 void main() {
   float e = 0.0;
   float near = 99.0;
-  for (int i = 0; i < ${MAX}; i++) {
-    if (i >= uN) break;
-    vec4 l = uL[i];
+  for (int i = 0; i < uN; i++) {
+    vec4 l = texelFetch(uT, ivec2(i, 0), 0);
     float dh = l.y - uY;
     if (dh < 0.01) continue;
     float h = max(0.12, dh);
@@ -65,6 +65,12 @@ void main() {
 export function LightMap({ g }: { g: Garden }) {
   const on = useLightMap((s) => s.on)
   const y = useMemo(() => canopyHeight(g), [g.items]) // eslint-disable-line react-hooks/exhaustive-deps
+  const tex = useMemo(() => {
+    const t = new THREE.DataTexture(new Float32Array(MAX * 4), MAX, 1, THREE.RGBAFormat, THREE.FloatType)
+    t.minFilter = t.magFilter = THREE.NearestFilter
+    t.needsUpdate = true
+    return t
+  }, [])
   const mat = useMemo(() => {
     const m = new THREE.ShaderMaterial({
       vertexShader: vert,
@@ -74,10 +80,10 @@ export function LightMap({ g }: { g: Garden }) {
       depthTest: false, // shows through a tent's roof: the map is a diagram, not a surface
       side: THREE.DoubleSide,
       extensions: { derivatives: true } as never,
-      uniforms: { uL: { value: Array.from({ length: MAX }, () => new THREE.Vector4()) }, uN: { value: 0 }, uY: { value: 0.3 }, uM: { value: BEAM } },
+      uniforms: { uT: { value: tex }, uN: { value: 0 }, uY: { value: 0.3 }, uM: { value: BEAM } },
     })
     return m
-  }, [])
+  }, [tex])
   const last = useRef('')
   useFrame(() => {
     if (!on) return
@@ -86,8 +92,9 @@ export function LightMap({ g }: { g: Garden }) {
     const key = `${y}|${lamps.map((l) => `${l.id}${l.x}${l.y}${l.z}${l.flux}`).join(',')}`
     if (key === last.current) return
     last.current = key
-    const arr = mat.uniforms.uL?.value as THREE.Vector4[]
-    lamps.forEach((l, i) => arr[i]?.set(l.x, l.y, l.z, (l.flux * (BEAM + 1)) / (2 * Math.PI)))
+    const arr = tex.image.data as Float32Array
+    lamps.forEach((l, i) => arr.set([l.x, l.y, l.z, (l.flux * (BEAM + 1)) / (2 * Math.PI)], i * 4))
+    tex.needsUpdate = true
     mat.uniforms.uN!.value = lamps.length
     mat.uniforms.uY!.value = y
   })

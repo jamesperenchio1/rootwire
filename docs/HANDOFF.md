@@ -305,8 +305,11 @@ Updated 2026-12-14. Owner thread: "Rebuild as a lean hydroponics simulator". Goa
 - Light map: `src/lib/lightmap.ts`, `scene/LightMap.tsx`, `garden/LightLegend.tsx`.
 - Appliance models: `scene/Appliances.tsx` (dehumidifier, humidifier, AC, heater, fan, seed tray with dome from the sim).
 
+- Roots (`scene/Roots.tsx`): white root mass in DWC buckets and along NFT channels when you inspect them; turns slimy brown from sim root-rot / pathogen (`useSick` in ThingModel). NFT film now also shows while the sim runs.
+- Light map takes any number of lamps (lamp data in a float texture, up to 2048).
+
 ### In progress / next, in order
-1. Visible roots in vessels. 2. NFT water film. 3. Germination and clone visuals. 4. Light map beyond 32 lamps.
+1. Roots in bato buckets, towers and soil pots (only DWC and NFT so far). 2. Seedlings/clones: plants in a seed tray use normal growth scale; no dedicated cutting model yet. 3. Light-map legend gradient stops do not match the shader ramp exactly.
 
 ### Known issues
 - `e2e/kit.cjs` fails: the click lands on a kale plant standing on the bed (upstream layout), not a visuals bug.
