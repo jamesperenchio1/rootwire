@@ -1,6 +1,6 @@
 'use client'
 import { ArrowLeftIcon, DropIcon, FlaskIcon, PlayIcon, PowerIcon } from '@phosphor-icons/react'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import type { ItemState } from '@/engine/types'
 import { getSmart, RESERVOIRS } from '@/catalog/smart'
 import { useCloseUp } from '@/lib/closeup'
@@ -10,6 +10,7 @@ import { useGarden } from '@/lib/store'
 import { type BottleId, toolOf, useTools } from '@/lib/tools'
 import { labelFor, readingsFor } from '@/lib/walk'
 import { getPlant } from '@/catalog'
+import { TREATMENTS } from '@/engine/hydro/problems'
 import type { Garden, Item } from '@/model/garden'
 import { ControllerPanel } from './ControllerPanel'
 
@@ -211,7 +212,153 @@ function DevicePanel({ it, st, live }: { it: Item; st?: ItemState; live: boolean
           <PlayIcon size={18} weight="fill" /> Run the system
         </button>
       )}
+      {live && st?.setpoint !== undefined && <SetpointControl id={it.id} value={st.setpoint} thing={it.thing} />}
+      {live && <Maintenance id={it.id} what={['clean', 'seal']} />}
       <ReadingList rows={rows} />
+    </div>
+  )
+}
+
+const SETPOINT_UNIT: Record<string, { unit: string; step: number; min: number; max: number }> = {
+  dehumidifier: { unit: '% humidity', step: 5, min: 30, max: 90 },
+  humidifier: { unit: '% humidity', step: 5, min: 30, max: 90 },
+  heater: { unit: '°C', step: 1, min: 5, max: 35 },
+  'ac-unit': { unit: '°C', step: 1, min: 10, max: 35 },
+}
+
+/** room appliances run themselves toward a target: nudge it */
+function SetpointControl({ id, value, thing }: { id: string; value: number; thing: string }) {
+  const poke = useSim((s) => s.poke)
+  const u = SETPOINT_UNIT[thing] ?? { unit: '', step: 1, min: 0, max: 100 }
+  const set = (v: number) => poke(id, { setpoint: Math.min(u.max, Math.max(u.min, v)) })
+  return (
+    <div className="flex max-w-xl items-center justify-between rounded-2xl bg-white/10 p-4">
+      <div>
+        <div className="text-xs font-semibold tracking-wide uppercase opacity-70">Target</div>
+        <div className="font-mono text-3xl font-bold tabular-nums">
+          {value}
+          <span className="ml-1 text-sm font-normal opacity-70">{u.unit}</span>
+        </div>
+      </div>
+      <div className="flex gap-2">
+        <button type="button" aria-label="Lower the target" className={btn} onClick={() => set(value - u.step)}>
+          −
+        </button>
+        <button type="button" aria-label="Raise the target" className={btn} onClick={() => set(value + u.step)}>
+          +
+        </button>
+      </div>
+    </div>
+  )
+}
+
+const FIXES = {
+  clean: { label: 'Clean out the jam or clog', hint: 'Frees a blocked pump, filter or drip line.' },
+  seal: { label: 'Seal a leak', hint: 'Tape or re-seat a fitting that is dripping.' },
+  calibrate: { label: 'Calibrate the probe', hint: 'Fixes a probe that has drifted. Needs the buffer solution.' },
+} as const
+
+/** the hands-on repairs: harmless when nothing is wrong */
+function Maintenance({ id, what }: { id: string; what: (keyof typeof FIXES)[] }) {
+  const poke = useSim((s) => s.poke)
+  const say = useGarden((s) => s.say)
+  return (
+    <div className="flex max-w-xl flex-col gap-2">
+      <div className="text-xs font-semibold tracking-wide uppercase opacity-70">Maintenance</div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {what.map((k) => (
+          <button
+            key={k}
+            type="button"
+            title={FIXES[k].hint}
+            data-testid={`fix-${k}`}
+            className={btn}
+            onClick={() => {
+              poke(id, { [k]: true })
+              say(`${FIXES[k].label}: done`)
+            }}
+          >
+            {FIXES[k].label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** a plant, the way a grower meets it: what it looks like, how good the crop would be, and what you can do about it */
+function PlantPanel({ it, st, live }: { it: Item; st?: ItemState; live: boolean }) {
+  const poke = useSim((s) => s.poke)
+  const say = useGarden((s) => s.say)
+  const [cause, setCause] = useState(false)
+  const signs = [...(st?.signs ?? [])].sort((a, b) => b.sev - a.sev)
+  const q = st?.quality
+  return (
+    <div className="grid min-h-0 flex-1 gap-6 overflow-auto p-6 md:grid-cols-2">
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center gap-4 rounded-2xl bg-white/10 p-4">
+          <div className="grid h-16 w-16 place-items-center rounded-full border-4 border-white/30 font-display text-3xl font-extrabold">{q ? q.grade : '–'}</div>
+          <div>
+            <div className="text-lg font-extrabold">{st?.stage ?? 'Not running yet'}</div>
+            <div className="text-xs opacity-70">{q ? `Crop quality if picked now: ${Math.round(q.score * 100)} %` : 'Run the system to watch it grow.'}</div>
+          </div>
+        </div>
+        {/* the engine's own verdict is the answer key: it stays behind the training-aid switch */}
+        <ReadingList rows={readingsFor(it, st).filter((r) => cause || r.label !== 'Problem')} />
+        {cause && q?.notes.map((n) => (
+          <div key={n} className="rounded-xl bg-[#FFB347]/20 px-3 py-2 text-sm text-[#FFB347]">
+            {n}
+          </div>
+        ))}
+        {!live && <RunButton />}
+      </div>
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center justify-between">
+          <div className="text-xs font-semibold tracking-wide uppercase opacity-70">What you see</div>
+          <label className="flex items-center gap-1.5 text-xs opacity-80">
+            <input type="checkbox" checked={cause} onChange={(e) => setCause(e.target.checked)} className="accent-leaf" /> Show the cause (training aid)
+          </label>
+        </div>
+        {signs.length === 0 ? (
+          <div className="rounded-2xl bg-white/10 p-4 text-sm opacity-80">{live ? 'Nothing wrong that you can see.' : 'Nothing to look at until it runs.'}</div>
+        ) : (
+          signs.map((sg) => (
+            <div key={sg.id} className="rounded-2xl bg-white/10 p-3" data-testid="plant-sign">
+              <div className="flex items-center justify-between gap-2">
+                <b className="text-sm">{sg.label}</b>
+                <span className="font-mono text-[11px] opacity-60">{sg.part}</span>
+              </div>
+              <div className="mt-1 h-1.5 rounded-full bg-black/40">
+                <div className="h-full rounded-full" style={{ width: `${Math.round(sg.sev * 100)}%`, background: sg.tint ?? '#FFB347' }} />
+              </div>
+              <p className="mt-1.5 text-sm opacity-90">{sg.text}</p>
+              {cause && <p className="mt-1 text-xs text-[#7CFFB2]">Cause: {sg.cause}</p>}
+            </div>
+          ))
+        )}
+        {live && (
+          <>
+            <div className="mt-2 text-xs font-semibold tracking-wide uppercase opacity-70">Treat it</div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {TREATMENTS.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  title={t.hint}
+                  className={`${btn} flex-col !items-start`}
+                  onClick={() => {
+                    poke(it.id, { treat: t.id })
+                    say(`${t.name}: applied`)
+                  }}
+                >
+                  <span>{t.name}</span>
+                  <span className="text-[11px] font-normal opacity-60">{t.hint}</span>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
     </div>
   )
 }
@@ -296,7 +443,9 @@ export function CloseUp() {
         <h2 className="font-display text-xl font-extrabold">{labelFor(item)}</h2>
         <span className="font-mono text-xs opacity-50">Esc to leave</span>
       </div>
-      {item.thing === 'seed-tray' ? (
+      {item.thing === 'plant' ? (
+        <PlantPanel it={item} st={st} live={live} />
+      ) : item.thing === 'seed-tray' ? (
         <TrayPanel it={item} st={st} live={live} />
       ) : kind === 'reservoir' ? (
         <ReservoirPanel it={item} st={st} live={live} />
@@ -307,6 +456,7 @@ export function CloseUp() {
       ) : (
         <div className="p-6">
           <ReadingList rows={readingsFor(item, st)} />
+          {live && getSmart(item.thing)?.role === 'sensor' && <Maintenance id={item.id} what={['calibrate']} />}
           {!st && (
             <div className="flex flex-col items-start gap-3">
               <p className="text-sm opacity-60">Run the system to see live numbers for this part.</p>
