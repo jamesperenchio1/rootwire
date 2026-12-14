@@ -26,7 +26,7 @@ import { useBuilder } from '@/lib/builder'
 import { useGarden } from '@/lib/store'
 import { setBlueprint } from '@/lib/blueprint'
 import { HydroPreview3D } from './HydroPreview3D'
-import { fmtLen, useUnits } from '@/lib/units'
+import { fmtLen, fmtVol, useUnits } from '@/lib/units'
 
 const DIFFICULTY = ['', 'Easy', 'Easy-ish', 'Involved', 'Advanced', 'Expert']
 const FAMILY_ORDER = ['substrate', 'hydroponic', 'aeroponic', 'aquaponic', 'soil'] as const
@@ -46,6 +46,7 @@ export function NumberField({
   max,
   step,
   unit,
+  format,
   hint,
   onChange,
 }: {
@@ -56,6 +57,8 @@ export function NumberField({
   max: number
   step: number
   unit?: string
+  /** how to show the value (units switch); wins over `unit` */
+  format?: (v: number) => string
   hint?: string
   onChange: (v: number) => void
 }) {
@@ -70,9 +73,9 @@ export function NumberField({
           <button type="button" aria-label={`Less ${label}`} onClick={() => set(value - step)} className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-ink bg-paper active:bg-sprout/60 md:h-7 md:w-7">
             <MinusIcon size={12} weight="bold" />
           </button>
-          <output htmlFor={id} className="w-16 text-center font-mono text-xs font-semibold tabular-nums">
-            {value}
-            {unit ? ` ${unit}` : ''}
+          <output htmlFor={id} className="min-w-16 text-center font-mono text-xs font-semibold tabular-nums">
+            {format ? format(value) : value}
+            {!format && unit ? ` ${unit}` : ''}
           </output>
           <button type="button" aria-label={`More ${label}`} onClick={() => set(value + step)} className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-ink bg-paper active:bg-sprout/60 md:h-7 md:w-7">
             <PlusIcon size={12} weight="bold" />
@@ -188,7 +191,7 @@ function Preview({ config }: { config: HydroConfig }) {
             <line x1={p.x - widest.w / 2} y1={y - 0.05} x2={p.x - widest.w / 2} y2={y + 0.05} stroke="var(--color-ink)" strokeWidth={0.01} />
             <line x1={p.x + widest.w / 2} y1={y - 0.05} x2={p.x + widest.w / 2} y2={y + 0.05} stroke="var(--color-ink)" strokeWidth={0.01} />
             <text x={p.x} y={y + 0.17} textAnchor="middle" fontSize={0.11} fill="var(--color-ink)">
-              {widest.w.toFixed(2)} m
+              {fmtLen(widest.w, undefined, 2)}
             </text>
           </g>
         )
@@ -338,9 +341,9 @@ export function HydroPanel({ onClose, method: startMethod }: { onClose: () => vo
         <div className="flex flex-wrap gap-1 font-mono text-[10px] opacity-70">
           <span>{plan.pipes.length} pipe runs</span>
           <span>·</span>
-          <span>{config.lengthM} m runs</span>
+          <span>{fmtLen(config.lengthM)} runs</span>
           <span>·</span>
-          <span>{config.spacingM} m apart</span>
+          <span>{fmtLen(config.spacingM)} apart</span>
           {config.flowLph > 0 && (
             <>
               <span>·</span>
@@ -355,8 +358,8 @@ export function HydroPanel({ onClose, method: startMethod }: { onClose: () => vo
         <div className="flex flex-col gap-1.5">
           {shown.has('sites') && <NumberField id="hydro-sites" label={`${system?.site ? cap(system.site) : 'Site'} count`} value={config.sites} min={1} max={120} step={1} onChange={(v) => patch({ sites: v })} hint={`Room for ${fit.sites} at this length and spacing`} />}
           {shown.has('rows') && <NumberField id="hydro-rows" label="Rows / tiers" value={config.rows} min={1} max={8} step={1} onChange={(v) => patch({ rows: v })} />}
-          {shown.has('lengthM') && <NumberField id="hydro-length" label="Run length" value={config.lengthM} min={0.3} max={10} step={0.1} unit="m" onChange={(v) => patch({ lengthM: v })} />}
-          {shown.has('spacingM') && <NumberField id="hydro-spacing" label="Site spacing" value={config.spacingM} min={0.05} max={1.5} step={0.05} unit="m" onChange={(v) => patch({ spacingM: v })} />}
+          {shown.has('lengthM') && <NumberField id="hydro-length" label="Run length" value={config.lengthM} min={0.3} max={10} step={0.1} format={(v) => fmtLen(v)} onChange={(v) => patch({ lengthM: v })} />}
+          {shown.has('spacingM') && <NumberField id="hydro-spacing" label="Site spacing" value={config.spacingM} min={0.05} max={1.5} step={0.05} format={(v) => fmtLen(v)} onChange={(v) => patch({ spacingM: v })} />}
           {shown.has('pipeMm') && (
             <SelectField id="hydro-pipe" label="Feed pipe" value={config.pipeMm} onChange={(v) => patch({ pipeMm: Number(v) })} options={PIPE_MM.map((mm) => ({ value: mm, label: `${mm} mm pipe` }))} />
           )}
@@ -372,7 +375,7 @@ export function HydroPanel({ onClose, method: startMethod }: { onClose: () => vo
               options={[{ value: 0, label: 'No pump' }, ...PUMP_MODELS.map((p) => ({ value: p.maxFlowLph, label: `${p.maxFlowLph} L/h · ${p.maxHeadM} m` }))]}
             />
           )}
-          {shown.has('reservoirL') && <NumberField id="hydro-reservoir" label={system?.tank === 'fish-tank' ? 'Fish tank' : 'Reservoir'} value={config.reservoirL} min={0} max={2000} step={10} unit="L" onChange={(v) => patch({ reservoirL: v })} />}
+          {shown.has('reservoirL') && <NumberField id="hydro-reservoir" label={system?.tank === 'fish-tank' ? 'Fish tank' : 'Reservoir'} value={config.reservoirL} min={0} max={2000} step={10} format={(v) => fmtVol(v, undefined, 0)} onChange={(v) => patch({ reservoirL: v })} />}
           {shown.has('medium') && (
             <SelectField
               id="hydro-medium"

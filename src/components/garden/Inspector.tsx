@@ -38,6 +38,7 @@ import { overlapping } from '@/lib/placement'
 import { fmtGrams, pickPlant, waterPlan } from '@/lib/schedule'
 import { useSim } from '@/lib/sim'
 import { useGarden } from '@/lib/store'
+import { fmtLen, fmtVol, useUnits } from '@/lib/units'
 import { benchBoardFor } from '@/lib/wiring/circuit'
 import { useClimate } from '@/lib/useClimate'
 import { useWalk } from '@/lib/walk'
@@ -198,6 +199,7 @@ function boardOf(g: { items: { id: string; thing: string; label?: string }[]; wi
 }
 
 export function Inspector({ onInfo }: { onInfo: (id: string) => void }) {
+  useUnits((u) => u.system)
   const g = useGarden((s) => s.garden)
   const id = useGarden((s) => s.selected)
   const edit = useGarden((s) => s.edit)
@@ -389,8 +391,8 @@ export function Inspector({ onInfo }: { onInfo: (id: string) => void }) {
           aria-label="Name"
         />
         <div className="font-mono text-xs opacity-60">
-          {t.round ? `${Math.round(sz.w * 100)} cm across` : `${sz.w.toFixed(2)} × ${sz.d.toFixed(2)} m`}
-          {t.capacityL ? ` · ${tankLitres(it)} L` : ''}
+          {t.round ? `${fmtLen(sz.w, undefined, 2)} across` : `${fmtLen(sz.w, undefined, 2)} × ${fmtLen(sz.d, undefined, 2)}`}
+          {t.capacityL ? ` · ${fmtVol(tankLitres(it), undefined, 0)}` : ''}
           {kids.length ? ` · ${kids.length} plant${kids.length > 1 ? 's' : ''}` : ''}
         </div>
       </div>
@@ -412,7 +414,7 @@ export function Inspector({ onInfo }: { onInfo: (id: string) => void }) {
           {(['w', 'd'] as const).map((k) => (
             <label key={k} className="flex flex-col text-sm">
               <span className="font-semibold">
-                {k === 'w' ? 'Length' : 'Width'} {sz[k].toFixed(2)} m
+                {k === 'w' ? 'Length' : 'Width'} {fmtLen(sz[k], undefined, 2)}
               </span>
               <input type="range" min={k === 'd' && t.id === 'nft-channel' ? 0.1 : 0.3} max={maxSize} step={0.05} value={sz[k]} onChange={(e) => resize(k, Number(e.target.value))} className="accent-leaf" />
             </label>
@@ -459,8 +461,8 @@ export function Inspector({ onInfo }: { onInfo: (id: string) => void }) {
           )}
           {plan && (
             <div className="text-xs opacity-80">
-              Uses about <b>{plan.dailyL} L</b> a day · holds {plan.capacityL} L of water in the soil
-              {plan.events[0] ? ` · next watering ${new Date(`${plan.events[0].date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long' })}, ${Math.round(plan.events[0].litres * 10) / 10} L` : ''}
+              Uses about <b>{fmtVol(plan.dailyL)}</b> a day · holds {fmtVol(plan.capacityL)} of water in the soil
+              {plan.events[0] ? ` · next watering ${new Date(`${plan.events[0].date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long' })}, ${fmtVol(plan.events[0].litres)}` : ''}
             </div>
           )}
           {/* a hydro container is not soil: its water is the system's job, not a drip line's */}
@@ -770,7 +772,7 @@ function IrrigationPreview({ layout }: { layout: IrrigationLayout }) {
   const d = layout.widthM + pad * 2
   const dot = Math.max(0.012, Math.min(0.032, layout.lengthM / 90))
   const stroke = Math.max(0.01, Math.min(0.03, layout.lengthM / 90))
-  const label = `${layout.lengthM.toFixed(2)} × ${layout.widthM.toFixed(2)} m`
+  const label = `${fmtLen(layout.lengthM, undefined, 2)} × ${fmtLen(layout.widthM, undefined, 2)}`
   return (
     <svg
       viewBox={`${-w / 2} ${-d / 2} ${w} ${d}`}
