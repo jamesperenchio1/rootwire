@@ -9,7 +9,8 @@ import { useSim } from '@/lib/sim'
 import { useGarden } from '@/lib/store'
 import { type BottleId, toolOf, useTools } from '@/lib/tools'
 import { labelFor, readingsFor } from '@/lib/walk'
-import type { Item } from '@/model/garden'
+import { getPlant } from '@/catalog'
+import type { Garden, Item } from '@/model/garden'
 import { ControllerPanel } from './ControllerPanel'
 
 /** where a healthy reading sits, for the colour of each gauge */
@@ -20,8 +21,25 @@ const BANDS = {
   tempC: { min: 5, max: 35, lo: 18, hi: 22, label: 'Water temp', unit: '°C' },
 } as const
 
-function Gauge({ k, value, note, onDip, dipLabel }: { k: keyof typeof BANDS; value?: number; note?: string; onDip?: () => void; dipLabel?: string }) {
-  const b = BANDS[k]
+type Band = { lo: number; hi: number }
+
+/** what the crops fed by this reservoir want: the overlap of their ranges (or the widest, when they disagree) */
+export function cropBands(g: Garden | undefined, it: Item): { ph?: Band; ec?: Band; crops: string[] } {
+  if (!g) return { crops: [] }
+  // a bucket or tower feeds only the plants in it; a tank feeds every hydro container in the garden
+  const own = it.thing === 'dwc-bucket' || it.thing === 'tower'
+  const plants = g.items.flatMap((i) => (i.thing === 'plant' && i.plantId && (!own || i.parent === it.id) ? [getPlant(i.plantId)] : [])).filter((p): p is NonNullable<typeof p> => !!p)
+  const merge = (rs: [number, number][]): Band | undefined => {
+    if (!rs.length) return undefined
+    const lo = Math.max(...rs.map((r) => r[0]))
+    const hi = Math.min(...rs.map((r) => r[1]))
+    return lo <= hi ? { lo, hi } : { lo: Math.min(...rs.map((r) => r[0])), hi: Math.max(...rs.map((r) => r[1])) }
+  }
+  return { ph: merge(plants.map((p) => p.ph)), ec: merge(plants.map((p) => p.ec)), crops: [...new Set(plants.map((p) => p.common))] }
+}
+
+function Gauge({ k, value, note, onDip, dipLabel, band }: { k: keyof typeof BANDS; value?: number; note?: string; onDip?: () => void; dipLabel?: string; band?: Band }) {
+  const b = band ? { ...BANDS[k], lo: band.lo, hi: band.hi } : BANDS[k]
   const pct = (v: number) => `${Math.max(0, Math.min(100, ((v - b.min) / (b.max - b.min)) * 100))}%`
   const ok = value !== undefined && value >= b.lo && value <= b.hi
   return (
@@ -95,6 +113,8 @@ function ReservoirPanel({ it, st, live }: { it: Item; st?: ItemState; live: bool
   const pour = useTools((s) => s.pour)
   const say = useTools((s) => s.say)
   const cap = st?.volumeL !== undefined && st.level ? st.volumeL / st.level : undefined
+  const garden = useGarden((s) => s.garden)
+  const want = cropBands(garden, it)
   // a probe left in the water reads all the time; otherwise you dip a meter and get the number from that moment
   const probes = new Set((items ?? []).filter((i) => i.parent === it.id).map((i) => i.thing))
   const dip = (k: keyof typeof METER_FOR) => {
@@ -122,9 +142,10 @@ function ReservoirPanel({ it, st, live }: { it: Item; st?: ItemState; live: bool
         <TankArt level={st?.level ?? 0} ph={undefined} ec={st?.ec} />
       </div>
       <div className="flex flex-col gap-4">
+        {want.crops.length > 0 && <div className="text-xs opacity-60">Green bands are what {want.crops.slice(0, 4).join(', ')}{want.crops.length > 4 ? ' and more' : ''} want.</div>}
         <div className="grid grid-cols-2 gap-3">
-          <Gauge k="ph" {...shown('ph')} />
-          <Gauge k="ec" {...shown('ec')} />
+          <Gauge k="ph" band={want.ph} {...shown('ph')} />
+          <Gauge k="ec" band={want.ec} {...shown('ec')} />
           <Gauge k="doMgL" {...shown('doMgL')} />
           <Gauge k="tempC" {...shown('tempC')} />
         </div>
@@ -195,6 +216,41 @@ function DevicePanel({ it, st, live }: { it: Item; st?: ItemState; live: boolean
   )
 }
 
+function TrayPanel({ it, st, live }: { it: Item; st?: ItemState; live: boolean }) {
+  const poke = useSim((s) => s.poke)
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-6">
+      <div className="max-w-xl rounded-2xl bg-white/10 p-5">
+        <div className="text-2xl font-extrabold">Humid dome: {st?.dome ? 'on' : 'off'}</div>
+        <p className="mt-1 text-sm opacity-70">Under the dome the air stays near 88 % humidity and still, which seeds and cuttings need. Left on in strong light it overheats, and once seedlings are up it invites damping-off, so take it off then.</p>
+        {live ? (
+          <div className="mt-3 flex gap-2">
+            <button type="button" className={btn} onClick={() => poke(it.id, { dome: true })}>
+              Dome on
+            </button>
+            <button type="button" className={btn} onClick={() => poke(it.id, { dome: false })}>
+              Dome off
+            </button>
+          </div>
+        ) : (
+          <div className="mt-3">
+            <RunButton />
+          </div>
+        )}
+      </div>
+      <ReadingList rows={readingsFor(it, st)} />
+    </div>
+  )
+}
+
+function RunButton() {
+  return (
+    <button type="button" className={`${btn} bg-[#7CFFB2] text-black hover:bg-[#7CFFB2]`} onClick={() => startSim()}>
+      <PlayIcon size={18} weight="fill" /> Run the system
+    </button>
+  )
+}
+
 function ReadingList({ rows }: { rows: { label: string; value: string }[] }) {
   if (!rows.length) return null
   return (
@@ -240,7 +296,9 @@ export function CloseUp() {
         <h2 className="font-display text-xl font-extrabold">{labelFor(item)}</h2>
         <span className="font-mono text-xs opacity-50">Esc to leave</span>
       </div>
-      {kind === 'reservoir' ? (
+      {item.thing === 'seed-tray' ? (
+        <TrayPanel it={item} st={st} live={live} />
+      ) : kind === 'reservoir' ? (
         <ReservoirPanel it={item} st={st} live={live} />
       ) : kind === 'controller' ? (
         <ControllerPanel it={item} live={live} />

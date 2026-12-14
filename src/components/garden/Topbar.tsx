@@ -30,11 +30,71 @@ import { useExportUi } from '@/lib/exportUi'
 import { downloadBlob, gardenFileBlob, gardenFileName, readGardenFile } from '@/lib/gardenFile'
 import { titled } from '@/lib/input/keymap'
 import { useUi } from '@/lib/input/ui'
+import { CITIES } from '@/engine/cities'
+import { WATERS } from '@/engine/hydro/products'
+import { reloadSim, useLive, usePlay } from '@/lib/play'
 import { useGarden } from '@/lib/store'
 import { useWalk } from '@/lib/walk'
 import { KIND_INFO } from '@/model/garden'
 import { PlaceSearch } from './Onboarding'
 import { SyncButton } from './SyncPanel'
+
+/** the knobs of the simulated world: climate, how often things break, what comes out of the tap */
+function SimSettings() {
+  const cityId = usePlay((s) => s.cityId)
+  const faultRate = usePlay((s) => s.faultRate)
+  const tapWater = usePlay((s) => s.tapWater)
+  const live = useLive()
+  // the world reads these when it is built, so a running one is rebuilt (it carries on from the same moment)
+  const apply = (fn: () => void) => {
+    fn()
+    if (live) setTimeout(reloadSim, 0)
+  }
+  const field = 'rounded-lg border-2 border-ink bg-white px-2 py-1'
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border-2 border-ink bg-white/60 p-2" data-testid="sim-settings">
+      <span className="font-semibold">Simulated world</span>
+      <label className="flex flex-col gap-0.5">
+        <span className="text-xs">Climate{cityId ? " (the typical weather there)" : ""}</span>
+        <select value={cityId ?? ''} onChange={(e) =>
+            apply(() => {
+              // a city means its typical climate; no city means the live weather where the garden is
+              usePlay.getState().setCity(e.target.value || undefined)
+              usePlay.getState().setRealWeather(!e.target.value)
+            })
+          } className={field} aria-label="Climate">
+          <option value="">Live weather where the garden is</option>
+          {CITIES.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}, {c.country}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="flex flex-col gap-0.5">
+        <span className="text-xs">Things break by themselves</span>
+        <div className="flex gap-1" role="group" aria-label="Failure rate">
+          {([['Never', 0], ['Realistic', 1], ['Bad year', 3]] as const).map(([label, v]) => (
+            <button key={label} type="button" aria-pressed={faultRate === v} onClick={() => apply(() => usePlay.getState().setFaultRate(v))} className={`flex-1 rounded-full border-2 border-ink px-2 py-0.5 text-[11px] font-semibold ${faultRate === v ? 'bg-leaf text-paper' : 'bg-white'}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <label className="flex flex-col gap-0.5">
+        <span className="text-xs">Tap water</span>
+        <select value={tapWater} onChange={(e) => apply(() => usePlay.getState().setTapWater(e.target.value))} className={field} aria-label="Tap water">
+          {WATERS.map((w) => (
+            <option key={w.id} value={w.id}>
+              {w.name}
+            </option>
+          ))}
+        </select>
+        <span className="text-[11px] leading-snug opacity-60">{WATERS.find((w) => w.id === tapWater)?.note}</span>
+      </label>
+    </div>
+  )
+}
 
 function Settings() {
   const g = useGarden((s) => s.garden)
@@ -68,15 +128,7 @@ function Settings() {
               <input type="range" min={1} max={max} step={max > 50 ? 1 : 0.5} value={g.size[k]} onChange={(e) => edit((d) => void (d.size[k] = Number(e.target.value)))} className="accent-leaf" />
             </label>
           ))}
-          <label className="flex flex-col gap-1">
-            <span className="font-semibold">Garden soil</span>
-            <select value={g.soil} onChange={(e) => edit((d) => void (d.soil = e.target.value as typeof d.soil))} className="rounded-lg border-2 border-ink bg-white px-2 py-1">
-              <option value="sandy">Sandy (drains fast)</option>
-              <option value="loam">Loam (crumbly, ideal)</option>
-              <option value="clay">Clay (sticky, holds water)</option>
-              <option value="potting-mix">Potting mix</option>
-            </select>
-          </label>
+          <SimSettings />
           <div className="flex flex-col gap-1">
             <span className="font-semibold">Graphics</span>
             <div className="flex gap-1">

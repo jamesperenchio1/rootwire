@@ -190,7 +190,7 @@ function ThingsPanel({ group }: { group: ThingGroup }) {
           </button>
         )}
         {things
-          .filter((t) => t.group === group)
+          .filter((t) => t.group === group || (group === 'hydro' && t.id === 'seed-tray'))
           .map((t) => {
             const on = placing?.kind === 'thing' && placing.id === t.id
             return (
