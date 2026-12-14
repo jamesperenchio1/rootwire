@@ -68,6 +68,7 @@ const GROUPS: { id: string; title: string; hint: string }[] = [
   { id: 'lights', title: 'Lights', hint: 'Grow lights and their drivers.' },
   { id: 'power', title: 'Power and wiring', hint: 'Supplies, relays, drivers, fuses, resistors.' },
   { id: 'structure', title: 'Beds, pots and structure', hint: 'What holds the soil and the water.' },
+  { id: 'supplies', title: 'Nutrients, media and testing', hint: 'The consumables and meters a hydroponic build needs from day one.' },
   { id: 'plants', title: 'Plants and seeds', hint: 'What is planted, by name.' },
 ]
 
@@ -141,6 +142,7 @@ export function bomFor(g: Garden): Bom {
     if (!thing || DECOR.has(it.thing)) continue
     add('structure', `thing:${it.thing}`, { name: thing.name, thumb: thing.id, qty: 1 })
   }
+  addHydroSupplies(g, add, plantCount)
   for (const [id, p] of plants) add('plants', `plant:${id}`, { name: p.name, note: `${p.n} in the beds`, qty: 1 })
 
   const groups: BomGroup[] = []
@@ -180,6 +182,24 @@ export function bomFor(g: Garden): Bom {
 
   const count = groups.reduce((n, grp) => n + grp.rows.reduce((m, r) => m + r.qty, 0), 0) + pipes.length + fittings.length
   return { groups, pipes, fittings, count, plantCount }
+}
+
+/** the things every hydroponic build needs besides hardware: nutrients, pH adjusters, meters, net pots */
+function addHydroSupplies(g: Garden, add: (group: string, key: string, row: Acc) => void, plantCount: number) {
+  const hydro = new Set(g.items.filter((i) => getThing(i.thing)?.group === 'hydro').map((i) => i.id))
+  if (!hydro.size) return
+  const sites = g.items.filter((i) => i.thing === 'plant' && i.parent && hydro.has(i.parent)).length || plantCount
+  const litres = g.items.reduce((n, i) => (hydro.has(i.id) ? n + (getThing(i.thing)?.capacityL ?? 0) : n), 0)
+  const row = (key: string, name: string, qty: number, note?: string, spec?: string) => add('supplies', key, { name, qty, note, spec })
+  row('nutrient-a', 'Nutrient Part A (calcium, nitrogen)', 1, litres ? `about 2 ml per litre, ${Math.round(litres)} L of buckets to fill` : 'about 2 ml per litre')
+  row('nutrient-b', 'Nutrient Part B (phosphorus, potassium, micros)', 1, 'match Part A; use the bloom version for fruiting crops')
+  row('calmag', 'Cal-Mag supplement', 1, 'needed with RO or soft water')
+  row('ph-down', 'pH Down', 1)
+  row('ph-up', 'pH Up', 1)
+  row('ph-meter', 'pH meter (calibrated, with buffer solutions)', 1, 'check weekly', 'pH 4.0 and 7.0 buffers')
+  row('ec-meter', 'EC / TDS meter', 1, undefined, 'mS/cm')
+  if (sites) row('net-pots', 'Net pots', sites, 'one per plant site')
+  row('media', 'Growing media (clay pebbles, rockwool or coco)', 1, 'for seedlings and net pots')
 }
 
 function plantName(id: string | undefined): string {

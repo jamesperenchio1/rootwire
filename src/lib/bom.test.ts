@@ -102,3 +102,11 @@ describe('shopping list', () => {
     expect(bom.groups.some((grp) => grp.id === 'boards')).toBe(false)
   })
 })
+
+describe('hydro supplies', () => {
+  it('lists nutrients, meters and net pots for a hydroponic build', () => {
+    const b = bomFor(templateGarden('greenhouse' as never))
+    const sup = b.groups.find((x) => x.id === 'supplies')
+    expect(sup?.rows.map((r) => r.key)).toEqual(expect.arrayContaining(['nutrient-a', 'ph-meter', 'ec-meter', 'net-pots']))
+  })
+})
