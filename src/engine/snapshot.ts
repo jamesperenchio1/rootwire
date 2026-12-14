@@ -22,7 +22,7 @@ const reportOf = (c: Chem | undefined): WaterReport | undefined =>
       }
     : undefined
 
-/** a stable 0..1 from an id */
+/** how good the crop would be if picked now */
 function qualityOf(p: PlantState): NonNullable<ItemState['quality']> {
   const dmg = qualityDamage(p.ail ?? {})
   const score = r2(Math.max(0, Math.min(1, (0.55 + 0.45 * Math.min(1, p.vig ?? 1)) * (1 - dmg))))
@@ -32,6 +32,7 @@ function qualityOf(p: PlantState): NonNullable<ItemState['quality']> {
   return { score, grade: score > 0.85 ? 'A' : score > 0.65 ? 'B' : score > 0.4 ? 'C' : 'cull', notes }
 }
 
+/** a stable 0..1 from an id */
 function jitter(id: string): number {
   let h = 2166136261
   for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619)

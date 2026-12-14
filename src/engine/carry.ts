@@ -21,6 +21,7 @@ export function carryState(prev: World, next: World): void {
     c.tempC = o.tempC
     c.doMgL = o.doMgL
     if (o.chem && c.chem) c.chem = cloneChem(o.chem)
+    if (o.dome !== undefined && c.dome !== undefined) c.dome = o.dome
     c.sinceFlowS = o.sinceFlowS
     c.puddleL = o.puddleL
     c.dliToday = o.dliToday
@@ -68,6 +69,8 @@ export function carryState(prev: World, next: World): void {
     ps.ail = from.ail ? { ...from.ail } : undefined
     ps.shield = from.shield ? { ...from.shield } : undefined
     ps.vig = from.vig
+    ps.rooting = from.rooting
+    ps.dryS = from.dryS
     ps.harvestAnnounced = from.harvestAnnounced
   }
 

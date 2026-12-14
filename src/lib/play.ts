@@ -29,7 +29,7 @@ interface PlayUi {
   /** the water from the tap: see WATERS in engine/hydro/products.ts */
   tapWater: string
   setTapWater: (id: string) => void
-  /** simulate a city's climate (undefined = where the garden is) and whether to use real forecast/history there */
+  /** simulate a city's climate (undefined = where the garden is) ; with real weather on, the garden's own real weather is used and the city is ignored */
   cityId?: string
   realWeather: boolean
   setCity: (id: string | undefined) => void

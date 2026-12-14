@@ -4,9 +4,10 @@ import { poke } from '../control'
 import { step } from '../step'
 import { START, DAY, fixedWeather, plant } from '../testkit'
 import { makeSnapshot } from '../snapshot'
-const snapshot = (w: World) => makeSnapshot(w, { speed: 1, running: true, sinceSeq: 0 })
 import type { World } from '../types'
 import { createWorld } from '../world'
+
+const snapshot = (w: World) => makeSnapshot(w, { speed: 1, running: true, sinceSeq: 0 })
 
 const run = (w: World, sec: number, h = 600) => {
   for (let left = sec; left > 1e-9; left -= h) step(w, Math.min(h, left))
@@ -32,7 +33,7 @@ describe('seed-to-harvest lifecycle', () => {
     const w = trayWorld({ clone: true, age: 0 })
     expect(w.plants[0]?.rooting).toBeGreaterThan(5)
     poke(w, 'tray', { moisture: 70 })
-    for (let d = 0; d < 14; d++) {
+    for (let d = 0; d < 20; d++) {
       poke(w, 'tray', { moisture: 70 })
       run(w, DAY / 1000, 900)
     }

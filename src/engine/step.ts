@@ -645,6 +645,17 @@ function frostWatch(w: World) {
   emitOnce(w, 'frost-watch', 10 * 3600, `Frost tonight (down to ${Math.round(min)}°C): ${list} are tender. Cover them or bring pots inside.`, 'warn', first?.itemId)
 }
 
+/** a plant dies of a named cause: clear what it was showing and tell the grower */
+function killPlant(w: World, ps: PlantState, c: Container, problem: string, text: string) {
+  ps.dead = true
+  ps.stage = 'dead'
+  ps.wilt = 1
+  ps.problem = problem
+  ps.harvestG = 0
+  ps.signs = undefined
+  emit(w, `${cap(who(ps))} in ${lcFirst(c.name)} ${text}`, 'bad', ps.itemId)
+}
+
 function updatePlants(w: World, dtP: number) {
   frostWatch(w)
   for (const c of w.containers) {
@@ -772,30 +783,23 @@ function updatePlants(w: World, dtP: number) {
     let rootingNow = false
     if ((ps.rooting ?? 0) > 0) {
       const damp = c.kind === 'soil' ? availFrac(c) > 0.3 : true
-      const humid = rhHere >= 70
+      // only a dome can hold the air humid; elsewhere a cutting roots slower in open air
+      const humid = rhHere >= 70 || c.dome === undefined
       if (humid && damp) {
         ps.dryS = 0
-        ps.rooting = Math.max(0, (ps.rooting ?? 0) - (dtP / 86400) * (clamp(temp - 10, 0, 14) / 14))
+        ps.rooting = Math.max(0, (ps.rooting ?? 0) - (dtP / 86400) * (clamp(temp - 10, 0, 14) / 14) * (rhHere >= 70 ? 1 : 0.5))
       } else {
         ps.dryS = (ps.dryS ?? 0) + dtP
       }
       rootingNow = (ps.rooting ?? 0) > 0
       if ((ps.dryS ?? 0) > 3 * 86400) {
-        ps.dead = true
-        ps.stage = 'dead'
-        ps.wilt = 1
-        ps.problem = 'cutting dried out'
-        emit(w, `${cap(who(ps))} in ${lcFirst(c.name)} dried out before it rooted. Cuttings need a humid dome and damp medium.`, 'bad', ps.itemId)
+        killPlant(w, ps, c, 'cutting dried out', 'dried out before it rooted. Cuttings need a humid dome and damp medium.')
         continue
       }
       if (!rootingNow) emitOnce(w, `rooted:${ps.id}`, 86400, `${cap(who(ps))} in ${lcFirst(c.name)} ${ps.count === 1 ? 'has' : 'have'} rooted. Time to harden off and pot on.`, 'good', ps.itemId)
     }
     if ((ail['damping-off'] ?? 0) > 0.85) {
-      ps.dead = true
-      ps.stage = 'dead'
-      ps.wilt = 1
-      ps.problem = 'damping off'
-      emit(w, `${cap(who(ps))} in ${lcFirst(c.name)} collapsed with damping off. Wet, cool, still air is the cause.`, 'bad', ps.itemId)
+      killPlant(w, ps, c, 'damping off', 'collapsed with damping off. Wet, cool, still air is the cause.')
       continue
     }
     const factor = Math.min(ps.stress.temp, ps.stress.water, ps.stress.root) * ps.stress.ec * ps.stress.ph * ps.stress.light * ps.stress.nut * growthFactor(ail)
