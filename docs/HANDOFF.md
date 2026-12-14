@@ -241,7 +241,7 @@ Last updated 2026-12-14 05:55Z. Everything below is merged to main (last track c
 1. Finish /simplify fixes (DONE: ToolBelt uses `isTyping`, one shared `isReservoir` in smart.ts, unused DOSE_INFO.short removed). Remaining: dedupe `say`/Reading objects in tools.ts; drop dead `focus`/`back` orbit state in walk.ts/PovRig (bigger, check with rebuild thread).
 2. More English rule phrasings (and/or conditions, "when the tank is low top up", pump on/off by name).
 3. Hotbar polish (held-item visuals in first person, tooltips).
-4. Cloud-save end to end test (see below).
+4. Cloud-save end to end test (BLOCKED on email confirmation, see below). Option: add Sign in with Google (Supabase Google provider, needs a Google OAuth client set up in the Supabase dashboard, then a button in `SyncPanel.tsx` calling `/auth/v1/authorize?provider=google`). Offered to James, not yet decided.
 5. Parts list / wiring export of a finished plan: verify once more after the rebuild thread's UI changes.
 
 ### Known issues / risks
@@ -295,3 +295,21 @@ Updated 2026-12-14. Owner thread: "Rebuild as a lean hydroponics simulator". Goa
 - Dev server: `pnpm dev --port 3300` (dies between turns; restart and poll `curl localhost:3300/garden`).
 - Browser: Playwright with `executablePath: '/opt/pw-browsers/chromium'`, args `--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader`, run with `NODE_PATH=$(pwd)/node_modules`. e2e: `CHROMIUM_PATH=/opt/pw-browsers/chromium SHOTS=/tmp/shots node e2e/onboarding.cjs` (also smart, tent). Helpers in `e2e/lib.cjs` (`openGarden`, `clickWorld`, `toScreen`); `window.__three()`, `__garden`, `__template(kind)`.
 - Push: `git fetch origin main && git merge origin/main && git push origin claude/project-thread-mkeffk:main` (James authorized merging to main).
+
+## Track: 3D visuals and spaces (thread "Make plants, water and spaces look real")
+
+### Done (all on main)
+- Plant shader (`src/components/scene/plantGeo.ts`, `addLook`): veined folded leaves, symptoms (yellowing, burn, spots, mildew, pests, purple, bolt, wilt, rot, dead), growth unfold, training (tied/scrog/low-stress/topped) and pruning. Per-instance attrs aSymA..D; sim `signs` map through `src/lib/look.ts`. Gallery: `/look?plant=<id>&only=a,b`.
+- Water: `scene/water.ts`, tank water tinted by EC/algae, flowing pipes go glassy with a water core (SimFx, Pipes).
+- Spaces: `src/lib/space.ts`, `scene/Space.tsx`, `SpaceTool.tsx`, `garden/SpacePanel.tsx`. Room/warehouse/greenhouse/outdoor, draw walls, doors, windows, roller doors. `spaceOf` is cached so legacy gardens keep stable wall ids.
+- Light map: `src/lib/lightmap.ts`, `scene/LightMap.tsx`, `garden/LightLegend.tsx`.
+- Appliance models: `scene/Appliances.tsx` (dehumidifier, humidifier, AC, heater, fan, seed tray with dome from the sim).
+
+### In progress / next, in order
+1. Visible roots in vessels. 2. NFT water film. 3. Germination and clone visuals. 4. Light map beyond 32 lamps.
+
+### Known issues
+- `e2e/kit.cjs` fails: the click lands on a kale plant standing on the bed (upstream layout), not a visuals bug.
+
+### How to test
+App on :3300, `node e2e/space.cjs`, `/look` gallery, `window.__look`, `window.__space`, `window.__three()`. Start sim at noon with `window.__startSim(1, Date.UTC(2026,5,21,10,0))`.
