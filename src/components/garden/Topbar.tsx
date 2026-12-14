@@ -36,6 +36,7 @@ import { reloadSim, useLive, usePlay } from '@/lib/play'
 import { useGarden } from '@/lib/store'
 import { fmtLen, useUnits } from '@/lib/units'
 import { UnitToggle } from './UnitToggle'
+import { useTutorial } from '@/lib/tutorial'
 import { useLightMap } from '@/lib/lightmapUi'
 import { useWalk } from '@/lib/walk'
 import { KIND_INFO } from '@/model/garden'
@@ -137,6 +138,9 @@ function Settings() {
             <UnitToggle />
           </div>
           <SimSettings />
+          <button type="button" onClick={() => useTutorial.getState().start()} className="rounded-lg border-2 border-ink bg-white px-2 py-1 text-left font-semibold" data-testid="tutorial-start">
+            Replay the quick tour
+          </button>
           <div className="flex flex-col gap-1">
             <span className="font-semibold">Graphics</span>
             <div className="flex gap-1">

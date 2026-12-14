@@ -34,6 +34,7 @@ import { getBlueprint } from '@/lib/blueprint'
 import { CloseUp } from '../closeup/CloseUp'
 import { Inspector } from './Inspector'
 import { Onboarding } from './Onboarding'
+import { Tutorial } from './Tutorial'
 import { HydroPanel } from './HydroPanel'
 import { TentPanel } from './TentPanel'
 import { useBuilder } from '@/lib/builder'
@@ -310,6 +311,7 @@ export function GardenApp() {
       <ToolBelt />
       <CloseUp />
       <BuilderHost />
+      <Tutorial />
       <Toast />
       <ThumbFactory />
       {info && <PlantCard id={info} onClose={() => setInfo(undefined)} />}
