@@ -3,6 +3,7 @@ import { Edges, RoundedBox } from '@react-three/drei'
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { usePbr } from './materials'
+import { AcUnit, CircFan, Dehumidifier, Heater, Humidifier, SeedTray } from './Appliances'
 
 const D = THREE.DoubleSide
 
@@ -582,7 +583,7 @@ function Tower({ w, h }: { w: number; h: number }) {
 /** Renders a catalog thing at the origin, sitting on y=0 */
 /** `see`: show the inside of a tank or bucket (it holds smart parts and is selected) */
 /** `live`: the simulation draws the water inside (the fixed blue block is left out) */
-export function ThingModel({ thing, w, d, h, look, see, live }: { thing: string; w: number; d: number; h: number; look?: string; see?: boolean; live?: boolean }) {
+export function ThingModel({ thing, w, d, h, look, see, live, id }: { id?: string; thing: string; w: number; d: number; h: number; look?: string; see?: boolean; live?: boolean }) {
   switch (thing) {
     case 'pot-s':
     case 'pot-m':
@@ -626,6 +627,18 @@ export function ThingModel({ thing, w, d, h, look, see, live }: { thing: string;
       return <Fence w={w} h={h} look={look} />
     case 'bench':
       return <Bench w={w} d={d} h={h} look={look} />
+    case 'dehumidifier':
+      return <Dehumidifier w={w} d={d} h={h} />
+    case 'humidifier':
+      return <Humidifier w={w} h={h} />
+    case 'ac-unit':
+      return <AcUnit w={w} d={d} h={h} />
+    case 'heater':
+      return <Heater w={w} d={d} h={h} />
+    case 'circ-fan':
+      return <CircFan w={w} h={h} />
+    case 'seed-tray':
+      return <SeedTray id={id} w={w} d={d} h={h} />
   }
   return (
     <mesh position={[0, h / 2, 0]}>

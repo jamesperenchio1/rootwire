@@ -159,7 +159,7 @@ function ItemNodeBody({ it, g, hidden, children }: { it: Item; g: Garden; hidden
       ) : smart ? (
         <SmartBody it={it} g={g} see={see} />
       ) : (
-        <ThingModel thing={it.thing} w={sz.w} d={sz.d} h={sz.h} look={it.look} see={see} live={live} />
+        <ThingModel id={it.id} thing={it.thing} w={sz.w} d={sz.d} h={sz.h} look={it.look} see={see} live={live} />
       )}
       {live && !smart && it.thing !== 'plant' && <ThingFx it={it} w={sz.w} d={sz.d} h={sz.h} />}
       {smartKids.map((c) => (
