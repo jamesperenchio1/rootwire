@@ -5,6 +5,7 @@
  * Keys while walking: 1-9 and 0 pick a tool, [ and ] cycle, F or a click uses it on what the crosshair is on,
  * X puts down what you are holding, Tab opens the inventory. All of it is also clickable, nothing needs a keyboard.
  */
+import { isTyping } from '@/components/input/Keys'
 import { BackpackIcon, DropIcon, EyedropperIcon, FlaskIcon, GaugeIcon, HandIcon, LinkIcon, ScissorsIcon, ShovelIcon, SunIcon, ThermometerIcon, TestTubeIcon, WindIcon, XIcon, CopyIcon } from '@phosphor-icons/react'
 import { useEffect } from 'react'
 import { BOTTLE_FULL, type BottleId, type MeterId, POURS, TOOLS, type ToolDef, type ToolId, toolOf, useTools } from '@/lib/tools'
@@ -47,9 +48,8 @@ export function aimedItem(): string | undefined {
 function useBeltKeys(active: boolean) {
   useEffect(() => {
     if (!active) return
-    const typing = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"], [data-keys="own"]')
     const down = (e: KeyboardEvent) => {
-      if (typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return
+      if (isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey) return
       const s = useTools.getState()
       const k = e.key
       // these keys are the belt's while you walk, so the planner's own shortcuts (frame, rotate, tabs) stay out of it

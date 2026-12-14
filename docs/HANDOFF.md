@@ -238,7 +238,7 @@ Last updated 2026-12-14 05:55Z. Everything below is merged to main (last track c
 - /simplify cleanup pass over the above (findings gathered, applying the safe ones). Not started on anything risky.
 
 ### Next, in order
-1. Finish /simplify fixes: reuse `isTyping` from `components/input/Keys.tsx` in ToolBelt; share one `isReservoir` (export from smart.ts); dedupe `say`/Reading objects in tools.ts; drop dead `focus`/`back` orbit state in walk.ts/PovRig (bigger, check with rebuild thread).
+1. Finish /simplify fixes (DONE: ToolBelt uses `isTyping`, one shared `isReservoir` in smart.ts, unused DOSE_INFO.short removed). Remaining: dedupe `say`/Reading objects in tools.ts; drop dead `focus`/`back` orbit state in walk.ts/PovRig (bigger, check with rebuild thread).
 2. More English rule phrasings (and/or conditions, "when the tank is low top up", pump on/off by name).
 3. Hotbar polish (held-item visuals in first person, tooltips).
 4. Cloud-save end to end test (see below).

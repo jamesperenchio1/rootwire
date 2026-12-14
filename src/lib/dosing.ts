@@ -6,16 +6,16 @@
  *  - pH Up: potassium hydroxide, diluted (adds potassium)
  *  - Nutrients A+B: Part A and Part B grow, half each
  */
-import { RESERVOIRS } from '@/catalog/smart'
+import { isReservoir as isTank } from '@/catalog/smart'
 import type { Garden, Item } from '@/model/garden'
 import { worldPos } from './layout'
 
 export type DoseKind = 'ph-down' | 'ph-up' | 'nutrient'
 
-export const DOSE_INFO: Record<DoseKind, { name: string; short: string; /** product ids, each getting an equal share of the amount */ products: string[] }> = {
-  'ph-down': { name: 'pH Down', short: 'pH−', products: ['ph-down-phos'] },
-  'ph-up': { name: 'pH Up', short: 'pH+', products: ['ph-up-koh'] },
-  nutrient: { name: 'Nutrients A+B', short: 'A+B', products: ['part-a', 'part-b-grow'] },
+export const DOSE_INFO: Record<DoseKind, { name: string; /** product ids, each getting an equal share of the amount */ products: string[] }> = {
+  'ph-down': { name: 'pH Down', products: ['ph-down-phos'] },
+  'ph-up': { name: 'pH Up', products: ['ph-up-koh'] },
+  nutrient: { name: 'Nutrients A+B', products: ['part-a', 'part-b-grow'] },
 }
 
 /** the product pours that make up `ml` of a concentrate */
@@ -31,7 +31,7 @@ export const DOSE_REACH_M = 1.5
  * The reservoir an item belongs to: the one it sits inside (a probe in a tank), else the nearest within reach.
  * `isReservoir` lets the engine ask only for reservoirs that really hold solution.
  */
-export function nearestReservoir(g: Garden, id: string, isReservoir: (it: Item) => boolean = (it) => RESERVOIRS.includes(it.thing)): string | undefined {
+export function nearestReservoir(g: Garden, id: string, isReservoir: (it: Item) => boolean = isTank): string | undefined {
   const it = g.items.find((i) => i.id === id)
   if (!it) return undefined
   const host = it.parent ? g.items.find((i) => i.id === it.parent) : undefined
